@@ -3284,7 +3284,21 @@ recomendação; a ADR detalha cada uma):**
     Oracle, *então* as tabelas são criadas e o container sobe; se o provider não servir, a história troca
     para o Pomelo e registra o motivo (ADR-0015).
   - Estimativa: 3 · **Must** · Dependências: IDP-1
-- 🔵 **IDP-3** Usuários: cadastro, login e sessão. → domínio `Users`.
+- ✅ **IDP-3** Usuários: cadastro, login e sessão. → domínio `Users`
+  ([lrf.auth.api#13](https://github.com/leandrorf/lrf.auth.api/pull/13); `container smoke` com cadastro, login,
+  sessão, bloqueio e logout contra MySQL real).
+  - Telas e endpoints:
+    - `/account/login` e `/account/register`, com antiforgery e `returnUrl` só local;
+    - `/account/logout` e `/account/me`;
+    - mesmas rotas e ids de campo (`#email`, `#password`) do `expense-identity`, e o login em JSON continua,
+      então o Cypress e o smoke do expense.tracking não mudam na IDP-11.
+  - Sessão no cookie `lrf.auth.session` (8 h com expiração deslizante). As chaves do Data Protection ficam
+    no banco, para a sessão sobreviver a um restart.
+  - Senha de 8 a 128 caracteres, com hash pelo `PasswordHasher` do ASP.NET Core Identity. O hash é refeito
+    no login quando os parâmetros sobem.
+  - Tentativas durante o bloqueio não o estendem.
+  - **Em aberto:** a mensagem de conta bloqueada revela que o e-mail tem conta. Fica assim até o dono do
+    produto decidir; a IDP-12 reduz o risco.
   - *Dado* uma pessoa sem conta, *quando* ela se cadastra com e-mail e senha, *então* a conta é criada com a
     senha em hash forte e um `sub` estável.
   - *Dado* uma conta, *quando* a pessoa entra pela tela de login, *então* a sessão do provedor é aberta (cookie)
@@ -3357,6 +3371,8 @@ recomendação; a ADR detalha cada uma):**
 - 🔵 **IDP-12** Limite de requisições. → `/token`, `/login`, `/register`.
   - *Dado* muitas chamadas do mesmo IP em pouco tempo, *quando* o limite estoura, *então* a resposta é `429`
     com `Retry-After`.
+  - Motivo extra (IDP-3): com o limite, fica caro testar e-mails em massa para descobrir contas pela mensagem
+    de conta bloqueada.
   - Estimativa: 2 · **Should** · Dependências: IDP-6
 - 🔵 **IDP-13** Rotação das chaves de assinatura. → JWKS com `kid`.
   - *Dado* uma chave nova, *quando* ela entra em uso, *então* os tokens novos saem com o `kid` dela e o JWKS
