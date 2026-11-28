@@ -7,13 +7,15 @@ services:
     command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-expense_identity}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-lrf_auth}
       MYSQL_USER: ${MYSQL_USER:-expense}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-expense}
     ports:
       - "3307:3306"
     volumes:
-      - identity-db-data:/var/lib/mysql
+      # IDP-11: volume novo para o lrf.auth.api. O antigo (identity-db-data) tem o historico de migrations do
+      # expense-identity; sem migracao de dados (ADR-0015, decisao 9), o bootstrap recria o usuario demo.
+      - auth-db-data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root}"]
       interval: 10s
@@ -24,29 +26,31 @@ services:
       - expense-net
 
   identity:
-    # IDX-5 (ADR-0003): o identity vive em github.com/leandrorf/expense-identity e entra aqui pela
-    # imagem publicada, com versao fixada (troca de versao por PR, que roda o E2E). Para testar uma
-    # mudanca local do identity junto: docker-compose.identity-local.yml.
-    image: ghcr.io/leandrorf/expense-identity:1.0.0
+    # IDP-11 (ADR-0015): o provedor de identidade e o lrf.auth.api (github.com/leandrorf/lrf.auth.api),
+    # pela imagem publicada com versao fixada (troca de versao por PR, que roda o E2E). Para testar uma
+    # mudanca local do provedor junto: docker-compose.identity-local.yml.
+    image: ghcr.io/leandrorf/lrf.auth.api:1.0.0
     container_name: expense-identity
     depends_on:
       identity-db:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      # Development: chaves de assinatura temporarias, geradas a cada subida (como o identity antigo sem
+      # PrivateKeyPem). Em producao: ASPNETCORE_ENVIRONMENT=Production com Keys__SigningKeyPem e
+      # Keys__EncryptionKey (veja o README do lrf.auth.api).
+      ASPNETCORE_ENVIRONMENT: Development
       # OBS-2/OBS-3: traces e metricas via OTLP/gRPC para o OpenTelemetry Collector.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-15000}
-      ConnectionStrings__IdentityDb: "server=identity-db;port=3306;database=${MYSQL_DATABASE:-expense_identity};user=${MYSQL_USER:-expense};password=${MYSQL_PASSWORD:-expense};"
-      OAuth__Issuer: ${IDENTITY_ISSUER:-http://localhost:5080}
-      Seed__Enabled: ${IDENTITY_SEED_ENABLED:-true}
-      # IDX-2 (ADR-0003): os clientes OAuth, o usuario demo e o CORS que este monorepo usa ficam em
-      # infra/identity/appsettings.Production.json; aqui so os segredos (valores de desenvolvimento).
-      Seed__Clients__expense-tracking-service__Secret: ${IDENTITY_SERVICE_CLIENT_SECRET:-dev-service-secret}
-      Seed__Users__demo__Password: ${IDENTITY_DEMO_PASSWORD:-Password123!}
-      LoginPage__Hint: "Demo: demo@expense.local / ${IDENTITY_DEMO_PASSWORD:-Password123!}"
+      ConnectionStrings__AuthDb: "server=identity-db;port=3306;database=${MYSQL_DATABASE:-lrf_auth};user=${MYSQL_USER:-expense};password=${MYSQL_PASSWORD:-expense};"
+      Server__Issuer: ${IDENTITY_ISSUER:-http://localhost:5080}
+      Server__RequireHttps: "false"
+      # Recurso, clientes e usuario demo deste monorepo: infra/identity/appsettings.Development.json
+      # (bootstrap declarativo). Aqui so os segredos (valores de desenvolvimento).
+      Bootstrap__Clients__expense-tracking-service__Secret: ${IDENTITY_SERVICE_CLIENT_SECRET:-dev-service-secret-local-only-32-chars}
+      Bootstrap__Users__demo__Password: ${IDENTITY_DEMO_PASSWORD:-Password123!}
     volumes:
-      - ./infra/identity/appsettings.Production.json:/app/appsettings.Production.json:ro
+      - ./infra/identity/appsettings.Development.json:/app/appsettings.Development.json:ro
     ports:
       - "${IDENTITY_HTTP_PORT:-5080}:8080"
     networks:
@@ -92,8 +96,10 @@ services:
       ConnectionStrings__AccountsDb: "server=accounts-db;port=3306;database=${ACCOUNTS_DB_NAME:-expense_accounts};user=${ACCOUNTS_DB_USER:-expense};password=${ACCOUNTS_DB_PASSWORD:-expense};"
       # CYC-3 (ADR-0012, decisao 3): "hoje" no mesmo fuso do transactions e do reporting (troca de ciclo do cartao).
       TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
-      # Issuer publico (para validar o 'iss' do token) + metadados pela rede interna.
-      Jwt__Authority: ${IDENTITY_ISSUER:-http://localhost:5080}
+      # Issuer publico (para validar o 'iss' do token) + metadados pela rede interna. IDP-11: o lrf.auth.api
+      # emite o 'iss' com barra final (o do discovery), por isso IDENTITY_TOKEN_ISSUER e separado do
+      # IDENTITY_ISSUER, que a SPA usa para montar as URLs. Vale para os quatro servicos.
+      Jwt__Authority: ${IDENTITY_TOKEN_ISSUER:-http://localhost:5080/}
       Jwt__MetadataAddress: "http://identity:8080/.well-known/openid-configuration"
       Jwt__Audience: expense-tracking-api
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
@@ -142,7 +148,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-15000}
       ConnectionStrings__TransactionsDb: "server=transactions-db;port=3306;database=${TRANSACTIONS_DB_NAME:-expense_transactions};user=${TRANSACTIONS_DB_USER:-expense};password=${TRANSACTIONS_DB_PASSWORD:-expense};"
-      Jwt__Authority: ${IDENTITY_ISSUER:-http://localhost:5080}
+      Jwt__Authority: ${IDENTITY_TOKEN_ISSUER:-http://localhost:5080/}
       Jwt__MetadataAddress: "http://identity:8080/.well-known/openid-configuration"
       Jwt__Audience: expense-tracking-api
       Services__AccountsBaseUrl: "http://accounts:8080"
@@ -150,7 +156,7 @@ services:
       # EVT-4: token de servico para buscar no accounts o escopo dos lancamentos legados.
       ServiceAuth__TokenEndpoint: "http://identity:8080/oauth/token"
       ServiceAuth__ClientId: expense-tracking-service
-      ServiceAuth__ClientSecret: ${TRANSACTIONS_SERVICE_CLIENT_SECRET:-dev-service-secret}
+      ServiceAuth__ClientSecret: ${TRANSACTIONS_SERVICE_CLIENT_SECRET:-dev-service-secret-local-only-32-chars}
       # REC (ADR-0008, decisao 8): "hoje" das recorrencias, no mesmo fuso do reporting.
       TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
       # RJT-6 (ADR-0010, decisao 6): indices IPCA/INPC/IGP-M da API SGS do Banco Central, uma vez por dia.
@@ -217,7 +223,7 @@ services:
       # OBS-2/OBS-3: traces e metricas via OTLP/gRPC para o OpenTelemetry Collector.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-15000}
-      Jwt__Authority: ${IDENTITY_ISSUER:-http://localhost:5080}
+      Jwt__Authority: ${IDENTITY_TOKEN_ISSUER:-http://localhost:5080/}
       Jwt__MetadataAddress: "http://identity:8080/.well-known/openid-configuration"
       Jwt__Audience: expense-tracking-api
       Services__TransactionsBaseUrl: "http://transactions:8080"
@@ -227,7 +233,7 @@ services:
       ConnectionStrings__ReportingDb: "server=reporting-db;port=3306;database=${REPORTING_DB_NAME:-expense_reporting};user=${REPORTING_DB_USER:-expense};password=${REPORTING_DB_PASSWORD:-expense};"
       ServiceAuth__TokenEndpoint: "http://identity:8080/oauth/token"
       ServiceAuth__ClientId: expense-tracking-service
-      ServiceAuth__ClientSecret: ${REPORTING_SERVICE_CLIENT_SECRET:-dev-service-secret}
+      ServiceAuth__ClientSecret: ${REPORTING_SERVICE_CLIENT_SECRET:-dev-service-secret-local-only-32-chars}
       # INV-4/REC: fuso do "hoje" de faturas, previsao e recorrencias (o mesmo do transactions).
       Reports__TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
       # NTF-8 (ADR-0009, decisao 6): resumo diario por e-mail. Em desenvolvimento o SMTP e o Mailpit
@@ -263,7 +269,7 @@ services:
       # OBS-2/OBS-3: traces e metricas via OTLP/gRPC para o OpenTelemetry Collector.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-15000}
-      Jwt__Authority: ${IDENTITY_ISSUER:-http://localhost:5080}
+      Jwt__Authority: ${IDENTITY_TOKEN_ISSUER:-http://localhost:5080/}
       Jwt__MetadataAddress: "http://identity:8080/.well-known/openid-configuration"
       Jwt__Audience: expense-tracking-api
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
@@ -335,7 +341,7 @@ services:
       - expense-net
 
 volumes:
-  identity-db-data:
+  auth-db-data:
   accounts-db-data:
   transactions-db-data:
   reporting-db-data:

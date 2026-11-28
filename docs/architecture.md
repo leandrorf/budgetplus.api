@@ -10,7 +10,7 @@ dinheiro e boletos. Microserviços no backend, SPA no frontend, tudo em containe
 | Frontend   | React 18 + TypeScript (Vite)                           |
 | Backend    | .NET 10 / C# · ASP.NET Core · EF Core 10               |
 | Banco      | MySQL 8 (um banco por serviço)                         |
-| Auth       | OAuth2 próprio (sem IdentityServer/Keycloak)           |
+| Auth       | lrf.auth.api: provedor OAuth 2.0 / OIDC próprio (OpenIddict, Apache-2.0) |
 | Infra      | Docker + Docker Compose                                |
 | Testes     | xUnit (unitário) · WebApplicationFactory (integração) · Cypress (EndToEnd) |
 
@@ -23,7 +23,7 @@ Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagon
 
 | Serviço        | Responsabilidade                                                        | Status        |
 |----------------|-------------------------------------------------------------------------|---------------|
-| `identity`     | Servidor OAuth2/OIDC: usuários, clientes, tokens, JWKS (repositório próprio) | ✅ imagem `1.0.0` |
+| `identity`     | Provedor OAuth2/OIDC genérico ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), repositório próprio) | ✅ imagem `1.0.0` |
 | `accounts`     | Contas (PF/PJ), cartões de crédito, catálogo de meios de pagamento        | ✅ implementado |
 | `transactions` | Lançamentos de gastos (crédito, Pix, dinheiro, boleto), categorização    | ✅ implementado |
 | `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | ✅ implementado |
@@ -46,66 +46,45 @@ Api             Adaptador dirigente (driving): HTTP + composition root (DI).
 Regra de dependência: tudo aponta para dentro (Api → Application → Domain;
 Infrastructure → Application → Domain). O Domain não conhece EF, HTTP nem JWT.
 
-## Identity Server (OAuth2) — implementado do zero
+## Provedor de identidade (lrf.auth.api)
 
-> **Repositório próprio (ADR-0003, épico IDX):** o código vive em
-> [leandrorf/expense-identity](https://github.com/leandrorf/expense-identity), com CI, versão SemVer e
-> imagem `ghcr.io/leandrorf/expense-identity:X.Y.Z` próprios. Este repositório usa a imagem com a
-> versão fixada no `docker-compose.yml` e é dono da configuração dos clientes OAuth
-> (`infra/identity/appsettings.Production.json`). O contrato do qual os outros serviços dependem é o
-> OIDC: discovery, JWKS, `/oauth/authorize`, `/oauth/token` e as claims `sub` e `scope`.
+> **Repositório próprio, genérico para qualquer app ([ADR-0015](adr/0015-lrf-auth-api-provedor-de-identidade.md),
+> épico IDP):** o provedor é o [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api).
+> - Tem CI, contrato OIDC de caixa-preta e imagem `ghcr.io/leandrorf/lrf.auth.api:X.Y.Z` próprios.
+> - Cada app é um cliente e cada API, um recurso com a sua audiência.
+> - Este repositório usa a imagem com a versão fixada no `docker-compose.yml` e declara o que precisa em
+>   `infra/identity/appsettings.Development.json`: o recurso `expense-tracking-api`, os clientes da SPA
+>   e de serviço, e o usuário demo.
+>
+> Substitui o `expense-identity` (ADR-0003), hoje arquivado.
 
-Grants suportados (escolha do projeto):
+O protocolo fica com o OpenIddict (Apache-2.0). O provedor cuida de contas, sessão, recursos, clientes e
+da administração. Detalhes e endpoints no README do lrf.auth.api. O que este repositório usa:
 
-- **Authorization Code + PKCE** (RFC 7636) — para a SPA React (cliente público).
-- **Refresh Token** com **rotação** e detecção de reuso.
-- **Client Credentials** — comunicação máquina-a-máquina (clientes confidenciais).
-
-Decisões de segurança:
-
-- Access tokens são **JWT assinados em RS256**; a chave pública é publicada via **JWKS**.
-- Senhas: **PBKDF2-HMAC-SHA256** (100k iterações, salt de 128 bits) — só BCL.
-- Authorization codes e refresh tokens são **persistidos como hash SHA-256** (nunca em claro).
-- Authorization code é de **uso único** e expira em ~2 min.
-- Comparações sensíveis usam tempo constante (`FixedTimeEquals`).
-
-Endpoints:
-
-| Método | Rota                                   | Descrição                               |
-|--------|----------------------------------------|-----------------------------------------|
-| POST   | `/account/register`                    | Cria usuário                            |
-| POST   | `/account/login`                       | Login (cookie de sessão)                |
-| POST   | `/account/logout`                      | Encerra sessão                          |
-| GET    | `/account/me`                          | Dados da sessão atual                   |
-| GET    | `/oauth/authorize`                     | Emite authorization code (requer sessão)|
-| POST   | `/oauth/token`                         | Troca de tokens (3 grants)              |
-| GET    | `/connect/userinfo`                    | Claims do usuário (Bearer)              |
-| GET    | `/.well-known/openid-configuration`    | Discovery                               |
-| GET    | `/.well-known/jwks.json`               | Chaves públicas (JWKS)                  |
-| GET    | `/health`                              | Health check                            |
+- **Grants:**
+  - Authorization Code + PKCE (`S256`) para a SPA;
+  - refresh token com rotação estrita;
+  - client credentials para o `expense-tracking-service`.
+- **Access token:** JWT RS256 com `sub` (GUID da conta, ou o `client_id` no client credentials), `scope`
+  numa string única separada por espaço e `aud = expense-tracking-api`. Os serviços validam pelo JWKS
+  (metadados na rede interna), com `ValidIssuer` = `Jwt__Authority` e `ValidAudience` = `Jwt__Audience`.
+- **Issuer:** é o do discovery, com barra final (`http://localhost:5080/`). No compose ele vem em
+  `IDENTITY_TOKEN_ISSUER`; a SPA monta as URLs a partir de `IDENTITY_ISSUER`, sem a barra.
+- **Rotas:** `/oauth/authorize`, `/oauth/token`, `/oauth/userinfo`, `/oauth/revoke`, `/oauth/logout`,
+  `/account/login` (mesmos ids de campo do antigo, que o Cypress usa), `/.well-known/openid-configuration`
+  e `/.well-known/jwks`.
+- **CORS:** segue as origens dos redirects dos clientes ativos, sem lista à parte.
+- **Chaves de assinatura:** no compose o provedor roda em `Development`, com chaves geradas a cada
+  subida. Em produção: `Keys__SigningKeyPem` e `Keys__EncryptionKey`.
 
 ### Fluxo de login no navegador (Authorization Code + PKCE)
 
-1. SPA gera `code_verifier` + `code_challenge` (S256) e redireciona para `/oauth/authorize`.
-2. Sem sessão, o `identity` redireciona para sua **própria tela de login** (`/account/login`).
-3. Usuário autentica → cookie de sessão → volta ao `/oauth/authorize` → emite o `code`.
-4. SPA recebe o `code` no `/callback`, troca por tokens em `/oauth/token` (com PKCE) via `fetch`.
-5. SPA chama `/connect/userinfo` com `Bearer` e renova via refresh token quando expira.
-
-CORS: o `identity` libera as origens de `Cors:AllowedOrigins` (no compose, a da SPA,
-`http://localhost:5173`) para os endpoints chamados por `fetch` (`/oauth/token`, `/connect/userinfo`).
-Sem configuração, nenhuma origem é liberada.
-
-**Clientes e usuários por configuração (IDX-2, [ADR-0003](adr/0003-identity-em-repositorio-proprio.md)):**
-o `identity` não conhece os consumidores no código. O seed cria o que estiver em `Seed:Clients`
-(dicionário indexado pelo `client_id`: `Type`, `Secret`, `RedirectUris`, `Scopes`, `GrantTypes`,
-`RequirePkce`) e `Seed:Users` (indexado por um nome lógico: `Email`, `Password`, `DisplayName`), e
-mostra `LoginPage:Hint` na tela de login. Roda com `Seed:Enabled` (ou em Development), é idempotente
-e dá a um cliente existente os escopos novos da configuração. Configuração inválida (grant
-desconhecido, cliente confidencial sem segredo, usuário sem e-mail) derruba a subida com a chave
-errada na mensagem, sem o valor de segredos. O monorepo declara os clientes dele em
-`infra/identity/appsettings.Production.json`, montado no container; segredos e senha do demo vêm
-das variáveis do compose (`IDENTITY_SERVICE_CLIENT_SECRET`, `IDENTITY_DEMO_PASSWORD`).
+1. A SPA gera `code_verifier` + `code_challenge` (S256) e redireciona para `/oauth/authorize`.
+2. Sem sessão, o `identity` redireciona para a **própria tela de login** (`/account/login`), com o nome do
+   app.
+3. A pessoa autentica, recebe o cookie de sessão, volta ao `/oauth/authorize` e o provedor emite o `code`.
+4. A SPA recebe o `code` no `/callback` e troca por tokens em `/oauth/token` (com PKCE) via `fetch`.
+5. A SPA chama `/oauth/userinfo` com `Bearer` e renova via refresh token quando o token expira.
 
 A SPA implementa o PKCE e a troca de tokens **sem bibliotecas de terceiros** (Web Crypto API),
 guardando os tokens em `sessionStorage`. As telas (contas, cartões, lançamentos) chamam as

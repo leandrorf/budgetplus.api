@@ -3322,7 +3322,12 @@ recomendação; a ADR detalha cada uma):**
   - *Dado* um escopo que não existe ou que o cliente não pode pedir, *quando* ele é pedido, *então* o pedido
     falha com `invalid_scope`.
   - Estimativa: 5 · **Must** · Dependências: IDP-2
-- 🔵 **IDP-5** Clientes (apps). → domínio `Clients`.
+- ✅ **IDP-5** Clientes (apps). → domínio `Clients` ([lrf.auth.api#15](https://github.com/leandrorf/lrf.auth.api/pull/15)).
+  - Cada cliente é uma aplicação do OpenIddict, que aplica o cadastro no protocolo (redirect, PKCE,
+    permissões de escopo, segredo em hash).
+  - Escopo fora da lista do cliente dá `invalid_request` (do OpenIddict). O `invalid_scope` fica para escopo
+    inexistente.
+  - Redirects só `https` (`http` só para loopback). CORS dinâmico pelas origens dos redirects ativos.
   - *Dado* um cliente público (SPA) com redirect cadastrado, PKCE obrigatório e escopos permitidos, *quando* ele
     faz o fluxo de autorização, *então* só esses redirects e escopos são aceitos.
   - *Dado* um cliente confidencial, *quando* ele usa client credentials, *então* o segredo é conferido (guardado
@@ -3330,8 +3335,12 @@ recomendação; a ADR detalha cada uma):**
   - *Dado* as origens dos redirects dos clientes ativos, *quando* o navegador chama `/token`, *então* o CORS
     aceita só essas origens.
   - Estimativa: 3 · **Must** · Dependências: IDP-4
-- 🔵 **IDP-6** Fluxos OAuth/OIDC (motor do protocolo). → OpenIddict (ADR-0015), com access token JWT não
-  cifrado e as rotas `/oauth/*` de hoje.
+- ✅ **IDP-6** Fluxos OAuth/OIDC (motor do protocolo). → OpenIddict (ADR-0015), com access token JWT não
+  cifrado e as rotas `/oauth/*` de hoje ([lrf.auth.api#16](https://github.com/leandrorf/lrf.auth.api/pull/16)).
+  - Rotação estrita do refresh token, sem janela de reuso.
+  - `prompt=none` e `prompt=login`.
+  - Tempos de vida: access token 1 h, código 2 min, refresh token 14 dias.
+  - Fluxo provado também contra MySQL real.
   - *Dado* um cliente público, *quando* faz Authorization Code + PKCE, *então* recebe access token, `id_token` e
     refresh token (com `offline_access`).
   - *Dado* um refresh token, *quando* é usado, *então* sai um par novo e o antigo deixa de valer (rotação).
@@ -3343,12 +3352,15 @@ recomendação; a ADR detalha cada uma):**
     `SetResources`. A validação de escopos do próprio OpenIddict fica desligada (`DisableScopeValidation`),
     porque os escopos não estão no store dele.
   - Estimativa: 8 · **Must** · Dependências: IDP-3, IDP-4, IDP-5
-- 🔵 **IDP-7** Revogação e logout. → `/revoke` e `end_session`.
+- ✅ **IDP-7** Revogação e logout. → `/oauth/revoke` e `/oauth/logout` ([lrf.auth.api#17](https://github.com/leandrorf/lrf.auth.api/pull/17)).
   - *Dado* um refresh token, *quando* o app o revoga, *então* ele deixa de valer.
   - *Dado* uma sessão aberta, *quando* o app chama o `end_session` com um redirect de logout cadastrado,
     *então* a sessão do provedor fecha e o navegador volta ao app.
   - Estimativa: 3 · **Must** · Dependências: IDP-6
-- 🔵 **IDP-8** API de administração e bootstrap declarativo. → `/admin/*` e `Bootstrap:*`.
+- ✅ **IDP-8** API de administração e bootstrap declarativo. → `/admin/*` e `Bootstrap:*` ([lrf.auth.api#18](https://github.com/leandrorf/lrf.auth.api/pull/18)).
+  - Recurso de sistema `lrf-auth-admin`. O provedor valida os próprios tokens de administração.
+  - Erro no bootstrap impede a subida, com a lista de erros.
+  - O `container smoke` testa o fluxo completo com curl contra MySQL real.
   - *Dado* um token com `auth.admin`, *quando* cadastro, altero ou desativo um cliente, um recurso ou um
     escopo, *então* a mudança vale na próxima autorização, sem reiniciar o servidor.
   - *Dado* clientes, recursos, escopos e usuários declarados na configuração, *quando* o container sobe,
@@ -3356,11 +3368,18 @@ recomendação; a ADR detalha cada uma):**
   - *Dado* o README, *quando* um app novo quer usar o provedor, *então* ele mostra o passo a passo para
     cadastrar o app pela API e pelo bootstrap (critério que veio da IDP-2).
   - Estimativa: 5 · **Must** · Dependências: IDP-5
-- 🔵 **IDP-9** Marca do app na tela de login. → `Client.Branding`.
+- ✅ **IDP-9** Marca do app na tela de login. → `ClientBranding` ([lrf.auth.api#19](https://github.com/leandrorf/lrf.auth.api/pull/19)).
+  - A marca fica nas propriedades da aplicação do OpenIddict, junto do resto do cadastro, e não numa tabela à
+    parte.
+  - O texto do botão é escuro ou branco pelo maior contraste (WCAG).
   - *Dado* um cliente com nome, logo e cor, *quando* ele manda a pessoa para o login, *então* a tela mostra
     "Entrar em" seguido do nome do app (ex.: "Entrar em Expense Tracking"), com a logo e a cor, e o cadastro também.
   - Estimativa: 2 · **Must** · Dependências: IDP-3, IDP-5
-- 🔵 **IDP-10** Teste de contrato OIDC e segundo app. → `tests/Contract`.
+- ✅ **IDP-10** Teste de contrato OIDC e segundo app. → `tests/Lrf.Auth.ContractTests` ([lrf.auth.api#20](https://github.com/leandrorf/lrf.auth.api/pull/20); imagem `1.0.0`, tag `v1.0.0`).
+  - **Ajuste do critério do issuer:** o OpenIddict sempre normaliza o issuer com barra final, então o contrato
+    passou a ser "o `iss` de todo token é igual ao `issuer` do discovery".
+  - Os serviços do expense.tracking leem o `ValidIssuer` da configuração. A IDP-11 resolve isso no compose
+    (`IDENTITY_TOKEN_ISSUER`), sem mudar código.
   - *Dado* o container do `lrf.auth.api`, *quando* o CI roda o teste de caixa-preta, *então* ele cobre:
     - discovery e JWKS;
     - code + PKCE, refresh com rotação, client credentials, revogação e `end_session`;
@@ -3372,11 +3391,18 @@ recomendação; a ADR detalha cada uma):**
     (`ValidIssuer`), então o token seria recusado.
   - *Dado* dois apps cadastrados, *quando* cada um pede token, *então* um nunca recebe a audiência do outro.
   - Estimativa: 3 · **Must** · Dependências: IDP-6, IDP-7, IDP-8
-- 🔵 **IDP-11** Migrar o expense.tracking para o lrf.auth.api. → `docker-compose.yml`, `infra/identity/`.
+- ✅ **IDP-11** Migrar o expense.tracking para o lrf.auth.api. → `docker-compose.yml`, `infra/identity/`.
+  - O compose usa `lrf.auth.api:1.0.0`. O bootstrap fica em `infra/identity/appsettings.Development.json` e o
+    banco num volume novo (`auth-db-data`).
+  - Os serviços não mudaram código. Só configuração mudou:
+    - `Jwt__Authority` com barra final (`IDENTITY_TOKEN_ISSUER`);
+    - segredo do cliente de serviço com 32 caracteres ou mais.
+  - A SPA mudou uma função: o userinfo passou para `/oauth/userinfo`, e os escopos vêm do token guardado.
+  - No compose, o provedor roda em `Development`, com chaves geradas a cada subida.
   - *Dado* o compose do expense.tracking, *quando* ele usa `ghcr.io/leandrorf/lrf.auth.api:1.0.0` e declara no
     bootstrap o recurso `expense-tracking-api`, os escopos e os clientes `expense-tracking-spa` e
     `expense-tracking-service`, *então* os serviços validam os tokens sem mudar código, e o smoke e o E2E ficam
-    verdes. Pré-condição: o `iss` sem barra final (IDP-10).
+    verdes. O `iss` com barra final é aceito pelo `Jwt__Authority` do compose (IDP-10).
   - *Dado* o fim da migração, *quando* o PR é mergeado, *então* o `expense-identity` é arquivado e o
     `docker-compose.identity-local.yml` aponta para o `lrf.auth.api`.
   - Estimativa: 3 · **Must** · Dependências: IDP-10

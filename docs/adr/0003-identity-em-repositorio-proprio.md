@@ -1,6 +1,6 @@
 # ADR-0003: Identity em repositório próprio, consumido como imagem versionada (épico IDX)
 
-- **Status:** Aceito
+- **Status:** Substituído pela [ADR-0015](0015-lrf-auth-api-provedor-de-identidade.md) (2026-11-28, IDP-11): o `identity` passou a ser o `lrf.auth.api` e o `expense-identity` foi arquivado.
 - **Data:** 2026-11-21 (proposta e aceite)
 - **Decisores:** dono do produto/repositório; análise preparada pelo time de desenvolvimento
 - **Relacionados:** épico IDX (história IDX-1), `docs/backlog.md`
