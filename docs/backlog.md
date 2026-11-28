@@ -3164,6 +3164,218 @@ Could = MUI-12 e MUI-13 (4 pts). Total: 48 pts.
 **Ordem sugerida:** MUI-1 → MUI-2 → MUI-3 → MUI-6 → MUI-7 → MUI-4 → MUI-5 → MUI-8 → MUI-9 → MUI-10 (fecha o Must)
 → MUI-11 → MUI-12 → MUI-13.
 
+## 🔵 EPIC IDP — lrf.auth.api: provedor de identidade para qualquer app  · *To Do*
+**Problema:** o expense.tracking autentica pelo `expense-identity`, que já tem repositório próprio (épico IDX,
+ADR-0003), mas foi feito para este app.
+- A audiência do token é uma só para o servidor inteiro (`expense-tracking-api`).
+- Os clientes só entram por configuração, na subida do container.
+- Os escopos são texto solto por cliente.
+- A tela de login não mostra qual app pediu o acesso.
+- Nome, namespaces (`Expense.Tracking.Identity.*`) e imagem levam o nome do app.
+
+Um segundo app teria de mudar código ou dividir a audiência com o expense.tracking. O dono do produto quer um
+provedor de autenticação próprio, num repositório novo, que autentique **qualquer** app seu (2026-11-28).
+**Objetivo (outcome):** o `lrf.auth.api` é um servidor OAuth 2.0 / OpenID Connect independente.
+- Cada app é cadastrado como cliente e cada API como recurso com a sua audiência, sem mudar código e sem
+  reiniciar o servidor.
+- Os usuários são únicos entre os apps (uma conta, login único).
+- A tela de login mostra o app que pediu o acesso.
+- O expense.tracking passa a usar o `lrf.auth.api`, e o `expense-identity` é arquivado.
+**Métricas de sucesso:**
+1. Dois apps diferentes autenticam no mesmo `lrf.auth.api`: o expense.tracking e um cliente de exemplo do teste
+   de contrato, cada um recebendo tokens só com a audiência das suas APIs.
+2. Cadastrar um app novo (cliente, recurso e escopos) é uma chamada à API de administração, sem deploy.
+3. O teste de contrato OIDC de caixa-preta passa contra o container a cada PR do `lrf.auth.api`.
+4. O E2E do expense.tracking fica 100% verde com o `lrf.auth.api` no lugar do `expense-identity`.
+
+**Rastreabilidade:** pedido do dono do produto (2026-11-28); épico IDX e ADR-0003 (identity em repositório
+próprio); restrição de licenças do projeto: nada pago para uso comercial (por isso não o Duende
+IdentityServer).
+
+**Achados no código que moldam o épico:**
+- **O `expense-identity` (v1.0.0)** tem OAuth próprio, em .NET 10 hexagonal, com MySQL.
+  - Tem: Authorization Code + PKCE, refresh com rotação, client credentials, discovery, JWKS, `userinfo`,
+    `/me`, cadastro (`/register`) e login por tela própria.
+  - Não tem: bloqueio por tentativas, limite de requisições, revogação de token, logout OIDC (`end_session`) e
+    consentimento.
+  - Tem um teste de contrato OIDC de caixa-preta e publica a imagem no GHCR por tag.
+- **Audiência única.** O `OAuth:DefaultAudience` (`expense-tracking-api`) vai em todo token. Gateway, accounts,
+  transactions e reporting validam essa audiência e o issuer `http://localhost:5080`.
+- **Clientes e usuários só por seed.** `Seed:Clients` e `Seed:Users` vêm da configuração (IDX-2) e são lidos na
+  subida. Não há API para cadastrar nada com o servidor no ar.
+- **Contrato que o expense.tracking usa:**
+  - discovery e JWKS;
+  - `/oauth/authorize` e `/oauth/token`, com code + PKCE, refresh e client credentials;
+  - as claims `sub` e `scope`;
+  - os clientes `expense-tracking-spa` (público) e `expense-tracking-service` (M2M);
+  - os escopos `expenses.*`, `events.read`, `accounts.scopes.read` e `accounts.cards.read`.
+- **Experimentos locais `lrf.auth.api` e `AuthServer`:** são pequenos (3 e 1 commits) e não têm OIDC, então
+  não servem de base. O nome `lrf.auth.api` fica com o repositório novo (decisão do dono do produto,
+  2026-11-28). No GitHub o nome está livre, mas a pasta local com o experimento ainda existe.
+
+**Decisões em aberto (a registrar na ADR-0015, IDP-1; a recomendação de cada uma vem com o motivo):**
+1. **Motor do protocolo.** Opções:
+   - (a) implementar OAuth/OIDC à mão, como no `expense-identity`;
+   - (b) **OpenIddict** (Apache-2.0), que cuida do protocolo (validação, PKCE, tokens, discovery, JWKS,
+     revogação, introspecção, `end_session`), com o nosso domínio para usuários, apps e marca;
+   - (c) Duende IdentityServer: pago para uso comercial, fica de fora.
+
+   *Recomendação: (b).* Protocolo de segurança escrito à mão é o maior risco de um provedor genérico; o
+   OpenIddict é maduro, grátis e não prende o modelo de dados.
+2. **Usuários.** Opções: (a) uma base única de usuários para todos os apps (login único); (b) uma base por app.
+   *Recomendação: (a)*, com o `sub` estável entre apps. Dados de cada app (papéis, perfil) ficam no próprio
+   app.
+3. **Recursos e audiência.** *Recomendação:*
+   - cada API é um **recurso** com nome, audiência e os seus escopos (ex.: recurso `expense-tracking-api`, com
+     os escopos `expenses.*`, `events.read`…);
+   - o token sai com a audiência dos recursos dos escopos concedidos;
+   - um escopo pertence a um recurso só; `openid`, `profile`, `email` e `offline_access` são escopos de
+     identidade, sem recurso.
+4. **Cadastro de apps.** *Recomendação:*
+   - API de administração (`/admin/clients`, `/admin/resources`, `/admin/scopes`), protegida pelo escopo
+     `identity.admin`;
+   - um **bootstrap declarativo** por configuração (o seed de hoje) cria o primeiro cliente administrador e
+     reconcilia o que estiver declarado, para o compose de cada app continuar declarativo;
+   - interface de administração fica fora do MVP.
+5. **Marca por app.** *Recomendação:* o cliente tem nome de exibição, URL de logo e cor; a tela de login e a de
+   cadastro mostram "Entrar em" seguido do nome do app. Sem tema por app além disso.
+6. **Segurança mínima de um provedor genérico.** *Recomendação:*
+   - bloqueio temporário depois de 5 senhas erradas;
+   - limite de requisições em `/token` e `/login`;
+   - revogação de refresh token (`/revoke`) e logout OIDC (`end_session`);
+   - senhas com hash forte (PBKDF2 do ASP.NET Core Identity ou Argon2);
+   - chaves de assinatura com `kid` e rotação, com o JWKS publicando a chave atual e a anterior.
+7. **Banco e stack.** *Recomendação:* .NET 10, arquitetura hexagonal e MySQL, como os outros serviços (mesmo
+   provider Oracle, mesmas libs aceitas), para operar tudo igual.
+8. **Repositório e publicação.** *Recomendação:*
+   - `leandrorf/lrf.auth.api` (nome definido pelo dono do produto em 2026-11-28), público, com CI, ruleset no
+     padrão do CI-3 e Dependabot;
+   - imagem `ghcr.io/leandrorf/lrf.auth.api:X.Y.Z` com SemVer por tag;
+   - mudança incompatível no contrato OIDC é versão major.
+9. **Migração do expense.tracking.** *Recomendação:*
+   - o expense.tracking troca a imagem e declara, no bootstrap, o recurso `expense-tracking-api` com os escopos
+     que já usa e os 2 clientes com os mesmos ids;
+   - o issuer continua `http://localhost:5080`, então os serviços não mudam código;
+   - sem migração de dados: o banco do identity começa vazio e o seed recria o usuário demo; em ambiente real
+     ainda não há usuários;
+   - o `expense-identity` é arquivado depois do E2E verde.
+
+- 🔵 **IDP-1** ADR: lrf.auth.api, provedor de identidade genérico. → ADR-0015.
+  - *Dado* as decisões em aberto 1 a 9 deste épico, *quando* o dono do produto revisa as opções, *então* a
+    ADR-0015 é registrada como **Aceita** em `docs/adr/` (com o índice atualizado), e o PO ajusta as histórias
+    seguintes ao que foi decidido.
+  - Estimativa: 2 · **Must** · Dependências: —
+- 🔵 **IDP-2** Repositório e esqueleto. → `leandrorf/lrf.auth.api`.
+  - *Dado* o repositório novo, *quando* abro um PR, *então* o CI compila e roda os testes, e o `main` só aceita
+    merge com o CI verde.
+  - *Dado* uma tag `vX.Y.Z`, *quando* ela é publicada, *então* a imagem `ghcr.io/leandrorf/lrf.auth.api:X.Y.Z`
+    sai no GHCR.
+  - *Dado* o README, *quando* um app novo quer usar o provedor, *então* ele explica como subir o container e
+    cadastrar o app.
+  - Estimativa: 3 · **Must** · Dependências: IDP-1
+- 🔵 **IDP-3** Usuários: cadastro, login e sessão. → domínio `Users`.
+  - *Dado* uma pessoa sem conta, *quando* ela se cadastra com e-mail e senha, *então* a conta é criada com a
+    senha em hash forte e um `sub` estável.
+  - *Dado* uma conta, *quando* a pessoa entra pela tela de login, *então* a sessão do provedor é aberta (cookie)
+    e serve a qualquer app (login único).
+  - *Dado* 5 senhas erradas seguidas, *quando* a pessoa tenta de novo, *então* a conta fica bloqueada por 15
+    minutos.
+  - Estimativa: 5 · **Must** · Dependências: IDP-2
+- 🔵 **IDP-4** Recursos (APIs) e escopos. → domínio `Resources`.
+  - *Dado* um recurso `expense-tracking-api` com os escopos `expenses.read` e `expenses.write`, *quando* um
+    cliente recebe esses escopos, *então* o token sai com `aud = expense-tracking-api` e `scope` com os
+    concedidos.
+  - *Dado* escopos de dois recursos, *quando* o token é emitido, *então* ele traz as duas audiências.
+  - *Dado* um escopo que não existe ou que o cliente não pode pedir, *quando* ele é pedido, *então* o pedido
+    falha com `invalid_scope`.
+  - Estimativa: 5 · **Must** · Dependências: IDP-2
+- 🔵 **IDP-5** Clientes (apps). → domínio `Clients`.
+  - *Dado* um cliente público (SPA) com redirect cadastrado, PKCE obrigatório e escopos permitidos, *quando* ele
+    faz o fluxo de autorização, *então* só esses redirects e escopos são aceitos.
+  - *Dado* um cliente confidencial, *quando* ele usa client credentials, *então* o segredo é conferido (guardado
+    em hash).
+  - *Dado* as origens dos redirects dos clientes ativos, *quando* o navegador chama `/token`, *então* o CORS
+    aceita só essas origens.
+  - Estimativa: 3 · **Must** · Dependências: IDP-4
+- 🔵 **IDP-6** Fluxos OAuth/OIDC (motor do protocolo). → OpenIddict (se aceito na ADR).
+  - *Dado* um cliente público, *quando* faz Authorization Code + PKCE, *então* recebe access token, `id_token` e
+    refresh token (com `offline_access`).
+  - *Dado* um refresh token, *quando* é usado, *então* sai um par novo e o antigo deixa de valer (rotação).
+  - *Dado* um cliente confidencial, *quando* usa client credentials, *então* recebe um access token sem usuário.
+  - *Dado* o discovery, o JWKS e o `userinfo`, *quando* um app os consulta, *então* eles seguem o OpenID Connect
+    Core e o Discovery.
+  - Estimativa: 8 · **Must** · Dependências: IDP-3, IDP-5
+- 🔵 **IDP-7** Revogação e logout. → `/revoke` e `end_session`.
+  - *Dado* um refresh token, *quando* o app o revoga, *então* ele deixa de valer.
+  - *Dado* uma sessão aberta, *quando* o app chama o `end_session` com um redirect de logout cadastrado,
+    *então* a sessão do provedor fecha e o navegador volta ao app.
+  - Estimativa: 3 · **Must** · Dependências: IDP-6
+- 🔵 **IDP-8** API de administração e bootstrap declarativo. → `/admin/*` e `Bootstrap:*`.
+  - *Dado* um token com `identity.admin`, *quando* cadastro, altero ou desativo um cliente, um recurso ou um
+    escopo, *então* a mudança vale na próxima autorização, sem reiniciar o servidor.
+  - *Dado* clientes, recursos, escopos e usuários declarados na configuração, *quando* o container sobe,
+    *então* eles são criados ou reconciliados (idempotente), e os segredos vêm de variável de ambiente.
+  - Estimativa: 5 · **Must** · Dependências: IDP-5
+- 🔵 **IDP-9** Marca do app na tela de login. → `Client.Branding`.
+  - *Dado* um cliente com nome, logo e cor, *quando* ele manda a pessoa para o login, *então* a tela mostra
+    "Entrar em" seguido do nome do app (ex.: "Entrar em Expense Tracking"), com a logo e a cor, e o cadastro também.
+  - Estimativa: 2 · **Must** · Dependências: IDP-3, IDP-5
+- 🔵 **IDP-10** Teste de contrato OIDC e segundo app. → `tests/Contract`.
+  - *Dado* o container do `lrf.auth.api`, *quando* o CI roda o teste de caixa-preta, *então* ele cobre:
+    - discovery e JWKS;
+    - code + PKCE, refresh com rotação, client credentials, revogação e `end_session`;
+    - as claims `sub`, `scope` e `aud`.
+  - *Dado* dois apps cadastrados, *quando* cada um pede token, *então* um nunca recebe a audiência do outro.
+  - Estimativa: 3 · **Must** · Dependências: IDP-6, IDP-7, IDP-8
+- 🔵 **IDP-11** Migrar o expense.tracking para o lrf.auth.api. → `docker-compose.yml`, `infra/identity/`.
+  - *Dado* o compose do expense.tracking, *quando* ele usa `ghcr.io/leandrorf/lrf.auth.api:1.0.0` e declara no
+    bootstrap o recurso `expense-tracking-api`, os escopos e os clientes `expense-tracking-spa` e
+    `expense-tracking-service`, *então* os serviços validam os tokens sem mudar código, e o smoke e o E2E ficam
+    verdes.
+  - *Dado* o fim da migração, *quando* o PR é mergeado, *então* o `expense-identity` é arquivado e o
+    `docker-compose.identity-local.yml` aponta para o `lrf.auth.api`.
+  - Estimativa: 3 · **Must** · Dependências: IDP-10
+- 🔵 **IDP-12** Limite de requisições. → `/token`, `/login`, `/register`.
+  - *Dado* muitas chamadas do mesmo IP em pouco tempo, *quando* o limite estoura, *então* a resposta é `429`
+    com `Retry-After`.
+  - Estimativa: 2 · **Should** · Dependências: IDP-6
+- 🔵 **IDP-13** Rotação das chaves de assinatura. → JWKS com `kid`.
+  - *Dado* uma chave nova, *quando* ela entra em uso, *então* os tokens novos saem com o `kid` dela e o JWKS
+    publica a nova e a anterior até os tokens antigos vencerem.
+  - Estimativa: 3 · **Should** · Dependências: IDP-6
+- 🔵 **IDP-14** Recuperação de senha por e-mail. → link com validade.
+  - *Dado* "esqueci a senha", *quando* a pessoa informa o e-mail, *então* recebe um link de uso único que vale
+    por 30 minutos (SMTP configurável, como o mailpit do compose).
+  - Estimativa: 3 · **Could** · Dependências: IDP-3
+- 🔵 **IDP-15** Consentimento para apps de terceiros. → tela "o app X quer acessar…".
+  - *Dado* um cliente marcado como de terceiros, *quando* pede escopos pela primeira vez, *então* a pessoa vê e
+    aprova os escopos, e a aprovação fica guardada.
+  - Estimativa: 3 · **Could** · Dependências: IDP-6
+
+**Priorização (MoSCoW):**
+- **Must** = IDP-1 a IDP-11 (42 pts): provedor genérico com o expense.tracking migrado.
+- **Should** = IDP-12 e IDP-13 (5 pts).
+- **Could** = IDP-14 e IDP-15 (6 pts).
+- **Won't** (agora): login social (Google, Microsoft), MFA, interface web de administração e multi-tenant
+  com bases separadas.
+- Total: 53 pts.
+
+**Ordem sugerida:** IDP-1 → IDP-2 → IDP-3 → IDP-4 → IDP-5 → IDP-6 → IDP-7 → IDP-8 → IDP-9 → IDP-10 → IDP-11 (fecha
+o Must) → IDP-12 → IDP-13 → IDP-14 → IDP-15. As histórias IDP-2 a IDP-10 acontecem no repositório
+`lrf.auth.api`; a IDP-1 e a IDP-11, neste.
+
+**Riscos:**
+- **Repositório público novo:** criar o `leandrorf/lrf.auth.api` no GitHub e publicar a imagem no GHCR são
+  ações externas e pedem confirmação no início da IDP-2.
+- **Pasta local com o mesmo nome:** `C:\dev\repos\github\leandrorf\lrf.auth.api` guarda o experimento antigo.
+  Na IDP-2 o clone novo vai para outro caminho ou a pasta antiga é renomeada, sempre com confirmação, porque
+  apagar o experimento não tem volta.
+- **Contrato com o expense.tracking:** a troca do motor (IDP-6) pode mudar detalhes do contrato que os
+  serviços e a SPA usam, como as rotas `/oauth/*` e o formato das claims. A IDP-11 precisa manter as rotas
+  ou ajustar a SPA, e o E2E é a prova.
+- **Escopo grande para um repositório só:** se o OpenIddict for aceito, a IDP-6 encolhe; se não, ela vira
+  várias histórias.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
