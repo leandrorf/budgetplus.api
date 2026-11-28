@@ -3266,7 +3266,14 @@ recomendação; a ADR detalha cada uma):**
     ADR-0015 é registrada como **Aceita** em `docs/adr/` (com o índice atualizado), e o PO ajusta as histórias
     seguintes ao que foi decidido.
   - Estimativa: 2 · **Must** · Dependências: —
-- 🔵 **IDP-2** Repositório e esqueleto. → `leandrorf/lrf.auth.api`.
+- ✅ **IDP-2** Repositório e esqueleto. → [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)
+  ([PR #1](https://github.com/leandrorf/lrf.auth.api/pull/1); CI `build & test`, `docker image` e `container smoke`,
+  ruleset `main gate` id 28305803; imagem `ghcr.io/leandrorf/lrf.auth.api:0.1.0` pública, tag `v0.1.0`).
+  - O provider da Oracle serviu: com as chaves `string` padrão do OpenIddict, o índice composto de
+    `openiddict_tokens` passava do limite de 3072 bytes do InnoDB. As chaves viraram `Guid` (`char(36)`), sem
+    trocar para o Pomelo.
+  - PKCE só com `S256`: o OpenIddict anunciava `plain` por padrão.
+  - O passo a passo de cadastrar um app no README passou para a IDP-8, que traz a API de administração.
   - *Dado* o repositório novo, *quando* abro um PR, *então* o CI compila e roda os testes, e o `main` só aceita
     merge com o CI verde.
   - *Dado* uma tag `vX.Y.Z`, *quando* ela é publicada, *então* a imagem `ghcr.io/leandrorf/lrf.auth.api:X.Y.Z`
@@ -3320,6 +3327,8 @@ recomendação; a ADR detalha cada uma):**
     escopo, *então* a mudança vale na próxima autorização, sem reiniciar o servidor.
   - *Dado* clientes, recursos, escopos e usuários declarados na configuração, *quando* o container sobe,
     *então* eles são criados ou reconciliados (idempotente), e os segredos vêm de variável de ambiente.
+  - *Dado* o README, *quando* um app novo quer usar o provedor, *então* ele mostra o passo a passo para
+    cadastrar o app pela API e pelo bootstrap (critério que veio da IDP-2).
   - Estimativa: 5 · **Must** · Dependências: IDP-5
 - 🔵 **IDP-9** Marca do app na tela de login. → `Client.Branding`.
   - *Dado* um cliente com nome, logo e cor, *quando* ele manda a pessoa para o login, *então* a tela mostra
@@ -3331,13 +3340,17 @@ recomendação; a ADR detalha cada uma):**
     - code + PKCE, refresh com rotação, client credentials, revogação e `end_session`;
     - as claims `sub`, `scope` e `aud`, com a `scope` numa string única separada por espaço, que é o que os
       serviços do expense.tracking leem, e o `typ` do access token.
+  - *Dado* o issuer configurado sem barra final (ex.: `http://localhost:5080`), *quando* o discovery e o token
+    são lidos, *então* o `issuer` e o `iss` saem exatamente como configurados. Hoje o OpenIddict devolve
+    `http://localhost:5080/`, com barra, e os serviços do expense.tracking comparam o issuer como texto
+    (`ValidIssuer`), então o token seria recusado.
   - *Dado* dois apps cadastrados, *quando* cada um pede token, *então* um nunca recebe a audiência do outro.
   - Estimativa: 3 · **Must** · Dependências: IDP-6, IDP-7, IDP-8
 - 🔵 **IDP-11** Migrar o expense.tracking para o lrf.auth.api. → `docker-compose.yml`, `infra/identity/`.
   - *Dado* o compose do expense.tracking, *quando* ele usa `ghcr.io/leandrorf/lrf.auth.api:1.0.0` e declara no
     bootstrap o recurso `expense-tracking-api`, os escopos e os clientes `expense-tracking-spa` e
     `expense-tracking-service`, *então* os serviços validam os tokens sem mudar código, e o smoke e o E2E ficam
-    verdes.
+    verdes. Pré-condição: o `iss` sem barra final (IDP-10).
   - *Dado* o fim da migração, *quando* o PR é mergeado, *então* o `expense-identity` é arquivado e o
     `docker-compose.identity-local.yml` aponta para o `lrf.auth.api`.
   - Estimativa: 3 · **Must** · Dependências: IDP-10
@@ -3371,14 +3384,14 @@ o Must) → IDP-12 → IDP-13 → IDP-14 → IDP-15. As histórias IDP-2 a IDP-1
 `lrf.auth.api`; a IDP-1 e a IDP-11, neste.
 
 **Riscos:**
-- **Repositório público novo:** criar o `leandrorf/lrf.auth.api` no GitHub e publicar a imagem no GHCR são
-  ações externas e pedem confirmação no início da IDP-2.
-- **Pasta local com o mesmo nome:** `C:\dev\repos\github\leandrorf\lrf.auth.api` guarda o experimento antigo.
-  Na IDP-2 o clone novo vai para outro caminho ou a pasta antiga é renomeada, sempre com confirmação, porque
-  apagar o experimento não tem volta.
+- ~~**Repositório público novo**~~ e ~~**pasta local com o mesmo nome**~~: resolvidos na IDP-2, com
+  confirmação. O repositório e a imagem estão públicos; o clone novo fica em
+  `C:\dev\repos\github\leandrorf\expense\lrf.auth.api`, e o experimento antigo continua em
+  `C:\dev\repos\github\leandrorf\lrf.auth.api`, sem remote.
 - **Contrato com o expense.tracking:** a troca do motor (IDP-6) pode mudar detalhes do contrato que os
   serviços e a SPA usam, como as rotas `/oauth/*` e o formato das claims. A IDP-11 precisa manter as rotas
-  ou ajustar a SPA, e o E2E é a prova.
+  ou ajustar a SPA, e o E2E é a prova. As rotas já foram mantidas na IDP-2; a barra final no issuer é o
+  primeiro desvio encontrado (IDP-10).
 - **Escopo grande para um repositório só:** se o OpenIddict for aceito, a IDP-6 encolhe; se não, ela vira
   várias histórias.
 
