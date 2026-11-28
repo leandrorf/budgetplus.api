@@ -3164,7 +3164,7 @@ Could = MUI-12 e MUI-13 (4 pts). Total: 48 pts.
 **Ordem sugerida:** MUI-1 → MUI-2 → MUI-3 → MUI-6 → MUI-7 → MUI-4 → MUI-5 → MUI-8 → MUI-9 → MUI-10 (fecha o Must)
 → MUI-11 → MUI-12 → MUI-13.
 
-## 🔵 EPIC IDP — lrf.auth.api: provedor de identidade para qualquer app  · *To Do*
+## 🟡 EPIC IDP — lrf.auth.api: provedor de identidade para qualquer app  · *In Progress*
 **Problema:** o expense.tracking autentica pelo `expense-identity`, que já tem repositório próprio (épico IDX,
 ADR-0003), mas foi feito para este app.
 - A audiência do token é uma só para o servidor inteiro (`expense-tracking-api`).
@@ -3213,7 +3213,8 @@ IdentityServer).
   não servem de base. O nome `lrf.auth.api` fica com o repositório novo (decisão do dono do produto,
   2026-11-28). No GitHub o nome está livre, mas a pasta local com o experimento ainda existe.
 
-**Decisões em aberto (a registrar na ADR-0015, IDP-1; a recomendação de cada uma vem com o motivo):**
+**Decisões (aceitas na [ADR-0015](adr/0015-lrf-auth-api-provedor-de-identidade.md) em 2026-11-28, todas pela
+recomendação; a ADR detalha cada uma):**
 1. **Motor do protocolo.** Opções:
    - (a) implementar OAuth/OIDC à mão, como no `expense-identity`;
    - (b) **OpenIddict** (Apache-2.0), que cuida do protocolo (validação, PKCE, tokens, discovery, JWKS,
@@ -3233,7 +3234,7 @@ IdentityServer).
      identidade, sem recurso.
 4. **Cadastro de apps.** *Recomendação:*
    - API de administração (`/admin/clients`, `/admin/resources`, `/admin/scopes`), protegida pelo escopo
-     `identity.admin`;
+     `auth.admin`;
    - um **bootstrap declarativo** por configuração (o seed de hoje) cria o primeiro cliente administrador e
      reconcilia o que estiver declarado, para o compose de cada app continuar declarativo;
    - interface de administração fica fora do MVP.
@@ -3260,7 +3261,7 @@ IdentityServer).
      ainda não há usuários;
    - o `expense-identity` é arquivado depois do E2E verde.
 
-- 🔵 **IDP-1** ADR: lrf.auth.api, provedor de identidade genérico. → ADR-0015.
+- ✅ **IDP-1** ADR: lrf.auth.api, provedor de identidade genérico. → [ADR-0015](adr/0015-lrf-auth-api-provedor-de-identidade.md), Aceita.
   - *Dado* as decisões em aberto 1 a 9 deste épico, *quando* o dono do produto revisa as opções, *então* a
     ADR-0015 é registrada como **Aceita** em `docs/adr/` (com o índice atualizado), e o PO ajusta as histórias
     seguintes ao que foi decidido.
@@ -3272,6 +3273,9 @@ IdentityServer).
     sai no GHCR.
   - *Dado* o README, *quando* um app novo quer usar o provedor, *então* ele explica como subir o container e
     cadastrar o app.
+  - *Dado* o OpenIddict 7.x com os stores de EF Core, *quando* as migrations rodam no MySQL pelo provider da
+    Oracle, *então* as tabelas são criadas e o container sobe; se o provider não servir, a história troca
+    para o Pomelo e registra o motivo (ADR-0015).
   - Estimativa: 3 · **Must** · Dependências: IDP-1
 - 🔵 **IDP-3** Usuários: cadastro, login e sessão. → domínio `Users`.
   - *Dado* uma pessoa sem conta, *quando* ela se cadastra com e-mail e senha, *então* a conta é criada com a
@@ -3297,7 +3301,8 @@ IdentityServer).
   - *Dado* as origens dos redirects dos clientes ativos, *quando* o navegador chama `/token`, *então* o CORS
     aceita só essas origens.
   - Estimativa: 3 · **Must** · Dependências: IDP-4
-- 🔵 **IDP-6** Fluxos OAuth/OIDC (motor do protocolo). → OpenIddict (se aceito na ADR).
+- 🔵 **IDP-6** Fluxos OAuth/OIDC (motor do protocolo). → OpenIddict (ADR-0015), com access token JWT não
+  cifrado e as rotas `/oauth/*` de hoje.
   - *Dado* um cliente público, *quando* faz Authorization Code + PKCE, *então* recebe access token, `id_token` e
     refresh token (com `offline_access`).
   - *Dado* um refresh token, *quando* é usado, *então* sai um par novo e o antigo deixa de valer (rotação).
@@ -3311,7 +3316,7 @@ IdentityServer).
     *então* a sessão do provedor fecha e o navegador volta ao app.
   - Estimativa: 3 · **Must** · Dependências: IDP-6
 - 🔵 **IDP-8** API de administração e bootstrap declarativo. → `/admin/*` e `Bootstrap:*`.
-  - *Dado* um token com `identity.admin`, *quando* cadastro, altero ou desativo um cliente, um recurso ou um
+  - *Dado* um token com `auth.admin`, *quando* cadastro, altero ou desativo um cliente, um recurso ou um
     escopo, *então* a mudança vale na próxima autorização, sem reiniciar o servidor.
   - *Dado* clientes, recursos, escopos e usuários declarados na configuração, *quando* o container sobe,
     *então* eles são criados ou reconciliados (idempotente), e os segredos vêm de variável de ambiente.
@@ -3324,7 +3329,8 @@ IdentityServer).
   - *Dado* o container do `lrf.auth.api`, *quando* o CI roda o teste de caixa-preta, *então* ele cobre:
     - discovery e JWKS;
     - code + PKCE, refresh com rotação, client credentials, revogação e `end_session`;
-    - as claims `sub`, `scope` e `aud`.
+    - as claims `sub`, `scope` e `aud`, com a `scope` numa string única separada por espaço, que é o que os
+      serviços do expense.tracking leem, e o `typ` do access token.
   - *Dado* dois apps cadastrados, *quando* cada um pede token, *então* um nunca recebe a audiência do outro.
   - Estimativa: 3 · **Must** · Dependências: IDP-6, IDP-7, IDP-8
 - 🔵 **IDP-11** Migrar o expense.tracking para o lrf.auth.api. → `docker-compose.yml`, `infra/identity/`.
