@@ -3164,7 +3164,7 @@ Could = MUI-12 e MUI-13 (4 pts). Total: 48 pts.
 **Ordem sugerida:** MUI-1 → MUI-2 → MUI-3 → MUI-6 → MUI-7 → MUI-4 → MUI-5 → MUI-8 → MUI-9 → MUI-10 (fecha o Must)
 → MUI-11 → MUI-12 → MUI-13.
 
-## 🔵 EPIC IDP — lrf.identity: provedor de identidade para qualquer app  · *To Do*
+## 🔵 EPIC IDP — lrf.auth.api: provedor de identidade para qualquer app  · *To Do*
 **Problema:** o expense.tracking autentica pelo `expense-identity`, que já tem repositório próprio (épico IDX,
 ADR-0003), mas foi feito para este app.
 - A audiência do token é uma só para o servidor inteiro (`expense-tracking-api`).
@@ -3175,18 +3175,18 @@ ADR-0003), mas foi feito para este app.
 
 Um segundo app teria de mudar código ou dividir a audiência com o expense.tracking. O dono do produto quer um
 provedor de autenticação próprio, num repositório novo, que autentique **qualquer** app seu (2026-11-28).
-**Objetivo (outcome):** o `lrf.identity` é um servidor OAuth 2.0 / OpenID Connect independente.
+**Objetivo (outcome):** o `lrf.auth.api` é um servidor OAuth 2.0 / OpenID Connect independente.
 - Cada app é cadastrado como cliente e cada API como recurso com a sua audiência, sem mudar código e sem
   reiniciar o servidor.
 - Os usuários são únicos entre os apps (uma conta, login único).
 - A tela de login mostra o app que pediu o acesso.
-- O expense.tracking passa a usar o `lrf.identity`, e o `expense-identity` é arquivado.
+- O expense.tracking passa a usar o `lrf.auth.api`, e o `expense-identity` é arquivado.
 **Métricas de sucesso:**
-1. Dois apps diferentes autenticam no mesmo `lrf.identity`: o expense.tracking e um cliente de exemplo do teste
+1. Dois apps diferentes autenticam no mesmo `lrf.auth.api`: o expense.tracking e um cliente de exemplo do teste
    de contrato, cada um recebendo tokens só com a audiência das suas APIs.
 2. Cadastrar um app novo (cliente, recurso e escopos) é uma chamada à API de administração, sem deploy.
-3. O teste de contrato OIDC de caixa-preta passa contra o container a cada PR do `lrf.identity`.
-4. O E2E do expense.tracking fica 100% verde com o `lrf.identity` no lugar do `expense-identity`.
+3. O teste de contrato OIDC de caixa-preta passa contra o container a cada PR do `lrf.auth.api`.
+4. O E2E do expense.tracking fica 100% verde com o `lrf.auth.api` no lugar do `expense-identity`.
 
 **Rastreabilidade:** pedido do dono do produto (2026-11-28); épico IDX e ADR-0003 (identity em repositório
 próprio); restrição de licenças do projeto: nada pago para uso comercial (por isso não o Duende
@@ -3209,8 +3209,9 @@ IdentityServer).
   - as claims `sub` e `scope`;
   - os clientes `expense-tracking-spa` (público) e `expense-tracking-service` (M2M);
   - os escopos `expenses.*`, `events.read`, `accounts.scopes.read` e `accounts.cards.read`.
-- **Repositórios locais `lrf.auth.api` e `AuthServer`:** são experimentos pequenos (3 e 1 commits), sem OIDC.
-  Não servem de base.
+- **Experimentos locais `lrf.auth.api` e `AuthServer`:** são pequenos (3 e 1 commits) e não têm OIDC, então
+  não servem de base. O nome `lrf.auth.api` fica com o repositório novo (decisão do dono do produto,
+  2026-11-28). No GitHub o nome está livre, mas a pasta local com o experimento ainda existe.
 
 **Decisões em aberto (a registrar na ADR-0015, IDP-1; a recomendação de cada uma vem com o motivo):**
 1. **Motor do protocolo.** Opções:
@@ -3247,8 +3248,9 @@ IdentityServer).
 7. **Banco e stack.** *Recomendação:* .NET 10, arquitetura hexagonal e MySQL, como os outros serviços (mesmo
    provider Oracle, mesmas libs aceitas), para operar tudo igual.
 8. **Repositório e publicação.** *Recomendação:*
-   - `leandrorf/lrf.identity`, público, com CI, ruleset no padrão do CI-3 e Dependabot;
-   - imagem `ghcr.io/leandrorf/lrf-identity:X.Y.Z` com SemVer por tag;
+   - `leandrorf/lrf.auth.api` (nome definido pelo dono do produto em 2026-11-28), público, com CI, ruleset no
+     padrão do CI-3 e Dependabot;
+   - imagem `ghcr.io/leandrorf/lrf.auth.api:X.Y.Z` com SemVer por tag;
    - mudança incompatível no contrato OIDC é versão major.
 9. **Migração do expense.tracking.** *Recomendação:*
    - o expense.tracking troca a imagem e declara, no bootstrap, o recurso `expense-tracking-api` com os escopos
@@ -3258,15 +3260,15 @@ IdentityServer).
      ainda não há usuários;
    - o `expense-identity` é arquivado depois do E2E verde.
 
-- 🔵 **IDP-1** ADR: lrf.identity, provedor de identidade genérico. → ADR-0015.
+- 🔵 **IDP-1** ADR: lrf.auth.api, provedor de identidade genérico. → ADR-0015.
   - *Dado* as decisões em aberto 1 a 9 deste épico, *quando* o dono do produto revisa as opções, *então* a
     ADR-0015 é registrada como **Aceita** em `docs/adr/` (com o índice atualizado), e o PO ajusta as histórias
     seguintes ao que foi decidido.
   - Estimativa: 2 · **Must** · Dependências: —
-- 🔵 **IDP-2** Repositório e esqueleto. → `leandrorf/lrf.identity`.
+- 🔵 **IDP-2** Repositório e esqueleto. → `leandrorf/lrf.auth.api`.
   - *Dado* o repositório novo, *quando* abro um PR, *então* o CI compila e roda os testes, e o `main` só aceita
     merge com o CI verde.
-  - *Dado* uma tag `vX.Y.Z`, *quando* ela é publicada, *então* a imagem `ghcr.io/leandrorf/lrf-identity:X.Y.Z`
+  - *Dado* uma tag `vX.Y.Z`, *quando* ela é publicada, *então* a imagem `ghcr.io/leandrorf/lrf.auth.api:X.Y.Z`
     sai no GHCR.
   - *Dado* o README, *quando* um app novo quer usar o provedor, *então* ele explica como subir o container e
     cadastrar o app.
@@ -3319,19 +3321,19 @@ IdentityServer).
     "Entrar em" seguido do nome do app (ex.: "Entrar em Expense Tracking"), com a logo e a cor, e o cadastro também.
   - Estimativa: 2 · **Must** · Dependências: IDP-3, IDP-5
 - 🔵 **IDP-10** Teste de contrato OIDC e segundo app. → `tests/Contract`.
-  - *Dado* o container do `lrf.identity`, *quando* o CI roda o teste de caixa-preta, *então* ele cobre:
+  - *Dado* o container do `lrf.auth.api`, *quando* o CI roda o teste de caixa-preta, *então* ele cobre:
     - discovery e JWKS;
     - code + PKCE, refresh com rotação, client credentials, revogação e `end_session`;
     - as claims `sub`, `scope` e `aud`.
   - *Dado* dois apps cadastrados, *quando* cada um pede token, *então* um nunca recebe a audiência do outro.
   - Estimativa: 3 · **Must** · Dependências: IDP-6, IDP-7, IDP-8
-- 🔵 **IDP-11** Migrar o expense.tracking para o lrf.identity. → `docker-compose.yml`, `infra/identity/`.
-  - *Dado* o compose do expense.tracking, *quando* ele usa `ghcr.io/leandrorf/lrf-identity:1.0.0` e declara no
+- 🔵 **IDP-11** Migrar o expense.tracking para o lrf.auth.api. → `docker-compose.yml`, `infra/identity/`.
+  - *Dado* o compose do expense.tracking, *quando* ele usa `ghcr.io/leandrorf/lrf.auth.api:1.0.0` e declara no
     bootstrap o recurso `expense-tracking-api`, os escopos e os clientes `expense-tracking-spa` e
     `expense-tracking-service`, *então* os serviços validam os tokens sem mudar código, e o smoke e o E2E ficam
     verdes.
   - *Dado* o fim da migração, *quando* o PR é mergeado, *então* o `expense-identity` é arquivado e o
-    `docker-compose.identity-local.yml` aponta para o `lrf.identity`.
+    `docker-compose.identity-local.yml` aponta para o `lrf.auth.api`.
   - Estimativa: 3 · **Must** · Dependências: IDP-10
 - 🔵 **IDP-12** Limite de requisições. → `/token`, `/login`, `/register`.
   - *Dado* muitas chamadas do mesmo IP em pouco tempo, *quando* o limite estoura, *então* a resposta é `429`
@@ -3360,11 +3362,14 @@ IdentityServer).
 
 **Ordem sugerida:** IDP-1 → IDP-2 → IDP-3 → IDP-4 → IDP-5 → IDP-6 → IDP-7 → IDP-8 → IDP-9 → IDP-10 → IDP-11 (fecha
 o Must) → IDP-12 → IDP-13 → IDP-14 → IDP-15. As histórias IDP-2 a IDP-10 acontecem no repositório
-`lrf.identity`; a IDP-1 e a IDP-11, neste.
+`lrf.auth.api`; a IDP-1 e a IDP-11, neste.
 
 **Riscos:**
-- **Repositório público novo:** criar o `leandrorf/lrf.identity` no GitHub e publicar a imagem no GHCR são
+- **Repositório público novo:** criar o `leandrorf/lrf.auth.api` no GitHub e publicar a imagem no GHCR são
   ações externas e pedem confirmação no início da IDP-2.
+- **Pasta local com o mesmo nome:** `C:\dev\repos\github\leandrorf\lrf.auth.api` guarda o experimento antigo.
+  Na IDP-2 o clone novo vai para outro caminho ou a pasta antiga é renomeada, sempre com confirmação, porque
+  apagar o experimento não tem volta.
 - **Contrato com o expense.tracking:** a troca do motor (IDP-6) pode mudar detalhes do contrato que os
   serviços e a SPA usam, como as rotas `/oauth/*` e o formato das claims. A IDP-11 precisa manter as rotas
   ou ajustar a SPA, e o E2E é a prova.
