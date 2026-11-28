@@ -3306,7 +3306,15 @@ recomendação; a ADR detalha cada uma):**
   - *Dado* 5 senhas erradas seguidas, *quando* a pessoa tenta de novo, *então* a conta fica bloqueada por 15
     minutos.
   - Estimativa: 5 · **Must** · Dependências: IDP-2
-- 🔵 **IDP-4** Recursos (APIs) e escopos. → domínio `Resources`.
+- ✅ **IDP-4** Recursos (APIs) e escopos. → domínio `Resources`
+  ([lrf.auth.api#14](https://github.com/leandrorf/lrf.auth.api/pull/14)).
+  - O que foi entregue: o modelo e a regra que decide o token (`ScopeResolver`). Os três critérios abaixo estão
+    provados na regra; a prova no token emitido fica com a IDP-6 e o contrato da IDP-10.
+  - **Decisão de implementação:** recursos e escopos ficam em tabelas próprias (`api_resources`,
+    `api_scopes`, nome do escopo único no banco), e não no store de escopos do OpenIddict. Assim há uma fonte
+    só, sem sincronizar dois lugares.
+  - Testes de repositório contra MySQL real (`LRF_AUTH_TEST_MYSQL`), no job `container smoke`. O EF InMemory
+    não traduz SQL nem respeita índice único.
   - *Dado* um recurso `expense-tracking-api` com os escopos `expenses.read` e `expenses.write`, *quando* um
     cliente recebe esses escopos, *então* o token sai com `aud = expense-tracking-api` e `scope` com os
     concedidos.
@@ -3330,7 +3338,11 @@ recomendação; a ADR detalha cada uma):**
   - *Dado* um cliente confidencial, *quando* usa client credentials, *então* recebe um access token sem usuário.
   - *Dado* o discovery, o JWKS e o `userinfo`, *quando* um app os consulta, *então* eles seguem o OpenID Connect
     Core e o Discovery.
-  - Estimativa: 8 · **Must** · Dependências: IDP-3, IDP-5
+  - *Dado* um pedido com escopos, *quando* o token é emitido, *então* os escopos passam pelo `ScopeResolver`
+    da IDP-4, que dá `invalid_scope` ou os escopos concedidos, e as audiências dele vão para o token com
+    `SetResources`. A validação de escopos do próprio OpenIddict fica desligada (`DisableScopeValidation`),
+    porque os escopos não estão no store dele.
+  - Estimativa: 8 · **Must** · Dependências: IDP-3, IDP-4, IDP-5
 - 🔵 **IDP-7** Revogação e logout. → `/revoke` e `end_session`.
   - *Dado* um refresh token, *quando* o app o revoga, *então* ele deixa de valer.
   - *Dado* uma sessão aberta, *quando* o app chama o `end_session` com um redirect de logout cadastrado,
