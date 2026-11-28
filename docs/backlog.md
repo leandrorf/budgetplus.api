@@ -3144,7 +3144,7 @@ de licenças do projeto: nada pago para uso comercial (como FluentAssertions e M
   - *Dado* todas as telas migradas, *quando* fecho o épico, *então* o `styles.css` é removido, cada tela é
     usável com 360 px de largura, todo campo tem rótulo, o foco é visível e o bundle está dentro da meta.
   - Estimativa: 3 · **Should** · Dependências: MUI-3 a MUI-10
-- 🔵 **MUI-12** Alternar tema claro e escuro. → botão na barra do app.
+- ✅ **MUI-12** Alternar tema claro e escuro. → botão na barra do app (`ThemeToggle`, `colorMode.tsx`). A escolha fica no `localStorage` (`expense.colorMode`); sem ela, segue o `prefers-color-scheme` (inclusive se mudar com o app aberto). Tema claro com contraste AA (4,6 a 6,5:1). As 3 cores fixas que restavam vêm do tema (`secondary` é o roxo do "previsto"). Dica nativa (`title`) no botão: o `Tooltip` custaria +12 KB gzip. Bundle: 176,8 KB gzip. E2E novo: `theme-toggle.cy.ts`.
   - *Dado* o tema escuro, *quando* clico no botão da barra, *então* o app troca para o claro e lembra a
     escolha no navegador; sem escolha, segue a preferência do sistema.
   - Estimativa: 2 · **Could** · Dependências: MUI-2
