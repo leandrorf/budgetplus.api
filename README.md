@@ -6,9 +6,9 @@ boletos — em arquitetura de microserviços, com autenticação OAuth2 própria
 - **Frontend:** React 18 + TypeScript (Vite) · *planejado*
 - **Backend:** .NET 10 / C# · ASP.NET Core · EF Core 10 · arquitetura hexagonal
 - **Banco:** MySQL 8 (um por serviço)
-- **Auth:** servidor OAuth2/OIDC próprio (sem bibliotecas de terceiros), em repositório próprio:
-  [leandrorf/expense-identity](https://github.com/leandrorf/expense-identity), consumido aqui pela
-  imagem `ghcr.io/leandrorf/expense-identity` com versão fixada ([ADR-0003](docs/adr/0003-identity-em-repositorio-proprio.md))
+- **Auth:** provedor de identidade OAuth 2.0 / OIDC próprio, genérico para qualquer app, em repositório
+  próprio: [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), consumido aqui pela imagem
+  `ghcr.io/leandrorf/lrf.auth.api` com versão fixada ([ADR-0015](docs/adr/0015-lrf-auth-api-provedor-de-identidade.md))
 - **Infra:** Docker + Docker Compose
 - **Testes:** xUnit (unitário) + WebApplicationFactory (integração) + Cypress (EndToEnd)
 
@@ -23,7 +23,7 @@ expense.tracking/
 ├── NuGet.config                                        # feed nuget.org
 ├── docker-compose.yml / .env.example                   # stack completo (identity pela imagem)
 ├── docker-compose.identity-local.yml                   # opcional: identity a partir de um clone local
-├── infra/identity/appsettings.Production.json          # clientes OAuth, usuário demo e CORS deste repo
+├── infra/identity/appsettings.Development.json         # recurso, clientes OAuth e usuário demo deste repo (bootstrap)
 ├── docs/architecture.md
 ├── services/
 │   ├── accounts/          # Contas PF/PJ + cartões + meios de pagamento — IMPLEMENTADO
@@ -74,16 +74,21 @@ banco, acessíveis; 503 se não). `/health` continua como alias de `/health/live
 As APIs de recurso podem ser acessadas direto (`:5090/accounts`) ou via gateway
 (`:8080/api/accounts`), sempre com `Authorization: Bearer <token>`.
 
-Com o seed habilitado, o `identity` cria os clientes e o usuário declarados em
-`infra/identity/appsettings.Production.json` (segredos pelas variáveis do compose):
+Na subida, o `identity` (o [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)) cria ou reconcilia
+o que este repositório declara em `infra/identity/appsettings.Development.json`, pelo bootstrap
+declarativo. Os segredos vêm das variáveis do compose:
 
-- Cliente SPA público: `expense-tracking-spa` (redirect `http://localhost:5173/callback`)
-- Cliente de serviço confidencial: `expense-tracking-service` / `dev-service-secret`
-  (`IDENTITY_SERVICE_CLIENT_SECRET`)
-- Usuário demo: `demo@expense.local` / `Password123!` (`IDENTITY_DEMO_PASSWORD`)
+- Recurso `expense-tracking-api` (a audiência que os serviços validam), com os escopos `expenses.read`,
+  `expenses.write`, `events.read`, `accounts.scopes.read` e `accounts.cards.read`.
+- Cliente SPA público: `expense-tracking-spa` (redirect `http://localhost:5173/callback`).
+- Cliente de serviço confidencial: `expense-tracking-service` / `dev-service-secret-local-only-32-chars`
+  (`IDENTITY_SERVICE_CLIENT_SECRET`; o provedor exige 32 caracteres ou mais).
+- Usuário demo: `demo@expense.local` / `Password123!` (`IDENTITY_DEMO_PASSWORD`).
 
-Cliente ou escopo novo para um serviço deste repositório entra nesse arquivo, sem mudar o código
-do `identity` (ADR-0003).
+Cliente, escopo ou API nova para este repositório entra nesse arquivo, sem release do provedor. No
+compose o provedor roda em `Development`, com chaves de assinatura geradas a cada subida. O `iss` dos
+tokens é o do discovery, com barra final (`http://localhost:5080/`), e os serviços o validam por
+`IDENTITY_TOKEN_ISSUER`.
 
 Abra `http://localhost:5173`, clique em **Entrar**, autentique com o usuário demo e use as
 abas **Resumo / Lançamentos / Contas / Cartões** (a SPA chama as APIs pelo gateway). Verificações rápidas:
@@ -136,26 +141,33 @@ cd apps/web && npm run e2e:clean        # zera e roda a suíte inteira
 Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local via `docker exec`; o CI
 não precisa, porque sobe o stack do zero e o derruba com `down -v`.
 
-## Identity (repositório próprio)
+## Identity (lrf.auth.api, repositório próprio)
 
-O código, os testes e as migrations do identity ficam em
-[leandrorf/expense-identity](https://github.com/leandrorf/expense-identity). Aqui ele entra pela
-imagem `ghcr.io/leandrorf/expense-identity:<versão>` fixada no `docker-compose.yml`; subir a versão é
-um PR que troca a tag (o E2E do PR prova a compatibilidade). O Dependabot
-(`.github/dependabot.yml`) abre esse PR sozinho quando sai versão nova da imagem.
+O provedor de identidade é o [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)
+(ADR-0015). Ele não é específico deste app: cada app é um cliente e cada API, um recurso com a sua
+audiência. Código, testes, migrations e o contrato OIDC ficam lá. Aqui ele entra pela imagem
+`ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada no `docker-compose.yml`.
 
-Para testar uma mudança do identity junto com este repositório, sem publicar imagem, clone o
-`expense-identity` ao lado deste e suba com o arquivo opcional:
+Subir a versão é um PR que troca a tag, e o E2E do PR prova a compatibilidade. O Dependabot
+(`.github/dependabot.yml`) abre esse PR sozinho quando sai versão nova da imagem. O
+`expense-identity`, que veio antes (ADR-0003), está arquivado.
+
+Para testar uma mudança do provedor junto com este repositório, sem publicar imagem, clone o
+`lrf.auth.api` ao lado deste e suba com o arquivo opcional:
 
 ```bash
-git clone https://github.com/leandrorf/expense-identity ../expense-identity
+git clone https://github.com/leandrorf/lrf.auth.api ../lrf.auth.api
 docker compose -f docker-compose.yml -f docker-compose.identity-local.yml up --build -d
 # outro caminho: IDENTITY_SOURCE_DIR=/caminho/do/clone docker compose -f ... up --build -d
 ```
 
-Os clientes OAuth, o usuário demo e o CORS que este repositório usa ficam em
-`infra/identity/appsettings.Production.json`: cliente ou escopo novo entra lá, sem release do
-identity.
+O recurso, os clientes OAuth e o usuário demo que este repositório usa ficam em
+`infra/identity/appsettings.Development.json` (bootstrap declarativo). O CORS do provedor segue os
+redirects dos clientes ativos, sem lista à parte.
+
+> **Ao atualizar um stack local antigo:** o banco do provedor passou a usar o volume novo
+> `auth-db-data`. O `identity-db-data` antigo, do `expense-identity`, não é usado, e o usuário demo é
+> recriado pelo bootstrap. Para remover o volume antigo: `docker volume rm expense-tracking_identity-db-data`.
 
 ## Desenvolvimento local da SPA (sem Docker)
 

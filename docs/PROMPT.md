@@ -35,7 +35,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 - **Frontend:** React 18 + TypeScript (Vite).
 - **Backend:** .NET 10 / C# · ASP.NET Core · EF Core 10 · **arquitetura hexagonal** (Domain / Application / Infrastructure / Api).
 - **Banco:** MySQL 8 — **um banco por serviço**. Provider Oracle `MySql.EntityFrameworkCore` (não Pomelo).
-- **Auth:** servidor **OAuth2/OIDC próprio**, sem IdentityServer/Keycloak. Grants: Authorization Code + PKCE, Refresh (com rotação), Client Credentials. JWT RS256 + JWKS.
+- **Auth:** provedor **OAuth2/OIDC próprio e genérico** ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), sobre o OpenIddict), sem IdentityServer/Keycloak. Grants: Authorization Code + PKCE, Refresh (com rotação), Client Credentials. JWT RS256 + JWKS.
 - **Arquitetura:** microserviços (backend) + SPA (frontend), atrás de um **API Gateway** (YARP).
 - **Infra:** Docker + Docker Compose.
 - **Testes:** xUnit (unitário) + WebApplicationFactory (integração) + **Cypress (EndToEnd)**.
@@ -44,7 +44,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 ### Serviços
 | Serviço | Papel | Banco |
 |---|---|---|
-| `identity` | Servidor OAuth2/OIDC próprio, em repositório próprio ([expense-identity](https://github.com/leandrorf/expense-identity)), consumido como imagem versionada | `expense_identity` |
+| `identity` | Provedor OAuth2/OIDC genérico, em repositório próprio ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)), consumido como imagem versionada | `lrf_auth` |
 | `accounts` | Contas PF/PJ, cartões, catálogo de meios de pagamento | `expense_accounts` |
 | `transactions` | Lançamentos de gastos (valida conta/cartão no accounts) | `expense_transactions` |
 | `reporting` | Consolidação de gastos (projeção alimentada pelos eventos do `transactions`) | `expense_reporting` |
@@ -57,7 +57,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 
 > Atualize este bloco quando o estado mudar. Fonte da verdade detalhada: memória do projeto + `docs/architecture.md`.
 
-- Backend: **completo** (`identity`, `accounts`, `transactions`, `reporting`, `gateway`). O `identity` vive em repositório próprio ([expense-identity](https://github.com/leandrorf/expense-identity), CI com contrato OIDC, imagem `ghcr.io/leandrorf/expense-identity` por tag SemVer); aqui entra pela imagem com versão fixada, atualizada por PR do Dependabot.
+- Backend: **completo** (`identity`, `accounts`, `transactions`, `reporting`, `gateway`). O `identity` é o [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api) (repositório próprio, CI com contrato OIDC, imagem `ghcr.io/leandrorf/lrf.auth.api` por tag SemVer); aqui entra pela imagem com versão fixada, atualizada por PR do Dependabot, e o monorepo declara o recurso e os clientes dele no bootstrap (`infra/identity/`).
 - Frontend `apps/web`: **completo** (login OAuth + abas Resumo / Lançamentos / Contas / Cartões).
 - Testes E2E (Cypress): **completos** (jornadas PF/Pix e PJ/cartão).
 - Contrato de meios de pagamento: **unificado** (code canônico = nome do enum).
@@ -97,4 +97,5 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-11-21 | Épico BDG (orçamentos por categoria e escopo, ADR-0002) concluído; `reporting` passa a ter dado escrito pelo usuário. Épico IMP (importação CSV/OFX) refinado no backlog. | épicos BDG/IMP |
 | 2026-11-21 | Iniciativa de levar o `identity` para um repositório próprio (épico IDX): o projeto segue microserviços também no versionamento, começando pela autenticação. | pedido do usuário |
 | 2026-11-21 | `identity` sai do monorepo: vive em `leandrorf/expense-identity` e entra pela imagem `ghcr.io/leandrorf/expense-identity` com versão fixada; o monorepo declara os clientes OAuth em `infra/identity/` (ADR-0003, épico IDX). | épico IDX |
+| 2026-11-28 | O `identity` passa a ser o `lrf.auth.api`, provedor genérico para qualquer app (OpenIddict, um recurso com audiência por API, apps cadastrados por API ou bootstrap); o expense.tracking migra sem mudar código dos serviços e o `expense-identity` é arquivado (ADR-0015, épico IDP). | épico IDP |
 | 2026-11-23 | Épico NTF (lembretes de vencimento, ADR-0009) em andamento: avisos no app calculados no `reporting`; novo escopo de serviço `accounts.cards.read` para o job do e-mail diário ler o ciclo dos cartões. | épico NTF |
