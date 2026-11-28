@@ -3164,7 +3164,12 @@ Could = MUI-12 e MUI-13 (4 pts). Total: 48 pts.
 **Ordem sugerida:** MUI-1 → MUI-2 → MUI-3 → MUI-6 → MUI-7 → MUI-4 → MUI-5 → MUI-8 → MUI-9 → MUI-10 (fecha o Must)
 → MUI-11 → MUI-12 → MUI-13.
 
-## 🟡 EPIC IDP — lrf.auth.api: provedor de identidade para qualquer app  · *In Progress*
+## 🟢 EPIC IDP — lrf.auth.api: provedor de identidade para qualquer app  · *Done*
+
+> **Fechado em 2026-11-28:** IDP-1 a IDP-15 feitas (Must, Should e Could).
+> - O expense.tracking autentica pelo `lrf.auth.api` 1.1.0.
+> - O `expense-identity` está arquivado.
+> - O provedor tem contrato OIDC de caixa-preta no CI e testes de repositório contra MySQL real.
 **Problema:** o expense.tracking autentica pelo `expense-identity`, que já tem repositório próprio (épico IDX,
 ADR-0003), mas foi feito para este app.
 - A audiência do token é uma só para o servidor inteiro (`expense-tracking-api`).
@@ -3406,21 +3411,39 @@ recomendação; a ADR detalha cada uma):**
   - *Dado* o fim da migração, *quando* o PR é mergeado, *então* o `expense-identity` é arquivado e o
     `docker-compose.identity-local.yml` aponta para o `lrf.auth.api`.
   - Estimativa: 3 · **Must** · Dependências: IDP-10
-- 🔵 **IDP-12** Limite de requisições. → `/token`, `/login`, `/register`.
+- ✅ **IDP-12** Limite de requisições. → `/token`, `/login`, `/register` ([lrf.auth.api#21](https://github.com/leandrorf/lrf.auth.api/pull/21)).
+  - Janela fixa por IP e por grupo:
+    - `POST /oauth/token`: 120 por minuto;
+    - `POST /account/login`: 30 por minuto;
+    - `POST /account/register`: 10 por minuto.
+  - Os limites são configuráveis em `RateLimiting:*`.
+  - O CI desta história achou um bug: no MySQL, a detecção de reuso do refresh token não revogava a cadeia,
+    porque o `UPDATE ... FROM` não era aceito. Ele foi corrigido em
+    [lrf.auth.api#22](https://github.com/leandrorf/lrf.auth.api/pull/22) com `DisableBulkOperations`, e o
+    teste de reuso entrou no contrato.
   - *Dado* muitas chamadas do mesmo IP em pouco tempo, *quando* o limite estoura, *então* a resposta é `429`
     com `Retry-After`.
   - Motivo extra (IDP-3): com o limite, fica caro testar e-mails em massa para descobrir contas pela mensagem
     de conta bloqueada.
   - Estimativa: 2 · **Should** · Dependências: IDP-6
-- 🔵 **IDP-13** Rotação das chaves de assinatura. → JWKS com `kid`.
+- ✅ **IDP-13** Rotação das chaves de assinatura. → JWKS com `kid` ([lrf.auth.api#23](https://github.com/leandrorf/lrf.auth.api/pull/23)).
+  - `Keys:Previous*` para a chave de assinatura e para a de cifra: a anterior só valida e abre.
+  - A troca não derruba quem está conectado, nem mesmo os refresh tokens.
   - *Dado* uma chave nova, *quando* ela entra em uso, *então* os tokens novos saem com o `kid` dela e o JWKS
     publica a nova e a anterior até os tokens antigos vencerem.
   - Estimativa: 3 · **Should** · Dependências: IDP-6
-- 🔵 **IDP-14** Recuperação de senha por e-mail. → link com validade.
+- ✅ **IDP-14** Recuperação de senha por e-mail. → link com validade ([lrf.auth.api#24](https://github.com/leandrorf/lrf.auth.api/pull/24)).
+  - O token do link é cifrado pelo Data Protection e leva uma impressão da senha atual, então é de uso único
+    e não precisa de tabela.
+  - A resposta é a mesma exista ou não a conta, e a troca de senha encerra o bloqueio por tentativas.
+  - O e-mail sai por SMTP com MailKit. No compose deste repositório vai para o Mailpit.
   - *Dado* "esqueci a senha", *quando* a pessoa informa o e-mail, *então* recebe um link de uso único que vale
     por 30 minutos (SMTP configurável, como o mailpit do compose).
   - Estimativa: 3 · **Could** · Dependências: IDP-3
-- 🔵 **IDP-15** Consentimento para apps de terceiros. → tela "o app X quer acessar…".
+- ✅ **IDP-15** Consentimento para apps de terceiros. → tela "o app X quer acessar…" ([lrf.auth.api#25](https://github.com/leandrorf/lrf.auth.api/pull/25); imagem `1.1.0`).
+  - A aprovação vira autorização permanente do OpenIddict, e um escopo novo pede de novo.
+  - `prompt=consent` pede de novo; `prompt=none` sem consentimento dá `consent_required`; recusar dá
+    `access_denied`.
   - *Dado* um cliente marcado como de terceiros, *quando* pede escopos pela primeira vez, *então* a pessoa vê e
     aprova os escopos, e a aprovação fica guardada.
   - Estimativa: 3 · **Could** · Dependências: IDP-6
