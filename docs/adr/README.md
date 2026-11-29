@@ -8,7 +8,7 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 |---|---|---|---|
 | [0001](0001-transporte-de-eventos-transactions-reporting.md) | Transporte de eventos entre transactions e reporting (épico EVT) | Aceito | 2026-11-19 |
 | [0002](0002-orcamentos-no-reporting.md) | Orçamentos por categoria ficam no reporting (épico BDG) | Aceito | 2026-11-20 |
-| [0003](0003-identity-em-repositorio-proprio.md) | Identity em repositório próprio, consumido como imagem versionada (épico IDX) | Aceito | 2026-11-21 |
+| [0003](0003-identity-em-repositorio-proprio.md) | Identity em repositório próprio, consumido como imagem versionada (épico IDX) | Substituído pela 0015 | 2026-11-21 |
 | [0004](0004-importacao-csv-ofx-no-transactions.md) | Importação de extrato e fatura (CSV/OFX) no transactions, com lote persistido (épico IMP) | Aceito | 2026-11-21 |
 | [0005](0005-fatura-de-cartao-e-previsao-de-caixa.md) | Fatura de cartão e previsão de caixa no reporting, com parcelas e pagamento de fatura (épico INV) | Aceito | 2026-11-21 |
 | [0006](0006-exportacao-contabil-pj-no-transactions.md) | Exportação contábil PJ gerada no transactions, como pacote ZIP de CSVs (épico CTB) | Aceito | 2026-11-22 |
@@ -20,3 +20,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0012](0012-editar-cartao-e-ciclo-da-fatura.md) | Edição do cartão e ciclo da fatura com vigência, guardado no accounts e lido na hora pelo reporting (épico CYC) | Aceito | 2026-11-26 |
 | [0013](0013-metas-de-gastos-e-de-economia.md) | Metas de gastos e de economia no reporting, com o resultado da previsão e objetivos medidos por aportes (épico MET) | Aceito | 2026-11-28 |
 | [0014](0014-material-ui-na-spa.md) | Material UI na SPA, com campos nativos, componentes do projeto e migração tela a tela (épico MUI) | Aceito | 2026-11-28 |
+| [0015](0015-lrf-auth-api-provedor-de-identidade.md) | lrf.auth.api, provedor de identidade genérico com OpenIddict, usuários únicos e apps cadastrados sem deploy (épico IDP) | Aceito | 2026-11-28 |
