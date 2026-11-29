@@ -23,7 +23,7 @@ Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagon
 
 | Serviço        | Responsabilidade                                                        | Status        |
 |----------------|-------------------------------------------------------------------------|---------------|
-| `identity`     | Provedor OAuth2/OIDC genérico ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), repositório próprio) | ✅ imagem `1.1.0` |
+| `identity`     | Provedor OAuth2/OIDC genérico ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), repositório próprio) | ✅ imagem `1.1.1` |
 | `accounts`     | Contas (PF/PJ), cartões de crédito, catálogo de meios de pagamento        | ✅ implementado |
 | `transactions` | Lançamentos de gastos (crédito, Pix, dinheiro, boleto), categorização    | ✅ implementado |
 | `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | ✅ implementado |
