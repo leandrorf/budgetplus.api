@@ -34,6 +34,7 @@ if (builder.Configuration.GetValue(IndexFetchWorker.EnabledKey, false))
 }
 builder.Services.AddTransactionsAuthentication(builder.Configuration);
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DependencyFailureHandler>();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUserTokenAccessor, HttpContextUserTokenAccessor>();
@@ -47,6 +48,9 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// Servico dependente fora do ar vira 503 com ProblemDetails (DependencyFailureHandler).
+app.UseExceptionHandler();
 
 app.UseCorrelationId();
 

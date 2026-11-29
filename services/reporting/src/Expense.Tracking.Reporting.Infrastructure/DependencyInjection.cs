@@ -108,27 +108,31 @@ public static class DependencyInjection
             // NTF-8: o job do resumo tambem le os cartoes no endpoint interno do accounts.
             Scope: configuration["ServiceAuth:Scope"] ?? "events.read accounts.cards.read"));
         services.TryAddSingleton(TimeProvider.System);
-        services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName);
+        services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName).AddServiceResilience();
         services.AddSingleton<IServiceTokenProvider, ClientCredentialsTokenProvider>();
         services.AddTransient<ServiceTokenHandler>();
 
         var transactionsBaseUrl = configuration["Services:TransactionsBaseUrl"] ?? "http://localhost:5100";
         services.AddHttpClient<IEventFeedClient, EventFeedHttpClient>(client =>
             client.BaseAddress = ToBaseUri(transactionsBaseUrl))
+            .AddServiceResilience()
             .AddHttpMessageHandler<ServiceTokenHandler>();
 
         // RCN-4 (ADR-0011, decisao 1): o lote de importacao lido no transactions com o token do usuario.
         services.AddHttpClient<IImportBatchReader, TransactionsImportBatchReader>(client =>
-            client.BaseAddress = ToBaseUri(transactionsBaseUrl));
+            client.BaseAddress = ToBaseUri(transactionsBaseUrl))
+            .AddServiceResilience();
 
         // INV-4 (ADR-0005, decisao 3): ciclo do cartao lido no accounts com o token do usuario.
         var accountsBaseUrl = configuration["Services:AccountsBaseUrl"] ?? "http://localhost:5090";
         services.AddHttpClient<ICardDirectory, AccountsCardDirectory>(client =>
-            client.BaseAddress = ToBaseUri(accountsBaseUrl));
+            client.BaseAddress = ToBaseUri(accountsBaseUrl))
+            .AddServiceResilience();
 
         // NTF-8: os mesmos cartoes, sem usuario, pelo endpoint interno (token de servico).
         services.AddHttpClient<IServiceCardDirectory, AccountsServiceCardDirectory>(client =>
             client.BaseAddress = ToBaseUri(accountsBaseUrl))
+            .AddServiceResilience()
             .AddHttpMessageHandler<ServiceTokenHandler>();
 
         return services;

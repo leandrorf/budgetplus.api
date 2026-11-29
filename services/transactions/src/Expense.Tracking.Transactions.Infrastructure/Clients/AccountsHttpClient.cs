@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Expense.Tracking.Transactions.Application.Abstractions;
@@ -7,14 +8,16 @@ namespace Expense.Tracking.Transactions.Infrastructure.Clients;
 
 /// <summary>
 /// Chama o servico 'accounts' encaminhando o token do usuario. Como o accounts filtra
-/// pelo dono do token, um 200 significa "existe E pertence ao usuario".
+/// pelo dono do token, um 200 significa "existe E pertence ao usuario" e um 404, "nao existe para ele".
+/// Qualquer outra resposta (401, 5xx) e falha do accounts, nao "nao encontrado": vira excecao, que a Api responde
+/// como 503, em vez de dizer a pessoa que a conta nao existe.
 /// </summary>
 internal sealed class AccountsHttpClient(HttpClient httpClient, IUserTokenAccessor tokenAccessor) : IAccountsClient
 {
     public async Task<string?> FindAccountScopeAsync(Guid accountId, CancellationToken cancellationToken)
     {
         using var response = await SendAsync($"accounts/{accountId}", cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (IsNotFound(response))
         {
             return null;
         }
@@ -27,7 +30,7 @@ internal sealed class AccountsHttpClient(HttpClient httpClient, IUserTokenAccess
     public async Task<bool?> IsAccountActiveAsync(Guid accountId, CancellationToken cancellationToken)
     {
         using var response = await SendAsync($"accounts/{accountId}", cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (IsNotFound(response))
         {
             return null;
         }
@@ -40,7 +43,7 @@ internal sealed class AccountsHttpClient(HttpClient httpClient, IUserTokenAccess
     public async Task<IReadOnlyList<InvoiceCardHint>> ListActiveCardsAsync(Guid accountId, CancellationToken cancellationToken)
     {
         using var response = await SendAsync($"credit-cards?accountId={accountId}", cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (IsNotFound(response))
         {
             return [];
         }
@@ -76,7 +79,19 @@ internal sealed class AccountsHttpClient(HttpClient httpClient, IUserTokenAccess
     private async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(path, cancellationToken);
-        return response.IsSuccessStatusCode;
+        return !IsNotFound(response);
+    }
+
+    /// <summary><c>true</c> no 404; <c>false</c> no 2xx; excecao em qualquer outra resposta.</summary>
+    private static bool IsNotFound(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return true;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return false;
     }
 
     private async Task<HttpResponseMessage> SendAsync(string path, CancellationToken cancellationToken)

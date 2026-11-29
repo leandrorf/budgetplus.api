@@ -27,6 +27,7 @@ builder.Services.AddReportingAuthentication(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Expense.Tracking.Reporting.Application.Abstractions.IUserTokenAccessor, HttpContextUserTokenAccessor>();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DependencyFailureHandler>();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options =>
 {
@@ -37,6 +38,9 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// Servico dependente fora do ar vira 503 com ProblemDetails (DependencyFailureHandler).
+app.UseExceptionHandler();
 
 app.UseCorrelationId();
 

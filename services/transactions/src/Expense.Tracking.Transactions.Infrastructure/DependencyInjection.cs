@@ -103,6 +103,7 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri(accountsBaseUrl.EndsWith('/') ? accountsBaseUrl : accountsBaseUrl + "/");
         })
+        .AddServiceResilience()
         .AddHttpMessageHandler<CorrelationIdForwardingHandler>();
 
         if (!services.Any(d => d.ServiceType == typeof(TimeProvider)))
@@ -134,13 +135,14 @@ public static class DependencyInjection
             ClientId: configuration["ServiceAuth:ClientId"] ?? "expense-tracking-service",
             ClientSecret: secret ?? string.Empty,
             Scope: configuration["ServiceAuth:Scope"] ?? "accounts.scopes.read"));
-        services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName);
+        services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName).AddServiceResilience();
         services.AddSingleton<IServiceTokenProvider, ClientCredentialsTokenProvider>();
         services.AddTransient<ServiceTokenHandler>();
         services.AddHttpClient<IAccountScopeDirectory, AccountScopeDirectoryHttpClient>(client =>
         {
             client.BaseAddress = new Uri(accountsBaseUrl.EndsWith('/') ? accountsBaseUrl : accountsBaseUrl + "/");
         })
+        .AddServiceResilience()
         .AddHttpMessageHandler<ServiceTokenHandler>();
     }
 
