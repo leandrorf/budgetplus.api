@@ -3018,7 +3018,7 @@ MET-8 (6 pts): histórico e meta na previsão e no Resumo. Could = MET-9 e MET-1
 **Ordem sugerida:** MET-1 → MET-2 → MET-3 → MET-5 → MET-6 → MET-7 → MET-11 (fecha o Must) → MET-4 → MET-8 →
 MET-9 → MET-10.
 
-## 🟡 EPIC MUI — Interface com Material UI  · *In Progress*
+## 🟢 EPIC MUI — Interface com Material UI  · *Done*
 **Problema:** a SPA cresceu para 18 telas, mas o visual continua sendo um CSS próprio de 1.100 linhas, escrito
 tela a tela. Cada épico novo reinventa botões, campos, selos de situação, tabelas e avisos. O resultado é uma
 interface irregular (espaçamentos, alturas e estados de foco diferentes), sem padrão de acessibilidade, difícil
@@ -3144,11 +3144,11 @@ de licenças do projeto: nada pago para uso comercial (como FluentAssertions e M
   - *Dado* todas as telas migradas, *quando* fecho o épico, *então* o `styles.css` é removido, cada tela é
     usável com 360 px de largura, todo campo tem rótulo, o foco é visível e o bundle está dentro da meta.
   - Estimativa: 3 · **Should** · Dependências: MUI-3 a MUI-10
-- 🔵 **MUI-12** Alternar tema claro e escuro. → botão na barra do app.
+- ✅ **MUI-12** Alternar tema claro e escuro. → botão na barra do app (`ThemeToggle`, `colorMode.tsx`). A escolha fica no `localStorage` (`expense.colorMode`); sem ela, segue o `prefers-color-scheme` (inclusive se mudar com o app aberto). Tema claro com contraste AA (4,6 a 6,5:1). As 3 cores fixas que restavam vêm do tema (`secondary` é o roxo do "previsto"). Dica nativa (`title`) no botão: o `Tooltip` custaria +12 KB gzip. Bundle: 176,8 KB gzip. E2E novo: `theme-toggle.cy.ts`.
   - *Dado* o tema escuro, *quando* clico no botão da barra, *então* o app troca para o claro e lembra a
     escolha no navegador; sem escolha, segue a preferência do sistema.
   - Estimativa: 2 · **Could** · Dependências: MUI-2
-- 🔵 **MUI-13** Verificação automática de acessibilidade no E2E. → `cypress-axe` (MIT).
+- ✅ **MUI-13** Verificação automática de acessibilidade no E2E. → `cypress-axe` (MIT) + `axe-core` (MPL-2.0, só nos testes). Spec `accessibility.cy.ts`: as 10 abas principais, nos temas escuro e claro, falham em violação "serious" ou "critical" (as violações saem no terminal do CI; `--env a11yReportOnly=true` só lista). Correções que a checagem pediu: `FileButton` (o `<input type="file">` deixa de ficar aninhado num `role="button"`, axe `nested-interactive`, em Importação e Conciliação) e o sino sem o "0" escondido no HTML. Checagem conferida com uma sonda: a página real só tem violação "moderate" (`page-has-heading-one`) e violações críticas injetadas são pegas.
   - *Dado* as abas principais, *quando* a suíte roda, *então* uma checagem axe falha o teste em violação
     "serious" ou "critical".
   - Estimativa: 2 · **Could** · Dependências: MUI-11
