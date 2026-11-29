@@ -48,8 +48,8 @@ Objetivo: **PR sem CI verde não faz merge** em `main`.
 > `build & test (reporting)`, `build & test (transactions)`,
 > `web (typecheck, build & audit)` e `Cypress E2E`.
 >
-> Estado atual: o ruleset **main gate (CI-3)** exige os checks acima, menos o
-> `web (typecheck, build & audit)`, que entra depois de rodar a primeira vez.
+> Estado atual: o ruleset **main gate (CI-3)** exige os seis checks acima, com a
+> branch atualizada com a `main` antes do merge.
 
 ### Via UI
 `Settings → Branches → Add branch ruleset` (ou *Branch protection rule*) para `main`:
