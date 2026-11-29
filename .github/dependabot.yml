@@ -1,14 +1,53 @@
-# IDP-11 (ADR-0015): quando sair versao nova da imagem do provedor de identidade
-# (ghcr.io/leandrorf/lrf.auth.api), o Dependabot abre um PR trocando a versao fixada no
-# docker-compose.yml. O E2E do PR prova a compatibilidade antes do merge.
-# Restrito ao provedor: atualizar MySQL, Jaeger, Collector e Prometheus seria outra decisao.
+# Atualizacoes automaticas de dependencias. Cada PR do Dependabot roda o CI e o E2E antes do merge.
+# Minor e patch vem agrupados por ecossistema (um PR por semana); major vem em PR proprio, porque
+# costuma pedir ajuste de codigo.
 version: 2
 updates:
+  # IDP-11 (ADR-0015): versao nova da imagem do provedor de identidade (ghcr.io/leandrorf/lrf.auth.api)
+  # troca a versao fixada no docker-compose.yml. Restrito ao provedor: atualizar MySQL, Jaeger,
+  # Collector e Prometheus seria outra decisao.
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: weekly
     allow:
       - dependency-name: ghcr.io/leandrorf/lrf.auth.api
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Pacotes NuGet dos quatro servicos.
+  - package-ecosystem: nuget
+    directories:
+      - /services/accounts
+      - /services/gateway
+      - /services/reporting
+      - /services/transactions
+    schedule:
+      interval: weekly
+    groups:
+      nuget-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  # SPA (apps/web): runtime e ferramentas de build/teste.
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Actions dos workflows (.github/workflows).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"

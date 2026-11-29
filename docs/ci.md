@@ -7,22 +7,33 @@ Pipeline de CI do expense.tracking no GitHub Actions. Épico **CI** do backlog
 
 ### `ci.yml` — build + testes (CI-1)
 - **Gatilho:** todo `push` e todo `pull_request`.
-- **O que faz:** para cada serviço (accounts, gateway, identity, reporting,
-  transactions), roda `dotnet restore` → `dotnet build -c Release` →
+- **O que faz:** para cada serviço (accounts, gateway, reporting, transactions),
+  roda `dotnet restore` → `dotnet build -c Release` →
   `dotnet test` na respectiva solução `.slnx`. Qualquer teste reprovado falha o job.
 - **Matriz:** um job por serviço (`fail-fast: false`), então uma falha num
   serviço não esconde o resultado dos demais.
 - **Sem banco:** os testes de integração usam EF InMemory + fakes
   (`*ApiFactory`), não dependem de MySQL nem de outros serviços no ar.
 - **Artefatos:** resultados `.trx` publicados por serviço.
+- **SPA (`web (typecheck, build & audit)`):** em `apps/web`, `npm ci` → `tsc --noEmit` →
+  `vite build` → `npm audit --omit=dev --audit-level=high`. Erro de tipo ou de build
+  aparece em cerca de um minuto, sem esperar o E2E; vulnerabilidade high/critical em
+  dependência de produção reprova. As de desenvolvimento (Vite, Cypress) sobem pelo Dependabot.
+
+### Dependabot (`.github/dependabot.yml`)
+- **Semanal**, com minor e patch agrupados num PR por ecossistema; major vem em PR próprio.
+- **Ecossistemas:** NuGet dos quatro serviços, npm da SPA, GitHub Actions e a imagem do
+  `lrf.auth.api` no `docker-compose.yml` (só ela: as demais imagens do compose ficam fixas).
+- Cada PR do Dependabot passa pelo CI e pelo E2E antes do merge.
 
 ### `e2e.yml` — Cypress end-to-end (CI-2)
 - **Gatilho:** `pull_request` para `main` e `workflow_dispatch` (manual).
 - **O que faz:** `docker compose up -d --build` sobe o stack completo
-  (MySQLs + identity + accounts + transactions + reporting + gateway + web),
+  (MySQLs + identity (`lrf.auth.api`) + accounts + transactions + reporting + gateway + web),
   aguarda os health (`identity /.well-known/openid-configuration`,
   `gateway /health`, `web` em `:5173`) e roda `cypress run` headless contra a SPA.
-- **Credenciais:** o seed do identity cria o usuário demo
+- **Credenciais:** o bootstrap declarativo do `lrf.auth.api`
+  (`infra/identity/appsettings.Development.json`) cria o usuário demo
   (`demo@expense.local` / `Password123!`), que é o default dos specs.
 - **Em falha:** publica screenshots do Cypress e despeja `docker compose logs`.
 - **Sempre:** derruba o stack (`docker compose down -v`).
@@ -34,8 +45,11 @@ Objetivo: **PR sem CI verde não faz merge** em `main`.
 > Pré-requisito: os workflows precisam ter rodado ao menos uma vez num PR para
 > que o GitHub conheça os nomes dos checks. Os contextos exigidos são os nomes
 > dos jobs: `build & test (accounts)`, `build & test (gateway)`,
-> `build & test (identity)`, `build & test (reporting)`,
-> `build & test (transactions)` e `Cypress E2E`.
+> `build & test (reporting)`, `build & test (transactions)`,
+> `web (typecheck, build & audit)` e `Cypress E2E`.
+>
+> Estado atual: o ruleset **main gate (CI-3)** exige os checks acima, menos o
+> `web (typecheck, build & audit)`, que entra depois de rodar a primeira vez.
 
 ### Via UI
 `Settings → Branches → Add branch ruleset` (ou *Branch protection rule*) para `main`:
@@ -56,9 +70,9 @@ gh api -X PUT repos/OWNER/REPO/branches/main/protection \
     "contexts": [
       "build & test (accounts)",
       "build & test (gateway)",
-      "build & test (identity)",
       "build & test (reporting)",
       "build & test (transactions)",
+      "web (typecheck, build & audit)",
       "Cypress E2E"
     ]
   },
@@ -68,7 +82,3 @@ gh api -X PUT repos/OWNER/REPO/branches/main/protection \
 }
 JSON
 ```
-
-> Observação: a `main` deste repositório ainda está vazia — o projeto vive na
-> branch de feature. Definir o alvo de PR/merge para `main` é um passo à parte,
-> anterior a ligar a branch protection de fato.
