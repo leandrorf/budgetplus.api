@@ -1,6 +1,7 @@
 # Atualizacoes automaticas de dependencias. Cada PR do Dependabot roda o CI e o E2E antes do merge.
 # Minor e patch vem agrupados por ecossistema (um PR por semana); major vem em PR proprio, porque
-# costuma pedir ajuste de codigo.
+# costuma pedir ajuste de codigo. Pacotes que so instalam juntos (peer dependencies) vem no mesmo PR, em
+# qualquer tipo de atualizacao: o Dependabot usa o primeiro grupo que casa, entao os especificos vem antes.
 version: 2
 updates:
   # IDP-11 (ADR-0015): versao nova da imagem do provedor de identidade (ghcr.io/leandrorf/lrf.auth.api)
@@ -24,6 +25,15 @@ updates:
       - /services/transactions
     schedule:
       interval: weekly
+    # Pacotes do runtime acompanham a versao do .NET (hoje 10): o major sobe junto com a troca de .NET,
+    # nao sozinho (11.x sobre o framework 10 nao e suportado).
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget-minor-patch:
         update-types: [minor, patch]
@@ -36,6 +46,15 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # react e react-dom exigem a mesma versao, e os tipos acompanham.
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      # @mui/material e @mui/icons-material exigem a mesma major.
+      mui:
+        patterns: ["@mui/*"]
+      # @vitejs/plugin-react exige uma faixa de versao do Vite.
+      vite:
+        patterns: ["vite", "@vitejs/*"]
       npm-minor-patch:
         update-types: [minor, patch]
     commit-message:

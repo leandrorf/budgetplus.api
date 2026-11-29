@@ -24,6 +24,10 @@ Pipeline de CI do expense.tracking no GitHub Actions. Épico **CI** do backlog
 - **Semanal**, com minor e patch agrupados num PR por ecossistema; major vem em PR próprio.
 - **Ecossistemas:** NuGet dos quatro serviços, npm da SPA, GitHub Actions e a imagem do
   `lrf.auth.api` no `docker-compose.yml` (só ela: as demais imagens do compose ficam fixas).
+- **Grupos de peer dependencies** (qualquer tipo de atualização, num PR só): `react` + `react-dom` +
+  `@types/react*`, `@mui/*` e `vite` + `@vitejs/*`. Separados, um não instala sem o outro.
+- **Sem major de runtime:** `Microsoft.AspNetCore.*`, `Microsoft.EntityFrameworkCore*` e
+  `Microsoft.Extensions.*` só sobem de major junto com a troca de .NET.
 - Cada PR do Dependabot passa pelo CI e pelo E2E antes do merge.
 
 ### `e2e.yml` — Cypress end-to-end (CI-2)
