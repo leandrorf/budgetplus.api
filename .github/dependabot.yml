@@ -45,6 +45,10 @@ updates:
     directory: /apps/web
     schedule:
       interval: weekly
+    ignore:
+      # cypress-axe 1.7.0 (o mais novo) so aceita Cypress ate 15 (peer). Tirar quando sair um que aceite o 16.
+      - dependency-name: "cypress"
+        versions: [">=16"]
     groups:
       # react e react-dom exigem a mesma versao, e os tipos acompanham.
       react:
