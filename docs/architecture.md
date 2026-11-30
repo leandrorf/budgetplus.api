@@ -91,6 +91,11 @@ guardando os tokens em `sessionStorage`. As telas (contas, cartões, lançamento
 APIs de recurso pelo **gateway** (`VITE_API_BASE_URL`), anexando o `Bearer` e renovando o
 token automaticamente em caso de 401.
 
+"Hoje" e "mês atual" na SPA (datas padrão, limites dos campos, mês das metas) seguem o **fuso do
+app** (`VITE_APP_TIME_ZONE`, que o compose preenche com o mesmo `APP_TIME_ZONE` dos serviços,
+padrão `America/Sao_Paulo`), não o relógio do navegador: os serviços validam as datas nesse fuso
+(`src/appDate.ts`).
+
 > Contrato de meios de pagamento (unificado): o catálogo `/payment-methods` (accounts) expõe
 > como `code` o **nome do enum** (`CreditCard`, `Pix`, …) — o mesmo identificador que o
 > `transactions` aceita/devolve e sobre o qual o `reporting` agrupa. A SPA consome o catálogo
