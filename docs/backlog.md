@@ -3682,7 +3682,18 @@ como próximo épico pelo dono do produto (2026-11-30).
   - *Dado* o Resumo do mês, *quando* há transferência entre escopos, *então* ela aparece numa linha
     própria por escopo, fora das categorias.
   - Estimativa: 3 · **Must** · Dependências: TRF-3
-- 🔵 **TRF-5** Transferência na SPA. → formulário e lista da aba Lançamentos.
+- ✅ **TRF-5** Transferência na SPA. → formulário e lista da aba Lançamentos.
+  - Feito assim:
+    - **Formulário:** o Tipo ganha "Transferência" (não aparece ao editar um lançamento). Nele, "Conta" vira "De",
+      entra "Para" (contas ativas da mesma moeda, sem a de origem), e somem Meio, Cartão, Categoria e Parcelas; a
+      descrição fica opcional (até 120) e o botão diz "Transferir". Depois de transferir, o tipo continua
+      Transferência.
+    - **Lista:** lançamentos e transferências juntos, pela data. A transferência vem marcada ("Transferência" no
+      Meio, "Conta A → Conta B" na Conta), sem seleção para recategorizar, com o valor em cor neutra e, filtrada por
+      uma conta, com − (saída) ou + (entrada). Excluir fica na linha.
+    - **Erros:** os códigos `transfer.*` aparecem com o texto da tela (`TRANSFER_ERRORS` em `api/transfers.ts`).
+    - **E2E:** `transfers.cy.ts`: cria duas contas, confere o formulário, o erro de valor zero, a linha (sem sinal;
+      − e + com o filtro, que ganhou `data-cy=tx-filter-account`) e a exclusão.
   - *Dado* a aba Lançamentos, *quando* escolho o tipo Transferência, *então* informo conta de origem, conta
     de destino (só contas ativas da mesma moeda, sem a de origem), valor, data e descrição, e salvo.
   - *Dado* transferências registradas, *quando* vejo a lista, *então* elas aparecem marcadas como
