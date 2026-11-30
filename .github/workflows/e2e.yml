@@ -53,10 +53,12 @@ jobs:
         with:
           working-directory: apps/web
         env:
-          # O navegador no mesmo fuso do app (APP_TIME_ZONE do compose): a SPA calcula "hoje" pelo relogio do
-          # navegador e o servidor pelo fuso configurado. Com o runner em UTC, das 21h a meia-noite de
-          # Brasilia o "hoje" da SPA ja e o dia seguinte e o servidor recusa a data como futura.
-          TZ: America/Sao_Paulo
+          # O navegador de proposito num fuso longe do app (UTC+14 contra o UTC-3 de America/Sao_Paulo): a SPA
+          # (src/appDate.ts) e as specs (cypress/support/appDate.ts) calculam "hoje" no fuso do app, e a
+          # diferenca de 17 h faz o dia do navegador ser outro das 7h a meia-noite de Brasilia. Uma tela ou spec
+          # que volte a usar o relogio do navegador falha na maior parte do dia, nao so das 21h a meia-noite.
+          TZ: Pacific/Kiritimati
+          E2E_APP_TIME_ZONE: America/Sao_Paulo
           E2E_BASE_URL: http://localhost:5173
           E2E_IDENTITY_URL: http://localhost:5080
           E2E_DEMO_EMAIL: demo@expense.local

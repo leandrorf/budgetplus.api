@@ -94,7 +94,9 @@ token automaticamente em caso de 401.
 "Hoje" e "mês atual" na SPA (datas padrão, limites dos campos, mês das metas) seguem o **fuso do
 app** (`VITE_APP_TIME_ZONE`, que o compose preenche com o mesmo `APP_TIME_ZONE` dos serviços,
 padrão `America/Sao_Paulo`), não o relógio do navegador: os serviços validam as datas nesse fuso
-(`src/appDate.ts`).
+(`src/appDate.ts`). As specs do Cypress calculam o "hoje" esperado do mesmo jeito
+(`cypress/support/appDate.ts`, fuso em `E2E_APP_TIME_ZONE`), e o E2E do CI roda o navegador de
+propósito em `Pacific/Kiritimati` (UTC+14): quem voltar a usar o relógio do navegador quebra o CI.
 
 > Contrato de meios de pagamento (unificado): o catálogo `/payment-methods` (accounts) expõe
 > como `code` o **nome do enum** (`CreditCard`, `Pix`, …) — o mesmo identificador que o
