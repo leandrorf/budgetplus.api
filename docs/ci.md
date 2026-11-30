@@ -53,7 +53,8 @@ Objetivo: **PR sem CI verde não faz merge** em `main`.
 > `web (typecheck, build & audit)` e `Cypress E2E`.
 >
 > Estado atual: o ruleset **main gate (CI-3)** exige os seis checks acima, com a
-> branch atualizada com a `main` antes do merge.
+> branch atualizada com a `main` antes do merge, e não tem exceção (*bypass*) nem
+> para o admin do repo, desde 2026-11-30: nenhum merge entra sem os seis checks verdes.
 
 ### Via UI
 `Settings → Branches → Add branch ruleset` (ou *Branch protection rule*) para `main`:
