@@ -94,6 +94,17 @@ public static class ImportErrors
         "import.invoice_payment_invalid",
         $"A linha {number} nao pode ser pagamento de fatura: so saidas de extrato de conta.");
 
+    /// <summary>TRF-7: toda linha incluida como transferencia precisa da outra conta (diferente da do extrato).</summary>
+    public static Error TransfersRequired(IReadOnlyList<int> lines) => Error.Validation(
+        "import.transfer_account_required",
+        $"Toda transferencia precisa da outra conta, diferente da do extrato. Faltam {lines.Count}.")
+        with { Metadata = new Dictionary<string, object?> { ["lines"] = lines } };
+
+    /// <summary>TRF-7: transferencia so em extrato de conta.</summary>
+    public static Error LineTransferInvalid(int number) => Error.Validation(
+        "import.transfer_invalid",
+        $"A linha {number} nao pode ser transferencia: so linhas de extrato de conta.");
+
     public static readonly Error MultipleStatements = Error.Validation(
         "import.multiple_statements",
         "O arquivo tem mais de uma conta ou cartao. Exporte um extrato ou fatura por vez.");

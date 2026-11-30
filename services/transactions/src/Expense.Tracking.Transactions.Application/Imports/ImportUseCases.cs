@@ -8,6 +8,7 @@ using Expense.Tracking.Transactions.Domain.Imports.Csv;
 using Expense.Tracking.Transactions.Domain.Imports.Ofx;
 using Expense.Tracking.Transactions.Domain.Recurrences;
 using Expense.Tracking.Transactions.Domain.Transactions;
+using Expense.Tracking.Transactions.Domain.Transfers;
 
 namespace Expense.Tracking.Transactions.Application.Imports;
 
@@ -109,7 +110,8 @@ public sealed class PreviewImportHandler(
         var batch = ImportBatch.Create(
             command.OwnerUserId, command.AccountId, command.CreditCardId, command.DefaultPaymentMethod,
             format.Value, statement.Value, existing, timeProvider.GetUtcNow(), categoryHistory, accountCards, openOccurrences, launched,
-            await InstallmentPurchasesAsync(command, statement.Value, cancellationToken));
+            await InstallmentPurchasesAsync(command, statement.Value, cancellationToken),
+            await OpenTransferSidesAsync(command, statement.Value, cancellationToken));
         if (batch.IsFailure)
         {
             return Result.Failure<ImportBatchDto>(batch.Error);
@@ -138,6 +140,24 @@ public sealed class PreviewImportHandler(
 
         return await transactions.ListInstallmentPurchasesAsync(
             command.OwnerUserId, command.AccountId, cardId, dates.Min().AddMonths(-(Transaction.MaxInstallments + 2)), cancellationToken);
+    }
+
+    /// <summary>
+    /// TRF-7 (ADR-0016, regra 8): no extrato de conta, os lados ainda sem chave das transferencias que envolvem a conta,
+    /// ate 3 dias antes da primeira linha e depois da ultima.
+    /// </summary>
+    private async Task<IReadOnlyList<OpenTransferSide>> OpenTransferSidesAsync(
+        PreviewImportCommand command, ParsedStatement statement, CancellationToken cancellationToken)
+    {
+        var dates = statement.Lines.Where(l => l.IsValid && l.Date is not null).Select(l => l.Date!.Value).ToList();
+        if (statement.Kind != StatementKind.BankAccount || dates.Count == 0)
+        {
+            return [];
+        }
+
+        return await transfers.ListOpenSidesAsync(
+            command.OwnerUserId, command.AccountId, dates.Min().AddDays(-TransferPairs.MaxDaysApart),
+            dates.Max().AddDays(TransferPairs.MaxDaysApart), cancellationToken);
     }
 
     private async Task<IReadOnlyList<RecurrenceCandidate>> OpenOccurrencesAsync(
@@ -268,7 +288,7 @@ public sealed class ConfirmImportHandler(
             var alreadyLaunched = await ExternalIds.ExistingAsync(
                 transactions, payments, transfers, batch.OwnerUserId, batch.AccountId, keys, cancellationToken);
 
-            var created = batch.Confirm(command.Lines, alreadyLaunched, now);
+            var created = batch.Confirm(command.Lines, alreadyLaunched, now, await TransferAccountsAsync(batch, command, cancellationToken));
             if (created.IsFailure)
             {
                 return Result.Failure<ImportBatchDto>(created.Error);
@@ -296,6 +316,19 @@ public sealed class ConfirmImportHandler(
                 outbox.Add(CardInvoicePaid.From(payment));
             }
 
+            // TRF-7 (ADR-0016, regra 8): transferencias novas e chaves no lado das que ja existiam.
+            foreach (var transfer in created.Value.Transfers)
+            {
+                await transfers.AddAsync(transfer, cancellationToken);
+                outbox.Add(TransferRegistered.From(transfer));
+            }
+
+            foreach (var key in created.Value.TransferKeys)
+            {
+                // Se o lado ganhou chave por outro caminho desde a previa, fica a que ja estava.
+                (await transfers.GetAsync(key.TransferId, batch.OwnerUserId, cancellationToken))?.AttachExternalId(key.FromSide, key.ExternalId);
+            }
+
             try
             {
                 await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -310,6 +343,38 @@ public sealed class ConfirmImportHandler(
             metrics.LinesConfirmed(batch.Format, dto.Summary.Imported, dto.Summary.Duplicate);
             return dto;
         }
+    }
+
+    /// <summary>
+    /// TRF-7: a conta do lote e as outras contas das linhas que vao virar transferencia, lidas do accounts com o token do
+    /// usuario (escopo, moeda e situacao). So chama o accounts quando alguma linha e transferencia.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, Domain.Transfers.TransferAccount>> TransferAccountsAsync(
+        ImportBatch batch, ConfirmImportCommand command, CancellationToken cancellationToken)
+    {
+        var decided = command.Lines.ToDictionary(d => d.LineId);
+        var others = batch.Lines
+            .Select(l => (Line: l, Decision: decided.GetValueOrDefault(l.Id)))
+            .Where(x => x.Decision?.Transfer ?? x.Line.Transfer)
+            .Select(x => x.Decision?.TransferAccountId ?? x.Line.TransferAccountId)
+            .OfType<Guid>()
+            .Distinct()
+            .ToList();
+        if (others.Count == 0)
+        {
+            return new Dictionary<Guid, Domain.Transfers.TransferAccount>();
+        }
+
+        var accounts = new Dictionary<Guid, Domain.Transfers.TransferAccount>();
+        foreach (var id in others.Append(batch.AccountId).Distinct())
+        {
+            if (await accountsClient.FindAccountAsync(id, cancellationToken) is { } account)
+            {
+                accounts[id] = account;
+            }
+        }
+
+        return accounts;
     }
 
     /// <summary>
@@ -351,6 +416,7 @@ public sealed class UndoImportHandler(
     IImportBatchRepository batches,
     ITransactionRepository transactions,
     ICardPaymentRepository payments,
+    ITransferRepository transfers,
     IRecurrenceRepository recurrences,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
@@ -395,6 +461,20 @@ public sealed class UndoImportHandler(
             {
                 payments.Remove(payment);
                 outbox.Add(new CardInvoicePaymentDeleted(payment.Id, payment.OwnerUserId, payment.CreditCardId));
+            }
+
+            // TRF-7 (ADR-0016, regra 8): as transferencias criadas pelo lote saem; as chaves que ele gravou em
+            // transferencias que ja existiam sao soltas (a transferencia fica).
+            foreach (var transfer in await transfers.ListByImportBatchAsync(batch.OwnerUserId, batch.Id, cancellationToken))
+            {
+                transfers.Remove(transfer);
+                outbox.Add(new TransferDeleted(transfer.Id, transfer.OwnerUserId));
+            }
+
+            foreach (var line in batch.Lines.Where(l => l.Status == ImportLineStatus.Imported && l.MatchedTransferId is not null))
+            {
+                (await transfers.GetAsync(line.MatchedTransferId!.Value, batch.OwnerUserId, cancellationToken))
+                    ?.DetachExternalId(line.Type == TransactionType.Expense, line.ExternalId!);
             }
 
             try

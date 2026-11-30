@@ -64,6 +64,11 @@ internal sealed class ImportLineConfiguration : IEntityTypeConfiguration<ImportL
         builder.Property(l => l.Problem).HasColumnName("problem").HasMaxLength(200);
         builder.Property(l => l.TransactionId).HasColumnName("transaction_id");
         builder.Property(l => l.DuplicateOf).HasColumnName("duplicate_of");
+        // TRF-7 (ADR-0016, regra 8): linha como transferencia, a outra conta, a transferencia criada e a ja registrada.
+        builder.Property(l => l.Transfer).HasColumnName("transfer");
+        builder.Property(l => l.TransferAccountId).HasColumnName("transfer_account_id");
+        builder.Property(l => l.TransferId).HasColumnName("transfer_id");
+        builder.Property(l => l.MatchedTransferId).HasColumnName("matched_transfer_id");
         builder.Property(l => l.InvoicePayment).HasColumnName("invoice_payment").IsRequired().HasDefaultValue(false);
         builder.Property(l => l.InvoiceCardId).HasColumnName("invoice_card_id");
         builder.Property(l => l.InvoiceDueMonth).HasColumnName("invoice_due_month");

@@ -35,8 +35,9 @@ public sealed record ImportBatchDto(
 /// Contagens por situacao. Depois da confirmacao: <see cref="Imported"/> viraram lancamento,
 /// <see cref="Duplicate"/> ja existiam e o resto (Total - Imported - Duplicate) foi ignorado.
 /// </summary>
+/// <remarks>TRF-7: <see cref="TransferRegistered"/> = linhas que sao o outro lado de uma transferencia ja registrada.</remarks>
 public sealed record ImportSummaryDto(
-    int Total, int New, int Duplicate, int Invalid, int ExcludedByDefault, int Included, int Imported)
+    int Total, int New, int Duplicate, int Invalid, int ExcludedByDefault, int Included, int Imported, int TransferRegistered = 0)
 {
     public static ImportSummaryDto From(IReadOnlyCollection<ImportLine> lines) =>
         new(lines.Count,
@@ -45,7 +46,8 @@ public sealed record ImportSummaryDto(
             lines.Count(l => l.Status == ImportLineStatus.Invalid),
             lines.Count(l => l.Status == ImportLineStatus.ExcludedByDefault),
             lines.Count(l => l.Included),
-            lines.Count(l => l.Status == ImportLineStatus.Imported));
+            lines.Count(l => l.Status == ImportLineStatus.Imported),
+            lines.Count(l => l.Status == ImportLineStatus.TransferRegistered));
 }
 
 public sealed record ImportLineDto(
@@ -68,13 +70,22 @@ public sealed record ImportLineDto(
     Guid? RecurrenceId = null,
     string? RecurrencePeriod = null,
     string? RecurrenceDescription = null,
-    Guid? DuplicateOf = null)
+    Guid? DuplicateOf = null,
+    bool Transfer = false,
+    Guid? TransferAccountId = null,
+    Guid? TransferId = null,
+    Guid? MatchedTransferId = null)
 {
-    /// <remarks>RCN-3: <c>duplicateOf</c> = lancamento que a linha duplicada repete (fatura de cartao).</remarks>
+    /// <remarks>
+    /// RCN-3: <c>duplicateOf</c> = lancamento que a linha duplicada repete (fatura de cartao). TRF-7: <c>transfer</c> e
+    /// <c>transferAccountId</c> = a linha vai virar transferencia com a outra conta; <c>transferId</c> = a que ela criou;
+    /// <c>matchedTransferId</c> = a transferencia ja registrada de que ela e o outro lado.
+    /// </remarks>
     public static ImportLineDto From(ImportLine line) =>
         new(line.Id, line.Number, line.Status.ToString(), line.Included, line.OccurredOn, line.Type?.ToString(),
             line.Amount, line.Description, line.PaymentMethod?.ToString(), line.Category, line.Problem,
             line.TransactionId, line.InvoicePayment, line.InvoiceCardId,
             line.InvoiceDueMonth?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
-            line.CardPaymentId, line.RecurrenceId, line.RecurrencePeriod, line.RecurrenceDescription, line.DuplicateOf);
+            line.CardPaymentId, line.RecurrenceId, line.RecurrencePeriod, line.RecurrenceDescription, line.DuplicateOf,
+            line.Transfer, line.TransferAccountId, line.TransferId, line.MatchedTransferId);
 }

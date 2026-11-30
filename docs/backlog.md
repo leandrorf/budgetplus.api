@@ -3717,7 +3717,28 @@ como próximo épico pelo dono do produto (2026-11-30).
     continuam iguais; *quando* transfiro o pró-labore da PJ para a PF, *então* o resultado do PF sobe e o do
     PJ cai na previsão; *e* excluídas as transferências, tudo volta.
   - Estimativa: 3 · **Must** · Dependências: TRF-4, TRF-5
-- 🔵 **TRF-7** Transferência na importação de extrato. → linha como transferência e reconhecimento do outro lado.
+- ✅ **TRF-7** Transferência na importação de extrato. → linha como transferência e reconhecimento do outro lado.
+  - Feito assim:
+    - **Linha como transferência:** só em extrato de conta. A decisão de cada linha ganha `transfer` e
+      `transferAccountId`; saída vira transferência desta conta para a outra, entrada vira da outra para esta, com a
+      chave da linha no lado desta conta e o lote na transferência (`ImportBatchId`). Transferência não pede categoria;
+      sem a outra conta, a confirmação recusa com `import.transfer_account_required` e os números das linhas. As contas
+      são lidas do `accounts` só quando alguma linha é transferência.
+    - **Sugestão pelo texto (`TransferHints`):** "TRANSF ENTRE CONTAS", "TRANSFERENCIA PROPRIA", "MESMA TITULARIDADE",
+      "APLICACAO" e "RESGATE", com o normalizador das pistas de pagamento de fatura (que ganha quando as duas batem).
+      "PIX ENVIADO" e "TED" sozinhos não sugerem nada.
+    - **Outro lado já registrado:** na prévia do extrato de conta, a linha nova que casa com o lado ainda sem chave de
+      uma transferência que envolve a conta (mesmo sentido, mesmo valor, até 3 dias, a mais próxima primeiro) vira
+      `TransferRegistered` ("Já registrada (transferência)"), fora por padrão; incluída, só grava a chave no lado da
+      transferência, sem criar nada.
+    - **Desfazer o lote:** apaga as transferências que ele criou (`TransferDeleted`) e solta as chaves que ele gravou
+      nas que já existiam. Migration `ImportTransfers`.
+    - **SPA:** na prévia, o meio da linha ganha "Transferência", que troca a categoria pela outra conta ("Para qual
+      conta?" ou "De qual conta?"); a linha "Já registrada (transferência)" explica que só guarda a linha; a contagem
+      mostra as transferências e as que estão sem a outra conta; o resultado e o desfazer contam as transferências.
+    - **Testes:** pistas, prévia, casamento do outro lado e confirmação (unidade); os dois extratos de ponta a ponta,
+      com a reimportação marcando duplicada, desfazer soltando a chave e apagando a transferência criada (integração);
+      E2E `transfer-import.cy.ts`.
   - *Dado* um extrato com "APLICACAO POUPANCA -500,00", *quando* abro a prévia, *então* a linha vem
     sugerida como transferência e escolho a conta de destino; confirmado o lote, vira uma transferência, não
     um gasto.

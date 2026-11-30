@@ -361,6 +361,10 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("invoice_payment");
 
+                    b.Property<Guid?>("MatchedTransferId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("matched_transfer_id");
+
                     b.Property<int>("Number")
                         .HasColumnType("int")
                         .HasColumnName("number");
@@ -402,6 +406,18 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("TransactionId")
                         .HasColumnType("char(36)")
                         .HasColumnName("transaction_id");
+
+                    b.Property<bool>("Transfer")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("transfer");
+
+                    b.Property<Guid?>("TransferAccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("transfer_account_id");
+
+                    b.Property<Guid?>("TransferId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("transfer_id");
 
                     b.Property<string>("Type")
                         .HasMaxLength(16)
@@ -761,6 +777,10 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(255)")
                         .HasColumnName("from_external_id");
 
+                    b.Property<Guid?>("ImportBatchId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("import_batch_id");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
@@ -790,6 +810,8 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnName("to_external_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ImportBatchId");
 
                     b.HasIndex("OwnerUserId", "FromAccountId");
 

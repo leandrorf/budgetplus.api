@@ -19,9 +19,11 @@ namespace Expense.Tracking.Transactions.Api.Endpoints;
 public sealed record ConfirmImportRequest(IReadOnlyList<ConfirmImportLineRequest>? Lines);
 
 /// <remarks>REC-9: <c>recurrence: false</c> troca a sugestao de ocorrencia recorrente por lancamento comum.</remarks>
+/// <remarks>TRF-7: <c>transfer</c> troca a linha entre transferencia e lancamento comum; <c>transferAccountId</c> e a outra conta.</remarks>
 public sealed record ConfirmImportLineRequest(
     Guid Id, bool? Included, string? Category, string? PaymentMethod,
-    bool? InvoicePayment = null, Guid? InvoiceCardId = null, string? InvoiceDueMonth = null, bool? Recurrence = null);
+    bool? InvoicePayment = null, Guid? InvoiceCardId = null, string? InvoiceDueMonth = null, bool? Recurrence = null,
+    bool? Transfer = null, Guid? TransferAccountId = null);
 
 /// <summary>IMP-11: mapeamento a salvar com um nome; <c>headers</c> e o cabecalho do arquivo (opcional).</summary>
 public sealed record SaveCsvMappingRequest(string? Name, CsvColumnMapping? Mapping, IReadOnlyList<string>? Headers);
@@ -154,7 +156,8 @@ public static class ImportsEndpoints
                 }
 
                 decisions.Add(new ImportLineDecision(
-                    line.Id, line.Included, line.Category, method, line.InvoicePayment, line.InvoiceCardId, dueMonth, line.Recurrence));
+                    line.Id, line.Included, line.Category, method, line.InvoicePayment, line.InvoiceCardId, dueMonth, line.Recurrence,
+                    line.Transfer, line.TransferAccountId));
             }
 
             var result = await handler.HandleAsync(new ConfirmImportCommand(owner.Value, id, decisions), ct);

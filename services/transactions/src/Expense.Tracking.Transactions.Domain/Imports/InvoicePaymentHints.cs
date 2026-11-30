@@ -60,7 +60,7 @@ public static class InvoicePaymentHints
     /// Maiusculas, sem acentos (mapa explicito: o servico roda com globalizacao invariante, sem a
     /// decomposicao Unicode), e qualquer coisa que nao seja letra ou digito vira um espaco.
     /// </summary>
-    private static string Normalize(string memo)
+    internal static string Normalize(string memo)
     {
         var builder = new StringBuilder(memo.Length);
         var lastWasSpace = true;

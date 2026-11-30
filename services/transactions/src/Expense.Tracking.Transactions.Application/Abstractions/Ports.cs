@@ -123,6 +123,16 @@ public interface ITransferRepository
     /// </summary>
     Task<IReadOnlySet<string>> FindExistingExternalIdsAsync(
         Guid ownerUserId, Guid accountId, IReadOnlyCollection<string> externalIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// TRF-7: os lados ainda sem chave de extrato das transferencias do dono que envolvem a conta, com data entre
+    /// <paramref name="from"/> e <paramref name="to"/> (inclusive), para a previa reconhecer o outro lado.
+    /// </summary>
+    Task<IReadOnlyList<Domain.Imports.OpenTransferSide>> ListOpenSidesAsync(
+        Guid ownerUserId, Guid accountId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>TRF-7: transferencias do dono criadas por este lote de importacao (para desfazer).</summary>
+    Task<IReadOnlyList<Transfer>> ListByImportBatchAsync(Guid ownerUserId, Guid importBatchId, CancellationToken cancellationToken);
 }
 
 /// <summary>INV-6: pagamentos de fatura (ADR-0005, decisao 6), sempre escopados pelo dono.</summary>

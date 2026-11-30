@@ -84,7 +84,7 @@ public sealed class ConfirmImportHandlerTests
             new ImportMetrics(new TestMeterFactory()), new FixedTime());
 
     /// <summary>TRF-8: nenhuma transferencia guarda chave de extrato.</summary>
-    private sealed class NoTransfers : ITransferRepository
+    internal sealed class NoTransfers : ITransferRepository
     {
         public Task<Expense.Tracking.Transactions.Domain.Transfers.Transfer?> GetAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken) =>
             Task.FromResult<Expense.Tracking.Transactions.Domain.Transfers.Transfer?>(null);
@@ -103,6 +103,14 @@ public sealed class ConfirmImportHandlerTests
         public Task<IReadOnlySet<string>> FindExistingExternalIdsAsync(
             Guid ownerUserId, Guid accountId, IReadOnlyCollection<string> externalIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+
+        public Task<IReadOnlyList<OpenTransferSide>> ListOpenSidesAsync(
+            Guid ownerUserId, Guid accountId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<OpenTransferSide>>([]);
+
+        public Task<IReadOnlyList<Expense.Tracking.Transactions.Domain.Transfers.Transfer>> ListByImportBatchAsync(
+            Guid ownerUserId, Guid importBatchId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Expense.Tracking.Transactions.Domain.Transfers.Transfer>>([]);
     }
 
     private sealed class SequenceBatches(params ImportBatch[] sequence) : IImportBatchRepository

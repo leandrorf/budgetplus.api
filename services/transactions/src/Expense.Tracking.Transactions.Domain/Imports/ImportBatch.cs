@@ -1,6 +1,7 @@
 using Expense.Tracking.Transactions.Domain.CardPayments;
 using Expense.Tracking.Transactions.Domain.Common;
 using Expense.Tracking.Transactions.Domain.Transactions;
+using Expense.Tracking.Transactions.Domain.Transfers;
 
 namespace Expense.Tracking.Transactions.Domain.Imports;
 
@@ -36,7 +37,13 @@ public enum ImportLineStatus
     ExcludedByDefault = 3,
 
     /// <summary>Virou lancamento na confirmacao (IMP-5).</summary>
-    Imported = 4
+    Imported = 4,
+
+    /// <summary>
+    /// TRF-7 (ADR-0016, regra 8): o outro lado de uma transferencia ja registrada ("ja registrada (transferencia)"): fora
+    /// por padrao; incluida, so grava a chave da linha na transferencia, sem criar nada.
+    /// </summary>
+    TransferRegistered = 5
 }
 
 /// <summary>
@@ -45,12 +52,19 @@ public enum ImportLineStatus
 /// troca a linha entre pagamento de fatura e lancamento comum; cartao e mes escolhem a fatura.
 /// </summary>
 /// <remarks>REC-9: <see cref="Recurrence"/> = <c>false</c> troca a linha sugerida como ocorrencia de uma recorrencia para lancamento comum.</remarks>
+/// <remarks>TRF-7: <see cref="Transfer"/> troca a linha entre transferencia e lancamento comum; <see cref="TransferAccountId"/> e a outra conta.</remarks>
 public sealed record ImportLineDecision(
     Guid LineId, bool? Included, string? Category, PaymentMethod? PaymentMethod,
-    bool? InvoicePayment = null, Guid? InvoiceCardId = null, DateOnly? InvoiceDueMonth = null, bool? Recurrence = null);
+    bool? InvoicePayment = null, Guid? InvoiceCardId = null, DateOnly? InvoiceDueMonth = null, bool? Recurrence = null,
+    bool? Transfer = null, Guid? TransferAccountId = null);
 
-/// <summary>O que a confirmacao criou: lancamentos e (INV-11) pagamentos de fatura.</summary>
-public sealed record ImportConfirmation(IReadOnlyList<Transaction> Transactions, IReadOnlyList<CardPayment> Payments);
+/// <summary>
+/// O que a confirmacao criou: lancamentos e (INV-11) pagamentos de fatura. TRF-7: transferencias novas e chaves de
+/// extrato a gravar em transferencias que ja existiam.
+/// </summary>
+public sealed record ImportConfirmation(
+    IReadOnlyList<Transaction> Transactions, IReadOnlyList<CardPayment> Payments,
+    IReadOnlyList<Transfer> Transfers, IReadOnlyList<TransferKey> TransferKeys);
 
 /// <summary>
 /// Lote de importacao (IMP-4, ADR-0004 decisao 2): o que foi lido de um arquivo, guardado como
@@ -134,7 +148,8 @@ public sealed class ImportBatch
         ImportFormat format, ParsedStatement statement, IReadOnlySet<string> existingExternalIds,
         DateTimeOffset nowUtc, IReadOnlyDictionary<string, string>? categoryHistory = null,
         IReadOnlyList<InvoiceCardHint>? accountCards = null, IReadOnlyList<RecurrenceCandidate>? openOccurrences = null,
-        IReadOnlyDictionary<string, Guid>? launchedTransactions = null, IReadOnlyList<InstallmentPurchase>? installmentPurchases = null)
+        IReadOnlyDictionary<string, Guid>? launchedTransactions = null, IReadOnlyList<InstallmentPurchase>? installmentPurchases = null,
+        IReadOnlyList<OpenTransferSide>? openTransferSides = null)
     {
         if (ownerUserId == Guid.Empty || accountId == Guid.Empty)
         {
@@ -182,11 +197,18 @@ public sealed class ImportBatch
             }
         }
 
+        // TRF-7 (ADR-0016, regra 8): linha que casa com o lado ainda sem chave de uma transferencia ja registrada (mesmo
+        // sentido, mesmo valor, ate 3 dias, a mais proxima primeiro) e o outro lado dela: fica de fora por padrao.
+        if (statement.Kind == StatementKind.BankAccount && openTransferSides is { Count: > 0 })
+        {
+            batch.MatchRegisteredTransfers(openTransferSides);
+        }
+
         // REC-9: linha que bate com uma ocorrencia em aberto de uma regra da conta vem sugerida como ela.
         if (openOccurrences is { Count: > 0 })
         {
             var candidates = batch._lines
-                .Where(l => l.Included && !l.InvoicePayment)
+                .Where(l => l.Included && !l.InvoicePayment && !l.Transfer)
                 .Select(l => (l.Number, l.Type!.Value, l.Amount!.Value, l.OccurredOn!.Value));
             var matches = RecurrenceMatcher.Match(candidates, openOccurrences);
             foreach (var line in batch._lines.Where(l => matches.ContainsKey(l.Number)))
@@ -196,6 +218,33 @@ public sealed class ImportBatch
         }
 
         return batch;
+    }
+
+    /// <summary>TRF-7: cada lado aberto casa com uma linha so, e cada linha com um lado so; a data mais proxima primeiro.</summary>
+    private void MatchRegisteredTransfers(IReadOnlyList<OpenTransferSide> sides)
+    {
+        var possible = _lines
+            .Where(l => l.Status == ImportLineStatus.New && !l.InvoicePayment)
+            .SelectMany(l => sides
+                .Where(s => s.FromSide == (l.Type == TransactionType.Expense) && s.Amount == l.Amount
+                    && Math.Abs(s.OccurredOn.DayNumber - l.OccurredOn!.Value.DayNumber) <= TransferPairs.MaxDaysApart)
+                .Select(s => (Line: l, Side: s, Days: Math.Abs(s.OccurredOn.DayNumber - l.OccurredOn!.Value.DayNumber))))
+            .OrderBy(x => x.Days)
+            .ThenBy(x => x.Line.Number)
+            .ThenBy(x => x.Side.TransferId);
+
+        var (lines, transfers) = (new HashSet<int>(), new HashSet<(Guid, bool)>());
+        foreach (var (line, side, _) in possible)
+        {
+            if (lines.Contains(line.Number) || transfers.Contains((side.TransferId, side.FromSide)))
+            {
+                continue;
+            }
+
+            lines.Add(line.Number);
+            transfers.Add((side.TransferId, side.FromSide));
+            line.MarkTransferRegistered(side.TransferId);
+        }
     }
 
     /// <summary>
@@ -232,9 +281,13 @@ public sealed class ImportBatch
     /// <paramref name="alreadyLaunched"/> sao as chaves lancadas na conta depois da previa (outra
     /// importacao): essas linhas viram duplicadas em vez de lancamento. INV-11: linha incluida como
     /// pagamento de fatura vira <see cref="CardPayment"/> (sem categoria; cartao e mes obrigatorios).
+    /// TRF-7: linha incluida como transferencia vira <see cref="Transfer"/> (sem categoria; outra conta obrigatoria, lida
+    /// do accounts em <paramref name="accounts"/>, com a deste lote); linha "ja registrada (transferencia)" incluida so
+    /// devolve a chave a gravar na transferencia que ja existe.
     /// </summary>
     public Result<ImportConfirmation> Confirm(
-        IReadOnlyCollection<ImportLineDecision> decisions, IReadOnlySet<string> alreadyLaunched, DateTimeOffset nowUtc)
+        IReadOnlyCollection<ImportLineDecision> decisions, IReadOnlySet<string> alreadyLaunched, DateTimeOffset nowUtc,
+        IReadOnlyDictionary<Guid, TransferAccount>? accounts = null)
     {
         if (Status != ImportBatchStatus.Pending)
         {
@@ -262,7 +315,7 @@ public sealed class ImportBatch
         }
 
         var withoutCategory = _lines
-            .Where(l => l.Included && !l.InvoicePayment && l.Category is null)
+            .Where(l => l.Included && l.CreatesTransaction && l.Category is null)
             .Select(l => l.Number).Order().ToList();
         if (withoutCategory.Count > 0)
         {
@@ -275,6 +328,37 @@ public sealed class ImportBatch
         if (withoutInvoice.Count > 0)
         {
             return Result.Failure<ImportConfirmation>(ImportErrors.InvoicesRequired(withoutInvoice));
+        }
+
+        var withoutTransferAccount = _lines
+            .Where(l => l.Included && l.Transfer && (l.TransferAccountId is null || l.TransferAccountId == AccountId))
+            .Select(l => l.Number).Order().ToList();
+        if (withoutTransferAccount.Count > 0)
+        {
+            return Result.Failure<ImportConfirmation>(ImportErrors.TransfersRequired(withoutTransferAccount));
+        }
+
+        var transfers = new List<Transfer>();
+        foreach (var line in _lines.Where(l => l.Included && l.Transfer).OrderBy(l => l.Number))
+        {
+            var transfer = CreateTransfer(line, accounts, nowUtc);
+            if (transfer.IsFailure)
+            {
+                return Result.Failure<ImportConfirmation>(transfer.Error with
+                {
+                    Metadata = new Dictionary<string, object?> { ["lines"] = new[] { line.Number } },
+                });
+            }
+
+            line.MarkImportedAsTransfer(transfer.Value.Id);
+            transfers.Add(transfer.Value);
+        }
+
+        var transferKeys = new List<TransferKey>();
+        foreach (var line in _lines.Where(l => l.Included && l.Status == ImportLineStatus.TransferRegistered).OrderBy(l => l.Number))
+        {
+            transferKeys.Add(new TransferKey(line.MatchedTransferId!.Value, line.Type == TransactionType.Expense, line.ExternalId!));
+            line.MarkImportedAsTransferSide();
         }
 
         var created = new List<Transaction>();
@@ -296,7 +380,7 @@ public sealed class ImportBatch
             payments.Add(payment.Value);
         }
 
-        foreach (var line in _lines.Where(l => l.Included && !l.InvoicePayment).OrderBy(l => l.Number))
+        foreach (var line in _lines.Where(l => l.Included && l.CreatesTransaction).OrderBy(l => l.Number))
         {
             var transaction = Transaction.CreateImported(
                 OwnerUserId, AccountId, line.Type!.Value, line.PaymentMethod!.Value,
@@ -323,7 +407,35 @@ public sealed class ImportBatch
 
         Status = ImportBatchStatus.Confirmed;
         ConfirmedAtUtc = nowUtc;
-        return new ImportConfirmation(created, payments);
+        return new ImportConfirmation(created, payments, transfers, transferKeys);
+    }
+
+    /// <summary>
+    /// TRF-7: saida do extrato = transferencia desta conta para a outra; entrada = da outra para esta. A chave da linha vai
+    /// para o lado desta conta, e a descricao do extrato (cortada em 120) vira a da transferencia.
+    /// </summary>
+    private Result<Transfer> CreateTransfer(ImportLine line, IReadOnlyDictionary<Guid, TransferAccount>? accounts, DateTimeOffset nowUtc)
+    {
+        if (accounts is null || !accounts.TryGetValue(AccountId, out var self)
+            || !accounts.TryGetValue(line.TransferAccountId!.Value, out var other))
+        {
+            return Result.Failure<Transfer>(Error.NotFound("transfer.account_not_found", "Conta nao encontrada para o usuario."));
+        }
+
+        var outgoing = line.Type == TransactionType.Expense;
+        var description = line.Description.Length > Transfer.DescriptionMaxLength
+            ? line.Description[..Transfer.DescriptionMaxLength].TrimEnd()
+            : line.Description;
+        var transfer = Transfer.Create(
+            OwnerUserId, outgoing ? self : other, outgoing ? other : self, line.Amount!.Value, line.OccurredOn!.Value,
+            description, null, nowUtc);
+        if (transfer.IsSuccess)
+        {
+            transfer.Value.KeepExternalIds(outgoing ? line.ExternalId : null, outgoing ? null : line.ExternalId);
+            transfer.Value.MarkImportedFrom(Id);
+        }
+
+        return transfer;
     }
 
     /// <summary>
@@ -419,6 +531,30 @@ public sealed class ImportLine
     /// <summary>REC-9: descricao da regra, para a previa mostrar "lancamento da recorrencia ...".</summary>
     public string? RecurrenceDescription { get; private set; }
 
+    /// <summary>
+    /// TRF-7 (ADR-0016, regra 8): a linha e (ou o usuario marcou como) transferencia entre contas proprias: na
+    /// confirmacao vira transferencia, nao lancamento. So em extrato de conta.
+    /// </summary>
+    public bool Transfer { get; private set; }
+
+    /// <summary>TRF-7: a outra conta da transferencia (escolhida pelo usuario).</summary>
+    public Guid? TransferAccountId { get; private set; }
+
+    /// <summary>TRF-7: transferencia criada por esta linha na confirmacao.</summary>
+    public Guid? TransferId { get; private set; }
+
+    /// <summary>
+    /// TRF-7: na linha "ja registrada (transferencia)", a transferencia de que ela e o outro lado. Confirmada, a chave da
+    /// linha fica nesse lado; desfazer a importacao a solta.
+    /// </summary>
+    public Guid? MatchedTransferId { get; private set; }
+
+    /// <summary>
+    /// TRF-7: a linha incluida vira lancamento (nao pagamento de fatura, nem transferencia nova, nem o outro lado de uma ja
+    /// registrada). Olha a transferencia casada, nao a situacao, que vira <see cref="ImportLineStatus.Imported"/> na confirmacao.
+    /// </summary>
+    public bool CreatesTransaction => !InvoicePayment && !Transfer && MatchedTransferId is null;
+
     internal void SuggestRecurrence(RecurrenceCandidate candidate)
     {
         RecurrenceId = candidate.RecurrenceId;
@@ -428,8 +564,8 @@ public sealed class ImportLine
         Category = candidate.Category;
     }
 
-    /// <summary>So linha nova ou fora por padrao pode entrar; duplicada e invalida, nao.</summary>
-    public bool CanBeIncluded => Status is ImportLineStatus.New or ImportLineStatus.ExcludedByDefault;
+    /// <summary>So linha nova ou fora por padrao pode entrar; duplicada e invalida, nao. TRF-7: nem "ja registrada" entra.</summary>
+    public bool CanBeIncluded => Status is ImportLineStatus.New or ImportLineStatus.ExcludedByDefault or ImportLineStatus.TransferRegistered;
 
     internal Result Apply(ImportLineDecision decision, StatementKind kind)
     {
@@ -472,6 +608,30 @@ public sealed class ImportLine
             }
 
             InvoicePayment = invoicePayment;
+            if (invoicePayment)
+            {
+                Transfer = false;
+            }
+        }
+
+        if (decision.Transfer is { } transfer)
+        {
+            // Transferencia so em extrato de conta; a linha "ja registrada" e o outro lado de uma que ja existe.
+            if (transfer && (kind != StatementKind.BankAccount || Status == ImportLineStatus.TransferRegistered))
+            {
+                return Result.Failure(ImportErrors.LineTransferInvalid(Number));
+            }
+
+            Transfer = transfer;
+            if (transfer)
+            {
+                InvoicePayment = false;
+            }
+        }
+
+        if (decision.TransferAccountId is { } transferAccountId)
+        {
+            TransferAccountId = transferAccountId;
         }
 
         if (decision.InvoiceCardId is { } cardId)
@@ -508,6 +668,24 @@ public sealed class ImportLine
         Included = false;
         DuplicateOf = transactionId;
     }
+
+    /// <summary>TRF-7: o outro lado de <paramref name="transferId"/>: fica de fora por padrao.</summary>
+    internal void MarkTransferRegistered(Guid transferId)
+    {
+        Status = ImportLineStatus.TransferRegistered;
+        Included = false;
+        Transfer = false;
+        MatchedTransferId = transferId;
+    }
+
+    internal void MarkImportedAsTransfer(Guid transferId)
+    {
+        Status = ImportLineStatus.Imported;
+        TransferId = transferId;
+    }
+
+    /// <summary>TRF-7: a chave da linha foi para a transferencia que ja existia (<see cref="MatchedTransferId"/>).</summary>
+    internal void MarkImportedAsTransferSide() => Status = ImportLineStatus.Imported;
 
     internal void MarkDuplicate()
     {
@@ -588,11 +766,19 @@ public sealed class ImportLine
             line.Category = CardChargeHints.Category;
         }
 
+        // TRF-7: "TRANSF ENTRE CONTAS", "APLICACAO", "RESGATE"... vem sugerida como transferencia (a outra conta o
+        // usuario escolhe); pagamento de fatura, abaixo, tem a pista mais especifica e ganha.
+        if (kind == StatementKind.BankAccount && line.CanBeIncluded && TransferHints.Matches(source.Description))
+        {
+            line.Transfer = true;
+        }
+
         // INV-11: saida de conta com "PAG FATURA" e afins vem sugerida como pagamento de fatura; com
         // um so cartao na conta, ja vem com ele e com a fatura de vencimento mais proximo.
         if (kind == StatementKind.BankAccount && line.Type == TransactionType.Expense && InvoicePaymentHints.Matches(source.Description))
         {
             line.InvoicePayment = true;
+            line.Transfer = false;
             if (onlyAccountCard is not null)
             {
                 line.InvoiceCardId = onlyAccountCard.CardId;

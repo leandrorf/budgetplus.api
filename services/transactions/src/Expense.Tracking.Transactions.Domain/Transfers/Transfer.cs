@@ -85,6 +85,48 @@ public sealed class Transfer
     /// <summary>TRF-8: chave da linha de extrato do lado do destino.</summary>
     public string? ToExternalId { get; private set; }
 
+    /// <summary>TRF-7 (ADR-0016, regra 8): lote de importacao que criou a transferencia, para desfazer a importacao.</summary>
+    public Guid? ImportBatchId { get; private set; }
+
+    /// <summary>TRF-7: a transferencia veio de uma linha do lote <paramref name="batchId"/>.</summary>
+    public void MarkImportedFrom(Guid batchId) => ImportBatchId = batchId;
+
+    /// <summary>
+    /// TRF-7: grava a chave de extrato no lado da origem (<paramref name="fromSide"/>) ou do destino, se ele ainda nao
+    /// tem uma. Devolve falso quando o lado ja tinha chave (outra importacao chegou antes).
+    /// </summary>
+    public bool AttachExternalId(bool fromSide, string externalId)
+    {
+        if ((fromSide ? FromExternalId : ToExternalId) is not null)
+        {
+            return false;
+        }
+
+        if (fromSide)
+        {
+            FromExternalId = externalId;
+        }
+        else
+        {
+            ToExternalId = externalId;
+        }
+
+        return true;
+    }
+
+    /// <summary>TRF-7: desfazer a importacao solta a chave que ela gravou (so se ainda for a mesma).</summary>
+    public void DetachExternalId(bool fromSide, string externalId)
+    {
+        if (fromSide && FromExternalId == externalId)
+        {
+            FromExternalId = null;
+        }
+        else if (!fromSide && ToExternalId == externalId)
+        {
+            ToExternalId = null;
+        }
+    }
+
     /// <summary>TRF-8: leva as chaves externas dos lancamentos convertidos para os lados correspondentes.</summary>
     public void KeepExternalIds(string? fromExternalId, string? toExternalId)
     {

@@ -59,4 +59,28 @@ internal sealed class TransferRepository(TransactionsDbContext dbContext) : ITra
             .ToListAsync(cancellationToken);
         return from.Concat(to).ToHashSet();
     }
+
+    public async Task<IReadOnlyList<Domain.Imports.OpenTransferSide>> ListOpenSidesAsync(
+        Guid ownerUserId, Guid accountId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.Transfers
+            .Where(t => t.OwnerUserId == ownerUserId && t.OccurredOn >= from && t.OccurredOn <= to
+                && ((t.FromAccountId == accountId && t.FromExternalId == null) || (t.ToAccountId == accountId && t.ToExternalId == null)))
+            .Select(t => new { t.Id, t.FromAccountId, t.FromExternalId, t.ToAccountId, t.ToExternalId, t.Amount, t.OccurredOn })
+            .ToListAsync(cancellationToken);
+        return rows
+            .SelectMany(t => new[]
+            {
+                t.FromAccountId == accountId && t.FromExternalId is null ? new Domain.Imports.OpenTransferSide(t.Id, true, t.Amount, t.OccurredOn) : null,
+                t.ToAccountId == accountId && t.ToExternalId is null ? new Domain.Imports.OpenTransferSide(t.Id, false, t.Amount, t.OccurredOn) : null,
+            })
+            .OfType<Domain.Imports.OpenTransferSide>()
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<Transfer>> ListByImportBatchAsync(
+        Guid ownerUserId, Guid importBatchId, CancellationToken cancellationToken) =>
+        await dbContext.Transfers
+            .Where(t => t.OwnerUserId == ownerUserId && t.ImportBatchId == importBatchId)
+            .ToListAsync(cancellationToken);
 }
