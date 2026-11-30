@@ -1,4 +1,6 @@
 using System.Globalization;
+using Expense.Tracking.Reporting.Application.Abstractions;
+using Expense.Tracking.Reporting.Application.Forecast;
 using Expense.Tracking.Reporting.Application.Invoices;
 using Expense.Tracking.Reporting.Domain.Common;
 using Expense.Tracking.Reporting.Domain.Goals;
@@ -19,19 +21,22 @@ public sealed record SavingsContributionDto(Guid Id, string Date, decimal Amount
 /// <param name="Pace">MET-6: media mensal dos aportes dos ultimos 3 meses.</param>
 /// <param name="ExpectedArrival">MET-6: mes (<c>yyyy-MM</c>) em que o ritmo atual chega ao alvo.</param>
 /// <param name="Situation">MET-6: <c>OnTrack</c>, <c>Behind</c>, <c>Reached</c> ou <c>DeadlinePassed</c>.</param>
+/// <param name="AccountId">TRF-11: conta cujo saldo hoje mede o guardado; nula = pelos aportes.</param>
+/// <param name="AccountBalanceUnavailable">TRF-11: ligado, mas a conta sumiu ou ficou sem saldo informado (guardado = 0).</param>
 public sealed record SavingsObjectiveDto(
     Guid Id, string Scope, string Name, decimal Target, string? Deadline, bool Archived, decimal Saved,
     IReadOnlyList<SavingsContributionDto> Contributions,
-    decimal Missing, int? MonthsLeft, decimal? NeededPerMonth, decimal Pace, string? ExpectedArrival, string Situation)
+    decimal Missing, int? MonthsLeft, decimal? NeededPerMonth, decimal Pace, string? ExpectedArrival, string Situation,
+    Guid? AccountId = null, bool AccountBalanceUnavailable = false)
 {
-    public static SavingsObjectiveDto From(SavingsObjective objective, SavingsPace pace) => new(
+    public static SavingsObjectiveDto From(SavingsObjective objective, SavingsPace pace, SavingsProgress? linked = null) => new(
         objective.Id,
         GoalScopes.ToRoute(objective.Scope),
         objective.Name,
         objective.Target,
         objective.Deadline?.ToString("yyyy-MM", CultureInfo.InvariantCulture),
         objective.IsArchived,
-        objective.Saved,
+        objective.AccountId is null ? objective.Saved : linked?.Saved ?? 0m,
         objective.Contributions
             .Reverse()
             .Select(c => new SavingsContributionDto(c.Id, c.OccurredOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), c.Amount, c.Note))
@@ -41,7 +46,47 @@ public sealed record SavingsObjectiveDto(
         pace.NeededPerMonth,
         pace.Pace,
         pace.ExpectedArrival?.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-        pace.Situation.ToString());
+        pace.Situation.ToString(),
+        objective.AccountId,
+        objective.AccountId is not null && linked is null);
+}
+
+/// <summary>
+/// TRF-11 (ADR-0016, regra 11): o guardado e o ritmo dos objetivos ligados a uma conta, pelo saldo dela. Guardado = saldo
+/// hoje; ritmo = quanto o saldo cresceu do fim do dia anterior a janela do ritmo (ou do dia do saldo informado, se for
+/// depois) ate hoje, nos meses dessa janela (de 1 a 3). So le contas e projecao quando ha objetivo ligado.
+/// </summary>
+public sealed class LinkedAccountProgress(ICardDirectory accounts, IProjectionQueries projection)
+{
+    public async Task<IReadOnlyDictionary<Guid, SavingsProgress>> ForAsync(
+        Guid ownerUserId, IReadOnlyCollection<SavingsObjective> objectives, DateOnly today, CancellationToken cancellationToken)
+    {
+        var linked = objectives.Where(o => o.AccountId is not null).ToList();
+        if (linked.Count == 0)
+        {
+            return new Dictionary<Guid, SavingsProgress>();
+        }
+
+        var book = await AccountBalanceBook.LoadAsync(
+            projection, ownerUserId, await accounts.ListAccountsAsync(cancellationToken), today, cancellationToken);
+        var windowStart = SavingsPaceCalculator.WindowStart(today);
+        var progress = new Dictionary<Guid, SavingsProgress>();
+        foreach (var objective in linked)
+        {
+            var accountId = objective.AccountId!.Value;
+            if (book.BalanceOn(accountId, today) is not { } saved || book.InformedOn(accountId) is not { } informedOn)
+            {
+                continue;
+            }
+
+            // O saldo no fim do dia anterior a janela; se o saldo foi informado depois, a janela comeca nele.
+            var startDay = windowStart.AddDays(-1) < informedOn ? informedOn : windowStart.AddDays(-1);
+            var net = saved - book.BalanceOn(accountId, startDay)!.Value;
+            progress[objective.Id] = new SavingsProgress(saved, net, SavingsPaceCalculator.MonthsInclusive(startDay.AddDays(1), today));
+        }
+
+        return progress;
+    }
 }
 
 /// <summary>MET-5: objetivos de economia do usuario no banco do reporting (ADR-0013).</summary>
@@ -63,20 +108,52 @@ public sealed record EditSavingsObjectiveCommand(Guid Id, Guid OwnerUserId, stri
 
 public sealed record AddSavingsContributionCommand(Guid Id, Guid OwnerUserId, DateOnly Date, decimal Amount, string? Note);
 
+public sealed record LinkSavingsObjectiveAccountCommand(Guid Id, Guid OwnerUserId, Guid AccountId);
+
 /// <summary>
 /// MET-5 (ADR-0013, regra 6): criar, editar, arquivar e reabrir objetivos, e registrar ou excluir aportes. "Hoje"
 /// no fuso do app (o mesmo das faturas). Objetivo alheio = 404.
 /// </summary>
-public sealed class SavingsObjectiveHandler(ISavingsObjectiveRepository objectives, InvoiceOptions options, TimeProvider timeProvider)
+public sealed class SavingsObjectiveHandler(
+    ISavingsObjectiveRepository objectives, ICardDirectory accounts, LinkedAccountProgress linkedProgress, InvoiceOptions options,
+    TimeProvider timeProvider)
 {
-    public async Task<IReadOnlyList<SavingsObjectiveDto>> ListAsync(Guid ownerUserId, bool includeArchived, CancellationToken cancellationToken) =>
-        (await objectives.ListAsync(ownerUserId, cancellationToken))
+    public async Task<IReadOnlyList<SavingsObjectiveDto>> ListAsync(Guid ownerUserId, bool includeArchived, CancellationToken cancellationToken)
+    {
+        var listed = (await objectives.ListAsync(ownerUserId, cancellationToken))
             .Where(o => includeArchived || !o.IsArchived)
             .OrderBy(o => o.IsArchived)
             .ThenBy(o => o.Scope)
             .ThenBy(o => o.CreatedAt)
-            .Select(ToDto)
             .ToList();
+        var progress = await linkedProgress.ForAsync(ownerUserId, listed, Today(), cancellationToken);
+        return listed.Select(o => ToDto(o, progress.GetValueOrDefault(o.Id))).ToList();
+    }
+
+    /// <summary>
+    /// TRF-11: liga o objetivo a uma conta do usuario (lida no accounts com o token dele): ativa, do mesmo escopo e com
+    /// saldo informado. Conta de outro usuario ou inexistente = 404.
+    /// </summary>
+    public async Task<Result<SavingsObjectiveDto>> LinkAccountAsync(LinkSavingsObjectiveAccountCommand command, CancellationToken cancellationToken)
+    {
+        var account = (await accounts.ListAccountsAsync(cancellationToken)).FirstOrDefault(a => a.Id == command.AccountId);
+        if (account is null)
+        {
+            return Result.Failure<SavingsObjectiveDto>(GoalErrors.AccountNotFound);
+        }
+
+        return await ApplyAsync(command.Id, command.OwnerUserId, o =>
+        {
+            var sameScope = string.Equals(account.Scope, o.Scope.ToString(), StringComparison.Ordinal);
+            return account.IsActive && sameScope && account.OpeningBalance is not null
+                ? o.LinkAccount(account.Id)
+                : Result.Failure(GoalErrors.AccountInvalid);
+        }, cancellationToken);
+    }
+
+    /// <summary>TRF-11: volta a medir pelos aportes registrados.</summary>
+    public Task<Result<SavingsObjectiveDto>> UnlinkAccountAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken) =>
+        ApplyAsync(id, ownerUserId, o => o.UnlinkAccount(), cancellationToken);
 
     public async Task<Result<SavingsObjectiveDto>> CreateAsync(CreateSavingsObjectiveCommand command, CancellationToken cancellationToken)
     {
@@ -88,7 +165,7 @@ public sealed class SavingsObjectiveHandler(ISavingsObjectiveRepository objectiv
         }
 
         await objectives.AddAsync(created.Value, cancellationToken);
-        return ToDto(created.Value);
+        return ToDto(created.Value, null);
     }
 
     public Task<Result<SavingsObjectiveDto>> EditAsync(EditSavingsObjectiveCommand command, CancellationToken cancellationToken) =>
@@ -121,11 +198,13 @@ public sealed class SavingsObjectiveHandler(ISavingsObjectiveRepository objectiv
 
     private DateOnly Today() => CardInvoiceSource.Today(timeProvider, options);
 
-    /// <summary>MET-6: o objetivo com o ritmo calculado para hoje (e o dia da criacao) no fuso do app.</summary>
-    private SavingsObjectiveDto ToDto(SavingsObjective objective)
+    /// <summary>MET-6: o objetivo com o ritmo calculado para hoje (e o dia da criacao) no fuso do app. TRF-11: ligado, pelo saldo.</summary>
+    private SavingsObjectiveDto ToDto(SavingsObjective objective, SavingsProgress? linked)
     {
         var createdOn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(objective.CreatedAt, options.TimeZone).DateTime);
-        return SavingsObjectiveDto.From(objective, SavingsPaceCalculator.Evaluate(objective, Today(), createdOn));
+        // Ligado sem saldo disponivel: guardado e ritmo zerados (a tela avisa), nunca os aportes antigos.
+        var progress = objective.AccountId is null ? null : linked ?? new SavingsProgress(0m, 0m, 1);
+        return SavingsObjectiveDto.From(objective, SavingsPaceCalculator.Evaluate(objective, Today(), createdOn, progress), linked);
     }
 
     private async Task<Result<SavingsObjectiveDto>> ApplyAsync(
@@ -144,6 +223,7 @@ public sealed class SavingsObjectiveHandler(ISavingsObjectiveRepository objectiv
         }
 
         await objectives.SaveChangesAsync(cancellationToken);
-        return ToDto(objective);
+        var progress = await linkedProgress.ForAsync(ownerUserId, [objective], Today(), cancellationToken);
+        return ToDto(objective, progress.GetValueOrDefault(objective.Id));
     }
 }

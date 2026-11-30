@@ -23,6 +23,9 @@ public sealed record EditSavingsObjectiveRequest(string? Name, decimal Target, s
 /// <param name="Amount">Valor guardado; negativo = retirada.</param>
 public sealed record AddSavingsContributionRequest(string? Date, decimal Amount, string? Note);
 
+/// <summary>TRF-11: a conta cujo saldo passa a medir o objetivo.</summary>
+public sealed record LinkObjectiveAccountRequest(Guid AccountId);
+
 public static class GoalsEndpoints
 {
     public static IEndpointRouteBuilder MapGoalsEndpoints(this IEndpointRouteBuilder app)
@@ -206,6 +209,30 @@ public static class GoalsEndpoints
             }
 
             var result = await handler.UnarchiveAsync(id, ownerUserId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.WritePolicy);
+
+        // TRF-11 (ADR-0016, regra 11): medir o objetivo pelo saldo de uma conta, e voltar para os aportes.
+        group.MapPut("/objectives/{id:guid}/account", async (
+            Guid id, LinkObjectiveAccountRequest request, ClaimsPrincipal user, SavingsObjectiveHandler handler, CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue("sub"), out var ownerUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.LinkAccountAsync(new LinkSavingsObjectiveAccountCommand(id, ownerUserId, request.AccountId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.WritePolicy);
+
+        group.MapDelete("/objectives/{id:guid}/account", async (Guid id, ClaimsPrincipal user, SavingsObjectiveHandler handler, CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue("sub"), out var ownerUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.UnlinkAccountAsync(id, ownerUserId, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
         }).RequireAuthorization(AuthenticationSetup.WritePolicy);
 

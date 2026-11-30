@@ -67,6 +67,36 @@ public sealed class SavingsObjective
 
     public bool IsArchived => ArchivedAt is not null;
 
+    /// <summary>
+    /// TRF-11 (ADR-0016, regra 11): conta cujo saldo hoje mede o guardado, em vez dos aportes. Nula = medido pelos
+    /// aportes, como antes. Ligado, nao aceita aportes; desligar volta para os aportes registrados (que ficam guardados).
+    /// </summary>
+    public Guid? AccountId { get; private set; }
+
+    /// <summary>TRF-11: passa a medir pelo saldo da conta (a conta ja foi conferida: ativa, do escopo, com saldo informado).</summary>
+    public Result LinkAccount(Guid accountId)
+    {
+        if (IsArchived)
+        {
+            return Result.Failure(GoalErrors.Archived);
+        }
+
+        AccountId = accountId;
+        return Result.Success();
+    }
+
+    /// <summary>TRF-11: volta a medir pelos aportes registrados.</summary>
+    public Result UnlinkAccount()
+    {
+        if (IsArchived)
+        {
+            return Result.Failure(GoalErrors.Archived);
+        }
+
+        AccountId = null;
+        return Result.Success();
+    }
+
     /// <summary>Aportes do mais antigo ao mais novo.</summary>
     public IReadOnlyList<SavingsContribution> Contributions =>
         _contributions.OrderBy(c => c.OccurredOn).ThenBy(c => c.CreatedAt).ToList();
@@ -128,6 +158,11 @@ public sealed class SavingsObjective
             return Result.Failure<SavingsContribution>(GoalErrors.Archived);
         }
 
+        if (AccountId is not null)
+        {
+            return Result.Failure<SavingsContribution>(GoalErrors.LinkedToAccount);
+        }
+
         if (amount == 0m || Math.Abs(amount) > MaxAmount || decimal.Round(amount, 2) != amount)
         {
             return Result.Failure<SavingsContribution>(GoalErrors.ContributionInvalid);
@@ -156,6 +191,11 @@ public sealed class SavingsObjective
 
     public Result RemoveContribution(Guid contributionId)
     {
+        if (AccountId is not null)
+        {
+            return Result.Failure(GoalErrors.LinkedToAccount);
+        }
+
         if (IsArchived)
         {
             return Result.Failure(GoalErrors.Archived);

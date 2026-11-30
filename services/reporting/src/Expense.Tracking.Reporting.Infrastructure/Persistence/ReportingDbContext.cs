@@ -291,6 +291,8 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
             b.Property(x => x.Deadline).HasColumnName("deadline").HasColumnType("date");
             b.Property(x => x.ArchivedAt).HasColumnName("archived_at");
             b.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+            // TRF-11 (ADR-0016, regra 11): conta cujo saldo mede o guardado (nula = pelos aportes).
+            b.Property(x => x.AccountId).HasColumnName("account_id");
             b.Ignore(x => x.IsArchived);
             b.Ignore(x => x.Contributions);
             b.Ignore(x => x.Saved);

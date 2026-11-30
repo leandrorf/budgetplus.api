@@ -269,6 +269,16 @@ public static class GoalErrors
 
     public static readonly Error ObjectiveNotFound = Error.NotFound("goal.not_found", "Objetivo nao encontrado.");
 
+    /// <summary>TRF-11: objetivo medido pelo saldo de uma conta nao aceita aporte nem retirada.</summary>
+    public static readonly Error LinkedToAccount = Error.Validation(
+        "goal.linked_to_account", "O objetivo e medido pelo saldo de uma conta: desligue a conta para registrar aportes.");
+
+    /// <summary>TRF-11: a conta do objetivo precisa ser ativa, do mesmo escopo e ter saldo informado.</summary>
+    public static readonly Error AccountInvalid = Error.Validation(
+        "goal.account_invalid", "A conta precisa estar ativa, ser do mesmo escopo do objetivo e ter o saldo informado.");
+
+    public static readonly Error AccountNotFound = Error.NotFound("goal.account_not_found", "Conta nao encontrada para o usuario.");
+
     public static readonly Error ContributionNotFound =
         Error.NotFound("goal.contribution_not_found", "Aporte nao encontrado.");
 }

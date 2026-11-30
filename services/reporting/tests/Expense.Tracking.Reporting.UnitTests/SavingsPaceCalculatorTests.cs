@@ -100,4 +100,55 @@ public sealed class SavingsPaceCalculatorTests
         Assert.Equal((1, (decimal?)600m, SavingsObjectiveSituation.Behind), (inTheMonth.MonthsLeft, inTheMonth.NeededPerMonth, inTheMonth.Situation));
         Assert.Equal(((int?)null, (decimal?)null, SavingsObjectiveSituation.DeadlinePassed), (after.MonthsLeft, after.NeededPerMonth, after.Situation));
     }
+
+    // ---------- TRF-11 (ADR-0016, regra 11): objetivo medido pelo saldo de uma conta ----------
+
+    [Fact]
+    public void Linked_UsesTheAccountBalanceAndItsGrowth_IgnoringTheContributions()
+    {
+        var objective = Objective(5000m, new DateOnly(2027, 4, 1), ("2026-11-20", 300m));
+        objective.LinkAccount(Guid.NewGuid());
+
+        var pace = SavingsPaceCalculator.Evaluate(objective, Today, LongAgo, new SavingsProgress(2500m, 1500m, 3));
+
+        Assert.Equal((2500m, 500m, 6, 416.67m, SavingsObjectiveSituation.OnTrack),
+            (pace.Missing, pace.Pace, pace.MonthsLeft!.Value, pace.NeededPerMonth!.Value, pace.Situation));
+    }
+
+    [Fact]
+    public void Linked_BalanceInformedInsideTheWindow_DividesByTheMonthsSinceThen()
+    {
+        var objective = Objective(10000m);
+        objective.LinkAccount(Guid.NewGuid());
+
+        var pace = SavingsPaceCalculator.Evaluate(objective, Today, LongAgo, new SavingsProgress(3000m, 1000m, 1));
+
+        Assert.Equal((7000m, 1000m), (pace.Missing, pace.Pace));
+    }
+
+    [Fact]
+    public void LinkedObjective_RefusesContributionsAndTheirRemoval_UntilUnlinked()
+    {
+        var objective = Objective(5000m, null, ("2026-11-20", 300m));
+        var kept = objective.Contributions.Single().Id;
+        objective.LinkAccount(Guid.NewGuid());
+
+        Assert.Equal("goal.linked_to_account", objective.AddContribution(Today, 100m, null, Today, Now).Error.Code);
+        Assert.Equal("goal.linked_to_account", objective.RemoveContribution(kept).Error.Code);
+
+        objective.UnlinkAccount();
+        Assert.True(objective.AddContribution(Today, 100m, null, Today, Now).IsSuccess);
+        Assert.Equal(400m, objective.Saved);
+    }
+
+    [Theory]
+    [InlineData("2026-11-28", "2026-09-01", 3)]
+    [InlineData("2026-11-28", "2026-11-05", 1)]
+    [InlineData("2027-01-10", "2026-12-31", 2)]
+    public void WindowAndMonths(string today, string from, int months)
+    {
+        var day = DateOnly.Parse(today);
+        Assert.Equal(DateOnly.Parse(today).AddDays(-(day.Day - 1)).AddMonths(-2), SavingsPaceCalculator.WindowStart(day));
+        Assert.Equal(months, SavingsPaceCalculator.MonthsInclusive(DateOnly.Parse(from), day));
+    }
 }

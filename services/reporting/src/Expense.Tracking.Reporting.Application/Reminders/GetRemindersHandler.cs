@@ -1,5 +1,6 @@
 using System.Globalization;
 using Expense.Tracking.Reporting.Application.Abstractions;
+using Expense.Tracking.Reporting.Application.Goals;
 using Expense.Tracking.Reporting.Application.Invoices;
 using Expense.Tracking.Reporting.Domain.Reminders;
 
@@ -47,7 +48,8 @@ public sealed record RemindersDto(string Currency, int LeadDays, int Overdue, IR
 /// preferencias dele (NTF-6) e sem os dispensados (NTF-5). O calculo e o mesmo do e-mail (ReminderComposer).
 /// </summary>
 public sealed class GetRemindersHandler(
-    ICardDirectory cards, ReminderComposer composer, IReminderStore store, InvoiceOptions options, TimeProvider timeProvider)
+    ICardDirectory cards, ReminderComposer composer, IReminderStore store, ISavingsObjectiveRepository objectives,
+    LinkedAccountProgress linkedProgress, InvoiceOptions options, TimeProvider timeProvider)
 {
     public async Task<RemindersDto> HandleAsync(Guid ownerUserId, CancellationToken cancellationToken)
     {
@@ -58,7 +60,11 @@ public sealed class GetRemindersHandler(
             ? await cards.ListWithScopesAsync(cancellationToken)
             : [];
 
-        var reminders = await composer.ComposeAsync(ownerUserId, userCards, settings, today, cancellationToken);
+        // TRF-11: o sino tem o token do usuario e mede os objetivos ligados a uma conta pelo saldo dela.
+        var progress = settings.Budgets
+            ? await linkedProgress.ForAsync(ownerUserId, await objectives.ListAsync(ownerUserId, cancellationToken), today, cancellationToken)
+            : null;
+        var reminders = await composer.ComposeAsync(ownerUserId, userCards, settings, today, cancellationToken, progress);
         return new RemindersDto(
             "BRL",
             settings.LeadDays,

@@ -3472,7 +3472,7 @@ o Must) → IDP-12 → IDP-13 → IDP-14 → IDP-15. As histórias IDP-2 a IDP-1
 - **Escopo grande para um repositório só:** se o OpenIddict for aceito, a IDP-6 encolhe; se não, ela vira
   várias histórias.
 
-## 🟡 EPIC TRF — Transferência entre contas  · *In Progress*
+## 🟢 EPIC TRF — Transferência entre contas  · *Done*
 **Problema:** o app não tem como registrar dinheiro que só muda de lugar. Mandar R$ 1.000 da conta
 corrente para a poupança, aplicar na conta de investimento ou passar o pró-labore da conta PJ para a PF
 vira hoje um gasto numa conta e uma receita na outra. O mesmo dinheiro aparece como despesa no Resumo e
@@ -3806,7 +3806,27 @@ como próximo épico pelo dono do produto (2026-11-30).
     registro), *então* os saldos e os resultados acompanham; *e* uma edição com versão velha recebe 409,
     como no lançamento.
   - Estimativa: 2 · **Could** · Dependências: TRF-5
-- 🔵 **TRF-11** Objetivo medido pelo saldo de uma conta. → reabre a decisão 6 da ADR-0013.
+- ✅ **TRF-11** Objetivo medido pelo saldo de uma conta. → reabre a decisão 6 da ADR-0013.
+  - Feito assim:
+    - **Domínio:** `SavingsObjective.AccountId` (migration `SavingsObjectiveAccount`), `LinkAccount`/`UnlinkAccount`;
+      ligado, aporte e exclusão de aporte = 400 `goal.linked_to_account`. Os aportes ficam guardados e voltam ao
+      desligar.
+    - **Guardado e ritmo (`LinkedAccountProgress`, `SavingsProgress`):** guardado = saldo hoje da conta; ritmo = quanto o
+      saldo cresceu do fim do dia anterior à janela do ritmo (ou do dia do saldo informado, se for depois) até hoje,
+      dividido pelos meses dessa janela (de 1 a 3). O saldo de uma conta num dia sai do `AccountBalanceBook`, o mesmo
+      leitor do saldo hoje (TRF-3). Conta que sumiu ou ficou sem saldo: guardado zerado e
+      `accountBalanceUnavailable` para a tela avisar.
+    - **Rotas:** `PUT /goals/objectives/{id}/account` (`accountId`: ativa, do mesmo escopo, com saldo informado; senão
+      400 `goal.account_invalid`; de outro usuário ou inexistente, 404 `goal.account_not_found`) e
+      `DELETE /goals/objectives/{id}/account`. O objetivo traz `accountId`.
+    - **Aviso de objetivo atrasado:** o sino (com o token do usuário) mede os ligados pelo saldo. O resumo diário por
+      e-mail não tem o token para ler os saldos, então os objetivos ligados ficam fora do aviso de atrasado no e-mail
+      (limitação; o accounts não tem endpoint interno com saldos).
+    - **SPA:** "medir pelo saldo de uma conta" no objetivo (só contas ativas do escopo com saldo informado); ligado,
+      "Guardado (saldo hoje de ...)" e "voltar para os aportes", sem registrar nem excluir aporte; aviso quando a
+      conta fica sem saldo.
+    - **Testes:** ritmo e bloqueio de aportes (unidade); ligar, medir (1.000 + 1.500 = 2.500, ritmo 500), recusar aporte,
+      desligar e as recusas de conta (integração); E2E `objective-account.cy.ts`.
   - *Dado* o objetivo "Reserva de emergência" ligado à poupança com saldo informado, *quando* transfiro
     para ela, *então* o progresso do objetivo é o saldo da conta, sem aporte manual; *e* objetivos sem conta
     continuam medidos pelos aportes.

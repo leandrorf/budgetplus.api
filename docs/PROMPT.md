@@ -74,7 +74,7 @@ edição de lançamentos, ADR-0007), **REC** (lançamentos recorrentes, ADR-0008
 de vencimento, ADR-0009), **RJT** (reajuste das recorrências, ADR-0010), **RCN** (conciliação da
 fatura, ADR-0011), **CYC** (editar o cartão e o ciclo da fatura, ADR-0012), **MET** (metas de
 gastos e de economia, ADR-0013), **MUI** (interface com Material UI, ADR-0014) e **IDP** (o
-`lrf.auth.api` como provedor de identidade, ADR-0015). Em andamento: **TRF —
+`lrf.auth.api` como provedor de identidade, ADR-0015). Também concluído: **TRF —
 transferência entre contas** (ADR-0016).
 
 ---
@@ -105,3 +105,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-11-28 | O `identity` passa a ser o `lrf.auth.api`, provedor genérico para qualquer app (OpenIddict, um recurso com audiência por API, apps cadastrados por API ou bootstrap); o expense.tracking migra sem mudar código dos serviços e o `expense-identity` é arquivado (ADR-0015, épico IDP). | épico IDP |
 | 2026-11-23 | Épico NTF (lembretes de vencimento, ADR-0009) em andamento: avisos no app calculados no `reporting`; novo escopo de serviço `accounts.cards.read` para o job do e-mail diário ler o ciclo dos cartões. | épico NTF |
 | 2026-11-30 | Épico TRF (transferência entre contas) refinado no backlog e escolhido como próximo; "Próximos passos conhecidos" atualizado com os épicos concluídos desde o LNC. | épico TRF |
+| 2026-11-30 | Épico TRF concluído (TRF-1 a TRF-12): transferência entre contas no `transactions`, saldo hoje de cada conta, PF ↔ PJ no resultado, importação, conversão de pares, exportação contábil, edição e objetivo medido pelo saldo de uma conta. | épico TRF |

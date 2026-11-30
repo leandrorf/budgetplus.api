@@ -27,8 +27,13 @@ public sealed class ReminderComposer(
     GetCashForecastHandler forecast,
     InvoiceOptions options)
 {
+    /// <param name="linkedProgress">
+    /// TRF-11: o guardado e o ritmo dos objetivos ligados a uma conta (o sino calcula, com o token do usuario). Sem ele (o
+    /// e-mail diario, sem token), os objetivos ligados ficam fora do aviso de objetivo atrasado.
+    /// </param>
     public async Task<IReadOnlyList<Reminder>> ComposeAsync(
-        Guid ownerUserId, IReadOnlyList<ScopedCard> cards, ReminderSettings settings, DateOnly today, CancellationToken cancellationToken)
+        Guid ownerUserId, IReadOnlyList<ScopedCard> cards, ReminderSettings settings, DateOnly today, CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, SavingsProgress>? linkedProgress = null)
     {
         var invoices = new List<ReminderInvoice>();
         if (settings.Invoices)
@@ -66,7 +71,7 @@ public sealed class ReminderComposer(
         if (settings.Budgets)
         {
             goalChecks = await MonthlyGoalChecksAsync(ownerUserId, cards, today, cancellationToken);
-            objectiveChecks = await ObjectiveChecksAsync(ownerUserId, today, cancellationToken);
+            objectiveChecks = await ObjectiveChecksAsync(ownerUserId, today, cancellationToken, linkedProgress);
         }
 
         // NTF-5: o dispensado some ate a chave dele mudar (ADR-0009, decisao 5).
@@ -113,11 +118,12 @@ public sealed class ReminderComposer(
 
     /// <summary>MET-9: os objetivos ativos com o ritmo de hoje.</summary>
     private async Task<IReadOnlyList<SavingsObjectiveCheck>> ObjectiveChecksAsync(
-        Guid ownerUserId, DateOnly today, CancellationToken cancellationToken) =>
+        Guid ownerUserId, DateOnly today, CancellationToken cancellationToken, IReadOnlyDictionary<Guid, SavingsProgress>? linkedProgress) =>
         (await objectives.ListAsync(ownerUserId, cancellationToken))
-            .Where(o => !o.IsArchived)
+            .Where(o => !o.IsArchived && (o.AccountId is null || (linkedProgress?.ContainsKey(o.Id) ?? false)))
             .Select(o => new SavingsObjectiveCheck(o.Id, o.Name, o.Scope, o.Deadline, SavingsPaceCalculator.Evaluate(
-                o, today, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(o.CreatedAt, options.TimeZone).DateTime))))
+                o, today, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(o.CreatedAt, options.TimeZone).DateTime),
+                o.AccountId is null ? null : linkedProgress![o.Id])))
             .ToList();
 }
 

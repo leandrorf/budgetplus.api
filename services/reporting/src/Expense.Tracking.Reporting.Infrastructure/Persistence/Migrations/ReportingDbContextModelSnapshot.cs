@@ -139,6 +139,10 @@ namespace Expense.Tracking.Reporting.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("account_id");
+
                     b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("archived_at");
