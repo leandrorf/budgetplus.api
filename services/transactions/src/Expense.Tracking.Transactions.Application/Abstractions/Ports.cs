@@ -5,6 +5,7 @@ using Expense.Tracking.Transactions.Domain.Common;
 using Expense.Tracking.Transactions.Domain.Imports;
 using Expense.Tracking.Transactions.Domain.Imports.Csv;
 using Expense.Tracking.Transactions.Domain.Transactions;
+using Expense.Tracking.Transactions.Domain.Transfers;
 
 namespace Expense.Tracking.Transactions.Application.Abstractions;
 
@@ -100,6 +101,23 @@ public interface ICsvMappingRepository
     void Remove(SavedCsvMapping mapping);
 }
 
+/// <summary>TRF-2: transferencias entre contas (ADR-0016), sempre escopadas pelo dono.</summary>
+public interface ITransferRepository
+{
+    Task<Transfer?> GetAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Do dono, filtrando por uma conta (de origem ou de destino) e pelo periodo da data (inclusive); mais
+    /// recentes primeiro.
+    /// </summary>
+    Task<IReadOnlyList<Transfer>> ListAsync(
+        Guid ownerUserId, Guid? accountId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
+
+    Task AddAsync(Transfer transfer, CancellationToken cancellationToken);
+
+    void Remove(Transfer transfer);
+}
+
 /// <summary>INV-6: pagamentos de fatura (ADR-0005, decisao 6), sempre escopados pelo dono.</summary>
 public interface ICardPaymentRepository
 {
@@ -166,6 +184,12 @@ public interface IAccountsClient
 
     /// <summary>INV-6: se a conta esta ativa, ou <c>null</c> se ela nao existe ou nao pertence ao usuario.</summary>
     Task<bool?> IsAccountActiveAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// TRF-2: escopo, moeda e situacao da conta numa leitura so, ou <c>null</c> se ela nao existe ou nao pertence
+    /// ao usuario.
+    /// </summary>
+    Task<TransferAccount?> FindAccountAsync(Guid accountId, CancellationToken cancellationToken);
 
     /// <summary>INV-11: cartoes ativos da conta (vazio se nenhum), para sugerir a fatura paga no extrato.</summary>
     Task<IReadOnlyList<InvoiceCardHint>> ListActiveCardsAsync(Guid accountId, CancellationToken cancellationToken);

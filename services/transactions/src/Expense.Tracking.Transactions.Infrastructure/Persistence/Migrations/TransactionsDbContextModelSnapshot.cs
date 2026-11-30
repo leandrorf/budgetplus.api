@@ -16,7 +16,7 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             modelBuilder.Entity("Expense.Tracking.Transactions.Domain.AccountingExport.AccountingExportRecord", b =>
@@ -718,6 +718,76 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("transactions", (string)null);
+                });
+
+            modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Transfers.Transfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("FromAccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("from_account_id");
+
+                    b.Property<string>("FromAccountScope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("from_account_scope");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTime>("OccurredOn")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("occurred_on");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid>("ToAccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("to_account_id");
+
+                    b.Property<string>("ToAccountScope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("to_account_scope");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "FromAccountId");
+
+                    b.HasIndex("OwnerUserId", "OccurredOn");
+
+                    b.HasIndex("OwnerUserId", "ToAccountId");
+
+                    b.ToTable("transfers", (string)null);
                 });
 
             modelBuilder.Entity("Expense.Tracking.Transactions.Infrastructure.Persistence.Outbox.OutboxEvent", b =>

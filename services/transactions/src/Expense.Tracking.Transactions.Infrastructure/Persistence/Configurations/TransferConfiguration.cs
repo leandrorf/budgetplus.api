@@ -1,0 +1,33 @@
+using Expense.Tracking.Transactions.Domain.Transfers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Configurations;
+
+/// <summary>TRF-2 (ADR-0016, regra 1): transferencias entre contas, separadas dos lancamentos.</summary>
+internal sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
+{
+    public void Configure(EntityTypeBuilder<Transfer> builder)
+    {
+        builder.ToTable("transfers");
+
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(t => t.OwnerUserId).HasColumnName("owner_user_id").IsRequired();
+        builder.Property(t => t.FromAccountId).HasColumnName("from_account_id").IsRequired();
+        builder.Property(t => t.FromAccountScope).HasColumnName("from_account_scope").HasMaxLength(16).IsRequired();
+        builder.Property(t => t.ToAccountId).HasColumnName("to_account_id").IsRequired();
+        builder.Property(t => t.ToAccountScope).HasColumnName("to_account_scope").HasMaxLength(16).IsRequired();
+        builder.Property(t => t.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
+        builder.Property(t => t.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
+        builder.Property(t => t.OccurredOn).HasColumnName("occurred_on").IsRequired();
+        builder.Property(t => t.Description).HasColumnName("description").HasMaxLength(Transfer.DescriptionMaxLength);
+        builder.Property(t => t.Notes).HasColumnName("notes").HasMaxLength(Transfer.NotesMaxLength);
+        builder.Property(t => t.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+
+        // Listagem do dono por periodo e por uma das contas.
+        builder.HasIndex(t => new { t.OwnerUserId, t.OccurredOn });
+        builder.HasIndex(t => new { t.OwnerUserId, t.FromAccountId });
+        builder.HasIndex(t => new { t.OwnerUserId, t.ToAccountId });
+    }
+}

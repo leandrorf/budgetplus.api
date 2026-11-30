@@ -450,6 +450,52 @@ async function main() {
   const todayBalance = ((balancesRes.status === 200 ? await balancesRes.json() : []).find((b) => b.accountId === balanceAcc.id)) ?? {};
   ok(balancesRes.status === 200 && todayBalance.balance === 500 && /^\d{4}-\d{2}-\d{2}$/.test(todayBalance.asOf ?? ''),
     `GET /api/reports/account-balances: saldo hoje ${todayBalance.balance} em ${todayBalance.asOf} (status ${balancesRes.status})`);
+
+  // 23c) Transferencia entre contas (TRF-2, ADR-0016): 100 da corrente para a reserva hoje muda o saldo hoje
+  // das duas (pela projecao, com espera); a mesma conta nos dois lados e 400; excluir devolve os saldos.
+  // "Hoje" no fuso do app (como a SPA e os servicos), nao em UTC: das 21h a meia-noite de Brasilia a data UTC
+  // ja e amanha, e o saldo informado seria recusado como futuro.
+  const appToday = new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIME_ZONE ?? 'America/Sao_Paulo' }).format(new Date());
+  const newAccount = async (name) => (await (await fetch(`${GATEWAY}/api/accounts`, {
+    method: 'POST', headers: auth, body: JSON.stringify({ name: `${name} ${Date.now()}`, scope: 'Personal' }),
+  })).json());
+  const [checkingAcc, reserveAcc] = [await newAccount('Smoke corrente'), await newAccount('Smoke reserva')];
+  for (const acc of [checkingAcc, reserveAcc]) {
+    await fetch(`${GATEWAY}/api/accounts/${acc.id}/opening-balance`, {
+      method: 'PUT', headers: auth, body: JSON.stringify({ amount: 1000, date: appToday }),
+    });
+  }
+  const pairBalances = async () => {
+    const list = await (await fetch(`${GATEWAY}/api/reports/account-balances`, { headers: auth })).json();
+    return [checkingAcc, reserveAcc].map((a) => list.find((b) => b.accountId === a.id)?.balance);
+  };
+  const waitBalances = async (expected) => {
+    let seen = [];
+    for (let i = 0; i < 30; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+      seen = await pairBalances();
+      if (seen[0] === expected[0] && seen[1] === expected[1]) break;
+    }
+    return seen;
+  };
+  const transferRes = await fetch(`${GATEWAY}/api/transactions/transfers`, {
+    method: 'POST', headers: auth,
+    body: JSON.stringify({ fromAccountId: checkingAcc.id, toAccountId: reserveAcc.id, amount: 100,
+      occurredOn: appToday, description: 'Smoke reserva' }),
+  });
+  const transfer = transferRes.status === 201 ? await transferRes.json() : {};
+  const moved = await waitBalances([900, 1100]);
+  const sameAccount = await fetch(`${GATEWAY}/api/transactions/transfers`, {
+    method: 'POST', headers: auth,
+    body: JSON.stringify({ fromAccountId: checkingAcc.id, toAccountId: checkingAcc.id, amount: 10, occurredOn: appToday }),
+  });
+  const removeRes = transfer.id
+    ? await fetch(`${GATEWAY}/api/transactions/transfers/${transfer.id}`, { method: 'DELETE', headers: auth })
+    : { status: 0 };
+  const restored = await waitBalances([1000, 1000]);
+  ok(transferRes.status === 201 && moved.join() === '900,1100' && sameAccount.status === 400 && removeRes.status === 204
+    && restored.join() === '1000,1000',
+    `POST /api/transactions/transfers (status ${transferRes.status}): saldos ${moved.join(' e ')}; mesma conta = ${sameAccount.status}; DELETE (${removeRes.status}) volta a ${restored.join(' e ')}`);
   await fetch(`${GATEWAY}/api/accounts/${balanceAcc.id}/opening-balance`, { method: 'DELETE', headers: auth });
   if (rent.id) await fetch(`${GATEWAY}/api/transactions/${rent.id}`, { method: 'DELETE', headers: auth });
 

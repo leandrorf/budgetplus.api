@@ -1,5 +1,6 @@
 using Expense.Tracking.Transactions.Application.Abstractions;
 using Expense.Tracking.Transactions.Domain.Imports;
+using Expense.Tracking.Transactions.Domain.Transfers;
 
 namespace Expense.Tracking.Transactions.IntegrationTests;
 
@@ -48,4 +49,16 @@ public sealed class FakeAccountsClient : IAccountsClient
 
     public Task<bool?> IsAccountActiveAsync(Guid accountId, CancellationToken cancellationToken) =>
         Task.FromResult<bool?>(InvalidAccounts.Contains(accountId) ? null : !InactiveAccounts.Contains(accountId));
+
+    /// <summary>TRF-2: moeda de contas especificas (as outras sao BRL).</summary>
+    public Dictionary<Guid, string> Currencies { get; } = [];
+
+    public Task<TransferAccount?> FindAccountAsync(Guid accountId, CancellationToken cancellationToken) =>
+        Task.FromResult(InvalidAccounts.Contains(accountId)
+            ? null
+            : new TransferAccount(
+                accountId,
+                Scopes.GetValueOrDefault(accountId, DefaultScope),
+                Currencies.GetValueOrDefault(accountId, "BRL"),
+                !InactiveAccounts.Contains(accountId)));
 }

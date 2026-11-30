@@ -216,6 +216,11 @@ public sealed class EventHandlersTests
 
         public Task<bool?> IsAccountActiveAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult<bool?>(true);
 
+        public Task<Expense.Tracking.Transactions.Domain.Transfers.TransferAccount?> FindAccountAsync(
+            Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult<Expense.Tracking.Transactions.Domain.Transfers.TransferAccount?>(
+                new(accountId, "Personal", "BRL", IsActive: true));
+
         public Task<IReadOnlyList<InvoiceCardHint>> ListActiveCardsAsync(Guid accountId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<InvoiceCardHint>>([]);
 

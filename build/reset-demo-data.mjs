@@ -40,6 +40,7 @@ const counts = () => ({
   cartoes: sql('expense-accounts-db', `select count(*) from credit_cards where ${mine};`),
   lancamentos: sql('expense-transactions-db', `select count(*) from transactions where ${mine};`),
   recorrencias: sql('expense-transactions-db', `select count(*) from recurrences where ${mine};`),
+  transferencias: sql('expense-transactions-db', `select count(*) from transfers where ${mine};`),
   importacoes: sql('expense-transactions-db', `select count(*) from import_batches where ${mine};`),
   eventos: sql('expense-transactions-db', `select count(*) from outbox_events where ${mine};`),
   orcamentos: sql('expense-reporting-db', `select count(*) from budgets where ${mine};`),
@@ -71,6 +72,7 @@ delete from recurrence_occurrences where ${mine};
 update transactions set recurrence_id = null where ${mine};
 delete from recurrences where ${mine};
 delete from card_payments where ${mine};
+delete from transfers where ${mine};
 delete from transactions where ${mine};
 delete from csv_mappings where ${mine};
 delete from ledger_accounts where ${mine};
@@ -90,6 +92,7 @@ delete from projected_recurrence_amounts where recurrence_id in (${myProjectedRu
 delete from projected_recurrence_occurrences where ${mine};
 delete from projected_recurrences where ${mine};
 delete from projected_card_payments where ${mine};
+delete from projected_transfers where ${mine};
 delete from projected_transactions where ${mine};
 delete from reminder_dismissals where ${mine};
 delete from reminder_settings where ${mine};

@@ -4,6 +4,7 @@ using Expense.Tracking.Transactions.Domain.CardPayments;
 using Expense.Tracking.Transactions.Domain.Imports;
 using Expense.Tracking.Transactions.Domain.Imports.Csv;
 using Expense.Tracking.Transactions.Domain.Transactions;
+using Expense.Tracking.Transactions.Domain.Transfers;
 using Expense.Tracking.Transactions.Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,8 @@ public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext
     public DbSet<SavedCsvMapping> CsvMappings => Set<SavedCsvMapping>();
 
     public DbSet<CardPayment> CardPayments => Set<CardPayment>();
+
+    public DbSet<Transfer> Transfers => Set<Transfer>();
 
     public DbSet<LedgerAccount> LedgerAccounts => Set<LedgerAccount>();
 

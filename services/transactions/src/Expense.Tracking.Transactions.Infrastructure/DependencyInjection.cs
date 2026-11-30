@@ -5,6 +5,7 @@ using Expense.Tracking.Transactions.Application.Events;
 using Expense.Tracking.Transactions.Application.Imports;
 using Expense.Tracking.Transactions.Application.Recurrences;
 using Expense.Tracking.Transactions.Application.Transactions;
+using Expense.Tracking.Transactions.Application.Transfers;
 using Expense.Tracking.Transactions.Infrastructure.Auth;
 using Expense.Tracking.Transactions.Infrastructure.Clients;
 using Expense.Tracking.Transactions.Infrastructure.Imports;
@@ -68,6 +69,12 @@ public static class DependencyInjection
         services.AddScoped<RegisterCardPaymentHandler>();
         services.AddScoped<ListCardPaymentsHandler>();
         services.AddScoped<DeleteCardPaymentHandler>();
+
+        // TRF-2: transferencias entre contas (ADR-0016).
+        services.AddScoped<ITransferRepository, TransferRepository>();
+        services.AddScoped<RegisterTransferHandler>();
+        services.AddScoped<ListTransfersHandler>();
+        services.AddScoped<DeleteTransferHandler>();
         services.AddScoped<ExportAccountingHandler>();
         services.AddScoped<ILedgerAccountRepository, LedgerAccountRepository>();
         services.AddScoped<IAccountingExportRepository, AccountingExportRepository>();

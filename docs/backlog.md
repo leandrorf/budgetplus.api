@@ -3606,7 +3606,21 @@ como próximo épico pelo dono do produto (2026-11-30).
     do saldo de duas contas e do resultado de PF e PJ antes e depois de uma transferência, e o PO ajusta as
     histórias seguintes ao que foi decidido.
   - Estimativa: 2 · **Must** · Dependências: —
-- 🔵 **TRF-2** Registrar, listar e excluir transferências na API. → `Transfer` no `transactions`, `/transactions/transfers`.
+- ✅ **TRF-2** Registrar, listar e excluir transferências na API. → `Transfer` no `transactions`, `/transactions/transfers`.
+  - Feito assim:
+    - **Domínio:** `Transfer` (tabela `transfers`, migration `Transfers`) com conta de origem e de destino, o escopo
+      de cada uma, valor, moeda das contas, data (pode ser futura), descrição (até 120) e observação (até 500).
+      As chaves externas e o lote de importação ficam para a TRF-7, com a migration dela.
+    - **Contas:** `IAccountsClient.FindAccountAsync` lê escopo, situação e moeda numa chamada; conta de outro
+      usuário = 404 `transfer.account_not_found`; `accounts` fora do ar = 503, como nos lançamentos.
+    - **Rotas:** `POST /transactions/transfers` (201), `GET` com `accountId` (origem ou destino), `from` e `to`,
+      mais recentes primeiro, e `DELETE /{id}` (204; 404 `transfer.not_found`). Erros 400 da regra 2 da ADR-0016,
+      mais `transfer.notes_too_long`.
+    - **Eventos:** `TransferRegistered` e `TransferDeleted` v1 no outbox, no mesmo commit, sem `transactionId` no
+      payload; o `reporting` já os lê (TRF-3).
+    - **Scripts:** o `reset-demo-data` apaga as transferências e a projeção delas. Smoke passo 23c: 100 da corrente
+      para a reserva mudam o saldo hoje das duas para 900 e 1.100, a mesma conta nos dois lados dá 400 e excluir
+      volta a 1.000 e 1.000 (63 passos). O passo usa a data no fuso do app, não em UTC.
   - *Dado* duas contas PF ativas em BRL, *quando* registro R$ 1.000 da corrente para a poupança, *então*
     recebo 201 com a transferência, ela aparece no `GET` filtrado por qualquer uma das duas contas, e o
     outbox publica `TransferRegistered` com o escopo das duas contas.
