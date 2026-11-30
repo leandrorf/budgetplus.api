@@ -13,14 +13,20 @@ public enum MonthlyGoalSituation
     Outside = 3
 }
 
-/// <summary>MET-3: o mes num escopo, pelo mesmo calculo da previsao (entradas, saidas fora do cartao, faturas).</summary>
-public sealed record MonthFigures(decimal Income, decimal Expense, decimal Invoices)
+/// <summary>
+/// MET-3: o mes num escopo, pelo mesmo calculo da previsao (entradas, saidas fora do cartao, faturas). TRF-4
+/// (ADR-0016, regra 5): com as transferencias recebidas de outro escopo e enviadas a outro escopo.
+/// </summary>
+public sealed record MonthFigures(decimal Income, decimal Expense, decimal Invoices, decimal TransfersIn = 0m, decimal TransfersOut = 0m)
 {
-    /// <summary>Tudo o que sai no mes: saidas fora do cartao + faturas que vencem nele.</summary>
+    /// <summary>Tudo o que sai no mes: saidas fora do cartao + faturas que vencem nele. Transferencia nao e gasto.</summary>
     public decimal Outflows => Expense + Invoices;
 
-    /// <summary>O <c>Result</c> da previsao: entradas − saidas − faturas.</summary>
-    public decimal Result => Income - Outflows;
+    /// <summary>O <c>Result</c> da previsao: entradas − saidas − faturas + transferencias recebidas − enviadas.</summary>
+    public decimal Result => Income - Outflows + TransfersIn - TransfersOut;
+
+    /// <summary>TRF-4: base do "guardar um percentual": entradas + transferencias recebidas de outro escopo.</summary>
+    public decimal PercentBase => Income + TransfersIn;
 }
 
 /// <param name="Target">Alvo do mes: o valor a guardar, o percentual das entradas ou o teto.</param>
@@ -64,7 +70,7 @@ public static class MonthlyGoalStatusCalculator
     public static decimal TargetOf(MonthlyGoalTerm term, MonthFigures figures) => term.Kind switch
     {
         MonthlyGoalKind.SavePercent =>
-            decimal.Round(figures.Income * term.Percent!.Value / 100m, 2, MidpointRounding.AwayFromZero),
+            decimal.Round(figures.PercentBase * term.Percent!.Value / 100m, 2, MidpointRounding.AwayFromZero),
         _ => term.Amount!.Value
     };
 }

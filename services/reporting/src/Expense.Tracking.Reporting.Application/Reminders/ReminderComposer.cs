@@ -103,7 +103,7 @@ public sealed class ReminderComposer(
         foreach (var (scope, term) in terms)
         {
             var flow = scope == GoalScope.Business ? flows.Business : flows.Personal;
-            var figures = new MonthFigures(flow.Income, flow.Expense, flow.Invoices);
+            var figures = new MonthFigures(flow.Income, flow.Expense, flow.Invoices, flow.TransfersIn, flow.TransfersOut);
             var evaluation = MonthlyGoalStatusCalculator.Evaluate(term, figures);
             checks.Add(new MonthlyGoalCheck(scope, term.Kind, evaluation.Situation, evaluation.Target, figures));
         }

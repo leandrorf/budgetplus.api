@@ -47,6 +47,9 @@ public sealed record RecurrenceRecord(
 public sealed record TransferRecord(
     Guid FromAccountId, string? FromAccountScope, Guid ToAccountId, string? ToAccountScope, decimal Amount, DateOnly OccurredOn)
 {
+    /// <summary>TRF-4: a transferencia vista pelo fluxo do mes (so mexe nele quando cruza de PF para PJ ou vice-versa).</summary>
+    public ScopeTransfer ToScopeTransfer() => new(FromAccountScope, ToAccountScope, Amount, OccurredOn);
+
     /// <summary>Os dois movimentos de caixa da transferencia: saida na origem, entrada no destino.</summary>
     public IEnumerable<AccountCashMovement> AccountMovements() =>
     [
@@ -67,13 +70,17 @@ public sealed record AccountInfo(
 /// <param name="RecurringExpense">REC-4: parte das saidas que vem de recorrencias ainda nao lancadas.</param>
 /// <param name="RecurringInvoices">REC-4: parte das faturas que vem de recorrencias no cartao ainda nao lancadas.</param>
 /// <param name="EstimatedRecurring">RJT-8: quanto da parte recorrente e reajuste estimado, ainda nao confirmado.</param>
+/// <param name="TransfersIn">TRF-4: transferencias recebidas de outro escopo (PJ para PF, ou PF para PJ); zero no total.</param>
+/// <param name="TransfersOut">TRF-4: transferencias enviadas a outro escopo; zero no total.</param>
 public sealed record MonthFlowDto(
     decimal Income, decimal Expense, decimal Invoices, decimal InvoicesPaid, decimal InvoicesRemaining, decimal Result,
-    decimal? Balance, decimal RecurringIncome, decimal RecurringExpense, decimal RecurringInvoices, decimal EstimatedRecurring)
+    decimal? Balance, decimal RecurringIncome, decimal RecurringExpense, decimal RecurringInvoices, decimal EstimatedRecurring,
+    decimal TransfersIn = 0m, decimal TransfersOut = 0m)
 {
     public static MonthFlowDto From(MonthFlow flow, decimal? balance) =>
         new(flow.Income, flow.Expense, flow.Invoices, flow.InvoicesPaid, flow.InvoicesRemaining, flow.Result, balance,
-            flow.RecurringIncome, flow.RecurringExpense, flow.RecurringInvoices, flow.EstimatedRecurring);
+            flow.RecurringIncome, flow.RecurringExpense, flow.RecurringInvoices, flow.EstimatedRecurring,
+            flow.TransfersIn, flow.TransfersOut);
 }
 
 /// <param name="Month">Mes da previsao, <c>yyyy-MM</c>.</param>
@@ -118,8 +125,8 @@ public sealed class GetCashForecastHandler(
         var from = openings.Count == 0 ? first : Min(first, openings.Min(o => o.On).AddDays(1));
 
         var cash = await projection.GetCashMovementsAsync(ownerUserId, from, last, cancellationToken);
-        // TRF-3 (ADR-0016, regra 5): a transferencia so move o saldo das contas; o fluxo do mes por escopo
-        // nao a conhece (a linha entre PF e PJ e a TRF-4).
+        // TRF-3/TRF-4 (ADR-0016, regra 5): a transferencia move o saldo das contas; no fluxo do mes, so a que
+        // cruza de PF para PJ (ou vice-versa) mexe no resultado dos dois escopos.
         var transfers = await projection.GetTransfersAsync(ownerUserId, from, last, cancellationToken);
         var movements = cash
             .Where(m => m.OccurredOn >= first)
@@ -147,7 +154,9 @@ public sealed class GetCashForecastHandler(
             .Where(i => i.Invoice.DueMonth >= first && i.Invoice.DueMonth <= last)
             .Select(i => new AccountInvoiceDue(i.CardAccountId, i.Invoice.DueMonth, i.Invoice.Remaining)));
 
-        var forecast = CashForecastCalculator.Calculate(first, months, allMovements, invoices);
+        var forecast = CashForecastCalculator.Calculate(
+            first, months, allMovements, invoices,
+            transfers.Where(t => t.OccurredOn >= first).Select(t => t.ToScopeTransfer()));
         var balances = ProjectedBalanceCalculator.Calculate(
             first, months, openings,
             cash.Select(m => new AccountCashMovement(m.AccountId, m.TransactionType == "Income", m.Amount, m.OccurredOn))
@@ -191,7 +200,9 @@ public sealed class GetCashForecastHandler(
 
         var recurring = await RecurringAsync(ownerUserId, today, last, scopedCards, cancellationToken);
         invoices.AddRange(recurring.Invoices.Where(i => i.Invoice.DueMonth >= first && i.Invoice.DueMonth <= last).Select(i => i.Invoice));
-        return CashForecastCalculator.Calculate(first, months, movements.Concat(recurring.Movements), invoices);
+        var transfers = await projection.GetTransfersAsync(ownerUserId, first, last, cancellationToken);
+        return CashForecastCalculator.Calculate(
+            first, months, movements.Concat(recurring.Movements), invoices, transfers.Select(t => t.ToScopeTransfer()));
     }
 
     private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;

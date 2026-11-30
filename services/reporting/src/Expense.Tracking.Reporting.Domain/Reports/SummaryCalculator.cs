@@ -11,7 +11,12 @@ public static class SummaryCalculator
     public const string UnknownScope = "Unknown";
     private const string DefaultCurrency = "BRL";
 
-    public static ReportSummary Calculate(IReadOnlyList<TransactionRecord> records)
+    /// <param name="transfers">
+    /// TRF-4: transferencias do periodo. Com <paramref name="accountId"/>, so o lado dessa conta conta (recebido se
+    /// ela e o destino, enviado se e a origem).
+    /// </param>
+    public static ReportSummary Calculate(
+        IReadOnlyList<TransactionRecord> records, IEnumerable<SummaryTransfer>? transfers = null, Guid? accountId = null)
     {
         var currency = records
             .Select(r => r.Currency)
@@ -30,7 +35,22 @@ public static class SummaryCalculator
             Count: records.Count,
             ByCategory: GroupTotals(expenses, r => r.Category),
             ByScope: GroupTotals(expenses, r => r.AccountScope ?? UnknownScope),
-            ByPaymentMethod: GroupTotals(expenses, r => r.PaymentMethod));
+            ByPaymentMethod: GroupTotals(expenses, r => r.PaymentMethod),
+            ScopeTransfers: ScopeTransfersOf(transfers ?? [], accountId));
+    }
+
+    private static IReadOnlyList<ScopeTransferTotal> ScopeTransfersOf(IEnumerable<SummaryTransfer> transfers, Guid? accountId)
+    {
+        var crossing = transfers
+            .Where(t => t.FromScope is not null && t.ToScope is not null && t.FromScope != t.ToScope)
+            .ToList();
+        var received = crossing.Where(t => accountId is null || t.ToAccountId == accountId).Select(t => (Scope: t.ToScope!, In: t.Amount, Out: 0m));
+        var sent = crossing.Where(t => accountId is null || t.FromAccountId == accountId).Select(t => (Scope: t.FromScope!, In: 0m, Out: t.Amount));
+        return received.Concat(sent)
+            .GroupBy(x => x.Scope)
+            .Select(g => new ScopeTransferTotal(g.Key, g.Sum(x => x.In), g.Sum(x => x.Out)))
+            .OrderBy(t => t.Scope, StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static bool IsExpense(string type) => string.Equals(type, Expense, StringComparison.OrdinalIgnoreCase);

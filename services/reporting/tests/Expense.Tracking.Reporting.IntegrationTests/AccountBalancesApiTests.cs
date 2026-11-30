@@ -104,8 +104,10 @@ public sealed class AccountBalancesApiTests(InvoicesApiFactory factory) : IClass
         Assert.Equal((5000m, 20000m, 25000m), (Bal(0, "personal"), Bal(0, "business"), Bal(0, "total")));
         // Dezembro: corrente -> poupanca nao muda o PF; PJ -> PF move 8.000 e o total fica igual.
         Assert.Equal((13000m, 12000m, 25000m), (Bal(1, "personal"), Bal(1, "business"), Bal(1, "total")));
-        // O fluxo do mes por escopo ainda nao conhece a transferencia (a linha entre PF e PJ e a TRF-4).
-        Assert.All(months, m => Assert.Equal(0m, m.GetProperty("personal").GetProperty("result").GetDecimal()));
+        // TRF-4: no fluxo do mes, so a transferencia entre PF e PJ mexe no resultado (a corrente -> poupanca nao).
+        decimal Result(int i, string scope) => months[i].GetProperty(scope).GetProperty("result").GetDecimal();
+        Assert.Equal((0m, 0m, 0m), (Result(0, "personal"), Result(0, "business"), Result(0, "total")));
+        Assert.Equal((8000m, -8000m, 0m), (Result(1, "personal"), Result(1, "business"), Result(1, "total")));
     }
 
     [Fact]

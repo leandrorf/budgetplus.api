@@ -156,13 +156,15 @@ public sealed class ListMonthlyGoalsHandler(IMonthlyGoalRepository goals)
 /// <param name="Kind">Forma da vigencia do mes; nula se o escopo nao tem meta nele.</param>
 /// <param name="Target">Alvo do mes (valor, percentual das entradas ou teto); nulo sem meta.</param>
 /// <param name="Outflows">Saidas fora do cartao + faturas que vencem no mes.</param>
-/// <param name="Result">Entradas − saidas − faturas, igual ao <c>result</c> da previsao.</param>
+/// <param name="Result">Entradas − saidas − faturas + transferencias recebidas − enviadas, igual ao <c>result</c> da previsao.</param>
 /// <param name="CanStillSpend">Quanto ainda cabe gastar sem perder a meta; nulo sem meta.</param>
 /// <param name="Situation"><c>Inside</c>, <c>Attention</c> ou <c>Outside</c>; nula sem meta.</param>
+/// <param name="TransfersIn">TRF-4: transferencias recebidas de outro escopo no mes.</param>
+/// <param name="TransfersOut">TRF-4: transferencias enviadas a outro escopo no mes.</param>
 public sealed record MonthlyGoalScopeStatusDto(
     string Scope, string? Kind, decimal? Amount, int? Percent, decimal? Target,
     decimal Income, decimal Expense, decimal Invoices, decimal Outflows, decimal Result,
-    decimal? CanStillSpend, string? Situation);
+    decimal? CanStillSpend, string? Situation, decimal TransfersIn = 0m, decimal TransfersOut = 0m);
 
 /// <param name="Month">Mes consultado, <c>yyyy-MM</c>.</param>
 /// <param name="Notice">Lembrete para a tela: o cartao pesa no mes de vencimento da fatura.</param>
@@ -220,20 +222,23 @@ public sealed class GetMonthlyGoalStatusHandler(
     private static MonthlyGoalScopeStatusDto StatusOf(
         GoalScope scope, MonthFlowDto flow, IReadOnlyList<MonthlyGoal> all, DateOnly month)
     {
-        var figures = new MonthFigures(flow.Income, flow.Expense, flow.Invoices);
+        var figures = new MonthFigures(flow.Income, flow.Expense, flow.Invoices, flow.TransfersIn, flow.TransfersOut);
         var term = all.Where(g => g.Scope == scope).Select(g => g.TermFor(month)).FirstOrDefault(t => t is not null);
         var evaluation = term is null ? null : MonthlyGoalStatusCalculator.Evaluate(term, figures);
         return new MonthlyGoalScopeStatusDto(
             GoalScopes.ToRoute(scope), term?.Kind.ToString(), term?.Amount, term?.Percent, evaluation?.Target,
             figures.Income, figures.Expense, figures.Invoices, figures.Outflows, figures.Result,
-            evaluation?.CanStillSpend, evaluation?.Situation.ToString());
+            evaluation?.CanStillSpend, evaluation?.Situation.ToString(), figures.TransfersIn, figures.TransfersOut);
     }
 }
 
 /// <param name="Achieved">MET-4: se a meta do mes foi atingida; nulo se o escopo nao tinha meta nele.</param>
+/// <param name="TransfersIn">TRF-4: transferencias recebidas de outro escopo no mes.</param>
+/// <param name="TransfersOut">TRF-4: transferencias enviadas a outro escopo no mes.</param>
 public sealed record MonthlyGoalHistoryScopeDto(
     string Scope, string? Kind, decimal? Amount, int? Percent, decimal? Target,
-    decimal Income, decimal Expense, decimal Invoices, decimal Outflows, decimal Result, bool? Achieved);
+    decimal Income, decimal Expense, decimal Invoices, decimal Outflows, decimal Result, bool? Achieved,
+    decimal TransfersIn = 0m, decimal TransfersOut = 0m);
 
 /// <param name="Month">Mes fechado, <c>yyyy-MM</c>.</param>
 public sealed record MonthlyGoalHistoryMonthDto(string Month, MonthlyGoalHistoryScopeDto Personal, MonthlyGoalHistoryScopeDto Business);
@@ -277,7 +282,9 @@ public sealed class GetMonthlyGoalHistoryHandler(
                 .Select(i => new ForecastInvoice(scope, i.Period.DueMonth, i.Total, i.Paid, i.Remaining)));
         }
 
-        var flows = CashForecastCalculator.Calculate(first, months, movements, invoices);
+        var transfers = (await projection.GetTransfersAsync(ownerUserId, first, last, cancellationToken))
+            .Select(t => t.ToScopeTransfer());
+        var flows = CashForecastCalculator.Calculate(first, months, movements, invoices, transfers);
         var all = await goals.ListAsync(ownerUserId, cancellationToken);
         return flows
             .Select(f => new MonthlyGoalHistoryMonthDto(
@@ -289,12 +296,13 @@ public sealed class GetMonthlyGoalHistoryHandler(
 
     private static MonthlyGoalHistoryScopeDto HistoryOf(GoalScope scope, MonthFlow flow, IReadOnlyList<MonthlyGoal> all, DateOnly month)
     {
-        var figures = new MonthFigures(flow.Income, flow.Expense, flow.Invoices);
+        var figures = new MonthFigures(flow.Income, flow.Expense, flow.Invoices, flow.TransfersIn, flow.TransfersOut);
         var term = all.Where(g => g.Scope == scope).Select(g => g.TermFor(month)).FirstOrDefault(t => t is not null);
         return new MonthlyGoalHistoryScopeDto(
             GoalScopes.ToRoute(scope), term?.Kind.ToString(), term?.Amount, term?.Percent,
             term is null ? null : MonthlyGoalStatusCalculator.TargetOf(term, figures),
             figures.Income, figures.Expense, figures.Invoices, figures.Outflows, figures.Result,
-            term is null ? null : MonthlyGoalStatusCalculator.IsAchieved(term, figures));
+            term is null ? null : MonthlyGoalStatusCalculator.IsAchieved(term, figures),
+            figures.TransfersIn, figures.TransfersOut);
     }
 }

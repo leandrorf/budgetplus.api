@@ -3658,7 +3658,22 @@ como próximo épico pelo dono do produto (2026-11-30).
   - *Dado* a projeção reconstruída do zero (checkpoint zerado), *quando* ela termina, *então* chega ao
     mesmo estado, sem transferência duplicada.
   - Estimativa: 5 · **Must** · Dependências: TRF-1
-- 🔵 **TRF-4** Transferência entre PF e PJ no resultado do escopo. → previsão, meta mensal e Resumo.
+- ✅ **TRF-4** Transferência entre PF e PJ no resultado do escopo. → previsão, meta mensal e Resumo.
+  - Feito assim:
+    - **Previsão:** `CashForecastCalculator` recebe as transferências (`ScopeTransfer`); só a que cruza de PF para PJ
+      (ou o contrário) mexe no mês. `MonthFlow` ganha `TransfersIn`/`TransfersOut` (zero no total) e `Result` passa a
+      somar as recebidas e subtrair as enviadas. A rota da previsão devolve `transfersIn` e `transfersOut` por escopo.
+    - **Meta mensal:** `MonthFigures` com as transferências: o resultado as conta, a base do "guardar um percentual"
+      é entradas + recebidas, e o teto continua só com saídas e faturas. Vale para a situação, o histórico (que
+      passa a ler as transferências dos meses fechados) e o aviso de meta do sino e do e-mail (`ReminderComposer`).
+    - **Resumo:** `scopeTransfers` com o recebido e o enviado por escopo, fora dos totais e das categorias; com o
+      filtro de conta, só o lado dessa conta.
+    - **SPA:** a coluna Resultado da previsão diz "inclui R$ X recebido do PJ" ou "menos R$ X enviado ao PF"; o
+      cartão da meta mostra "Transferências entre PF e PJ"; o Resumo ganha o bloco "Transferências entre PF e PJ";
+      `goalOfMonth` (coluna Meta da previsão) usa a mesma regra do `reporting`.
+    - **Testes:** os exemplos da ADR (regra 6) em unidade e pela API: PJ 13.000 → 5.000, PF −6.000 → 2.000, soma
+      7.000; meta PF de 20% com alvo 1.600 e 400 para gastar (dentro); teto PJ sem contar a transferência; mês
+      fechado no histórico; Resumo com e sem filtro de conta.
   - *Dado* R$ 8.000 transferidos da conta PJ para a PF em dezembro, *quando* consulto a previsão de dezembro,
     *então* o resultado do PJ cai R$ 8.000, o do PF sobe R$ 8.000, os dois mostram a linha "Transferências
     entre PF e PJ", e a soma dos dois resultados é a mesma de antes (conforme a decisão 3).
