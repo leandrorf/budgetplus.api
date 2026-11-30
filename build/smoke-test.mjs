@@ -456,13 +456,15 @@ async function main() {
   // "Hoje" no fuso do app (como a SPA e os servicos), nao em UTC: das 21h a meia-noite de Brasilia a data UTC
   // ja e amanha, e o saldo informado seria recusado como futuro.
   const appToday = new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIME_ZONE ?? 'America/Sao_Paulo' }).format(new Date());
+  // O saldo informado vale no fim do dia (INV-13): informado hoje, ja incluiria a transferencia de hoje. Fica ontem.
+  const appYesterday = new Date(Date.parse(`${appToday}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
   const newAccount = async (name) => (await (await fetch(`${GATEWAY}/api/accounts`, {
     method: 'POST', headers: auth, body: JSON.stringify({ name: `${name} ${Date.now()}`, scope: 'Personal' }),
   })).json());
   const [checkingAcc, reserveAcc] = [await newAccount('Smoke corrente'), await newAccount('Smoke reserva')];
   for (const acc of [checkingAcc, reserveAcc]) {
     await fetch(`${GATEWAY}/api/accounts/${acc.id}/opening-balance`, {
-      method: 'PUT', headers: auth, body: JSON.stringify({ amount: 1000, date: appToday }),
+      method: 'PUT', headers: auth, body: JSON.stringify({ amount: 1000, date: appYesterday }),
     });
   }
   const pairBalances = async () => {
