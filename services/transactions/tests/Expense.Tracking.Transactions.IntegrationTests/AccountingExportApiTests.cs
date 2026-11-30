@@ -63,7 +63,7 @@ public sealed class AccountingExportApiTests(TransactionsApiFactory factory) : I
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync());
-        Assert.Equal(["lancamentos.csv", "pagamentos-fatura.csv", "resumo.csv"], zip.Entries.Select(e => e.FullName));
+        Assert.Equal(["lancamentos.csv", "pagamentos-fatura.csv", "resumo.csv", "transferencias-pf.csv"], zip.Entries.Select(e => e.FullName));
         var entry = zip.GetEntry(file)!;
         using var reader = new StreamReader(entry.Open(), new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false);
         var text = await reader.ReadToEndAsync();

@@ -3769,7 +3769,18 @@ como próximo épico pelo dono do produto (2026-11-30).
     transferência (o Resumo deixa de contar o gasto e a receita); *e* pares com moeda ou valor diferente,
     ou datas a mais de 3 dias, não são sugeridos.
   - Estimativa: 3 · **Should** · Dependências: TRF-2
-- 🔵 **TRF-9** Transferências com contas PF na exportação contábil PJ. → seção nova no pacote.
+- ✅ **TRF-9** Transferências com contas PF na exportação contábil PJ. → seção nova no pacote.
+  - Feito assim:
+    - **Pacote:** o ZIP ganha `transferencias-pf.csv` (`AccountingTransfersSheet`: Data, Conta PJ, CNPJ, Sentido "Saída
+      para PF" ou "Entrada da PF", Conta PF, Valor, Moeda, Descrição), pela data, só com as transferências entre as contas
+      PJ exportadas e contas PF. Entre duas contas PJ ficam fora; os totais de receita e despesa e o `resumo.csv` não
+      mudam. Sem conta contábil: a classificação (pró-labore ou distribuição de lucros) fica com o contador.
+    - **Aviso de mês mudado (CTB-6):** o arquivo novo entra na impressão digital só quando tem alguma transferência.
+      Assim, um mês já exportado sem transferências com PF continua "sem mudanças", e um com uma transferência PJ ↔ PF
+      nova aparece como mudado.
+    - **Prévia:** `transfers` na resposta; a tela diz quantas transferências com contas PF vão em arquivo à parte.
+    - **Testes (integração):** quais transferências entram (PJ → PF e PF → PJ, sem PJ → PJ nem outro mês, e com o
+      filtro de conta), a contagem na prévia, totais vazios, e o aviso de mês mudado só com a transferência com PF.
   - *Dado* um mês com transferências entre contas PJ e entre PJ e PF, *quando* exporto o mês, *então* as
     entre PJ e PF saem na seção "Transferências com contas PF" (data, conta PJ, sentido, valor, descrição),
     as entre contas PJ ficam fora, e os totais de receita e despesa não mudam.

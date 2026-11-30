@@ -14,7 +14,7 @@ public sealed record ExportAccountingQuery(Guid OwnerUserId, DateOnly Month, Gui
 /// O ZIP pronto para download. <c>Accounts</c>, <c>Lines</c> e <c>Payments</c> vao para o log, o
 /// conteudo nunca.
 /// </summary>
-public sealed record AccountingExportFile(string FileName, byte[] Content, int Accounts, int Lines, int Payments);
+public sealed record AccountingExportFile(string FileName, byte[] Content, int Accounts, int Lines, int Payments, int Transfers = 0);
 
 /// <summary>CTB-4: totais de uma moeda, iguais a linha "Total" do <c>resumo.csv</c>.</summary>
 public sealed record AccountingTotalsDto(string Currency, decimal Income, decimal Expense, decimal Balance);
@@ -29,6 +29,7 @@ public sealed record AccountingLastExportDto(
 
 /// <param name="UnmappedLines">CTB-5: lancamentos cuja categoria nao tem conta contabil (a coluna sai vazia).</param>
 /// <param name="LastExport">CTB-6: nulo quando o mes (com a mesma conta) nunca foi exportado.</param>
+/// <param name="Transfers">TRF-9: transferencias entre as contas PJ exportadas e contas PF no mes.</param>
 public sealed record AccountingExportPreviewDto(
     string FileName,
     int Accounts,
@@ -36,7 +37,8 @@ public sealed record AccountingExportPreviewDto(
     int Payments,
     IReadOnlyList<AccountingTotalsDto> Totals,
     int UnmappedLines,
-    AccountingLastExportDto? LastExport);
+    AccountingLastExportDto? LastExport,
+    int Transfers = 0);
 
 /// <summary>
 /// CTB-2 e CTB-3 (ADR-0006): exportacao contabil do mes, so com contas PJ (ativas e inativas), num
@@ -49,6 +51,7 @@ public sealed record AccountingExportPreviewDto(
 public sealed class ExportAccountingHandler(
     ITransactionRepository transactions,
     ICardPaymentRepository cardPayments,
+    ITransferRepository transferRepository,
     ILedgerAccountRepository ledgerAccounts,
     IAccountingExportRepository exportRecords,
     IAccountsClient accountsClient,
@@ -74,7 +77,7 @@ public sealed class ExportAccountingHandler(
         var content = Zip(sheets);
 
         // CTB-6: exportar de novo o mesmo mes (e conta) substitui o registro anterior.
-        var fingerprint = AccountingExportRecord.FingerprintOf(sheets.Select(s => s.Csv).ToArray());
+        var fingerprint = FingerprintOf(package);
         var totals = TotalsOf(package).Select(t => new AccountingExportTotal(t.Currency, t.Income, t.Expense)).ToList();
         var record = await exportRecords.FindAsync(query.OwnerUserId, query.Month, query.AccountId, cancellationToken);
         if (record is null)
@@ -96,7 +99,8 @@ public sealed class ExportAccountingHandler(
             // Dois downloads do mesmo mes ao mesmo tempo: o outro gravou o registro; o arquivo sai igual.
         }
 
-        return new AccountingExportFile(package.FileName, content, package.Accounts, package.Entries.Count, package.Payments.Count);
+        return new AccountingExportFile(
+            package.FileName, content, package.Accounts, package.Entries.Count, package.Payments.Count, package.Transfers.Count);
     }
 
     public async Task<Result<AccountingExportPreviewDto>> PreviewAsync(ExportAccountingQuery query, CancellationToken cancellationToken)
@@ -116,9 +120,9 @@ public sealed class ExportAccountingHandler(
                 record.Lines,
                 record.Payments,
                 record.Totals.Select(t => new AccountingTotalsDto(t.Currency, t.Income, t.Expense, t.Income - t.Expense)).ToList(),
-                Changed: record.Fingerprint != AccountingExportRecord.FingerprintOf(Sheets(package).Select(s => s.Csv).ToArray()));
+                Changed: record.Fingerprint != FingerprintOf(package));
         return new AccountingExportPreviewDto(package.FileName, package.Accounts, package.Entries.Count, package.Payments.Count,
-            TotalsOf(package), package.Entries.Count(e => e.LedgerAccount is null), lastExport);
+            TotalsOf(package), package.Entries.Count(e => e.LedgerAccount is null), lastExport, package.Transfers.Count);
     }
 
     private static (string Name, string Csv)[] Sheets(Package package) =>
@@ -126,7 +130,17 @@ public sealed class ExportAccountingHandler(
         (AccountingEntriesSheet.FileName, AccountingEntriesSheet.Write(package.Entries)),
         (AccountingPaymentsSheet.FileName, AccountingPaymentsSheet.Write(package.Payments)),
         (AccountingSummarySheet.FileName, AccountingSummarySheet.Write(package.Entries)),
+        (AccountingTransfersSheet.FileName, AccountingTransfersSheet.Write(package.Transfers)),
     ];
+
+    /// <summary>
+    /// CTB-6: a impressao digital do pacote. TRF-9: o arquivo de transferencias com contas PF so entra quando tem
+    /// alguma; vazio, a impressao e a mesma de antes dele existir, e um mes ja exportado nao aparece como mudado.
+    /// </summary>
+    private static string FingerprintOf(Package package) => AccountingExportRecord.FingerprintOf(Sheets(package)
+        .Where(s => s.Name != AccountingTransfersSheet.FileName || package.Transfers.Count > 0)
+        .Select(s => s.Csv)
+        .ToArray());
 
     private static List<AccountingTotalsDto> TotalsOf(Package package) => package.Entries
         .GroupBy(e => e.Currency)
@@ -139,7 +153,9 @@ public sealed class ExportAccountingHandler(
         })
         .ToList();
 
-    private sealed record Package(string FileName, int Accounts, IReadOnlyList<AccountingEntry> Entries, IReadOnlyList<AccountingPayment> Payments);
+    private sealed record Package(
+        string FileName, int Accounts, IReadOnlyList<AccountingEntry> Entries, IReadOnlyList<AccountingPayment> Payments,
+        IReadOnlyList<AccountingTransfer> Transfers);
 
     private async Task<Result<Package>> LoadAsync(ExportAccountingQuery query, CancellationToken cancellationToken)
     {
@@ -205,7 +221,30 @@ public sealed class ExportAccountingHandler(
                 p.Currency))
             .ToList();
 
-        return new Package(FileName(selected, query.Month), selected.Count, ordered, payments);
+        // TRF-9 (ADR-0016, regra 7): transferencias entre uma conta PJ exportada e uma conta PF, pela data; entre duas
+        // contas PJ ficam fora (nao sao receita nem despesa).
+        var transfers = (await transferRepository.ListAsync(query.OwnerUserId, null, from, to, cancellationToken))
+            .OrderBy(t => t.OccurredOn).ThenBy(t => t.CreatedAtUtc)
+            .Select(t => ToAccounting(t, exported, accountsById))
+            .OfType<AccountingTransfer>()
+            .ToList();
+
+        return new Package(FileName(selected, query.Month), selected.Count, ordered, payments, transfers);
+    }
+
+    /// <summary>TRF-9: a transferencia como sai no pacote, ou nula quando nao e entre uma conta exportada e uma PF.</summary>
+    private static AccountingTransfer? ToAccounting(
+        Domain.Transfers.Transfer t, IReadOnlySet<Guid> exported, IReadOnlyDictionary<Guid, AccountInfo> accounts)
+    {
+        var outgoing = exported.Contains(t.FromAccountId);
+        var (business, personal) = outgoing ? (t.FromAccountId, t.ToAccountId) : (t.ToAccountId, t.FromAccountId);
+        if (!exported.Contains(business) || !accounts.TryGetValue(personal, out var pf) || pf.IsBusiness
+            || !accounts.TryGetValue(business, out var pj))
+        {
+            return null;
+        }
+
+        return new AccountingTransfer(t.OccurredOn, pj.Name, pj.TaxId, outgoing, pf.Name, t.Amount, t.Currency, t.Description);
     }
 
     /// <summary><c>contabil-&lt;CNPJ&gt;-&lt;aaaa-mm&gt;.zip</c>; sem o CNPJ quando as contas tem mais de um.</summary>
