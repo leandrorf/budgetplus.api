@@ -16,8 +16,10 @@ public sealed record TransferDto(
     DateOnly OccurredOn,
     string? Description,
     string? Notes,
-    DateTimeOffset CreatedAtUtc)
+    DateTimeOffset CreatedAtUtc,
+    int Version = 1)
 {
+    /// <remarks>TRF-10: <c>version</c> vai de volta na edicao (concorrencia otimista).</remarks>
     public static TransferDto From(Transfer transfer) => new(
         transfer.Id,
         transfer.FromAccountId,
@@ -27,7 +29,8 @@ public sealed record TransferDto(
         transfer.OccurredOn,
         transfer.Description,
         transfer.Notes,
-        transfer.CreatedAtUtc);
+        transfer.CreatedAtUtc,
+        transfer.Version);
 }
 
 public sealed record RegisterTransferCommand(
@@ -40,6 +43,17 @@ public sealed record RegisterTransferCommand(
     string? Notes);
 
 public sealed record ListTransfersQuery(Guid OwnerUserId, Guid? AccountId, DateOnly? From, DateOnly? To);
+
+public sealed record UpdateTransferCommand(
+    Guid Id,
+    Guid OwnerUserId,
+    Guid FromAccountId,
+    Guid ToAccountId,
+    decimal Amount,
+    DateOnly OccurredOn,
+    string? Description,
+    string? Notes,
+    int Version);
 
 /// <summary>
 /// TRF-2 (ADR-0016, regras 2 a 4): registra a transferencia com o <see cref="TransferRegistered"/> no mesmo
@@ -84,6 +98,67 @@ public sealed class RegisterTransferHandler(
         outbox.Add(TransferRegistered.From(created.Value));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return TransferDto.From(created.Value);
+    }
+}
+
+/// <summary>
+/// TRF-10 (ADR-0016, regras 3 a 5): edita a transferencia com a versao que a tela leu (409
+/// <c>transfer.concurrency_conflict</c> se outra aba salvou antes, como na edicao do lancamento). As duas contas sao
+/// lidas de novo no accounts; o <see cref="TransferUpdated"/> vai no mesmo commit.
+/// </summary>
+public sealed class UpdateTransferHandler(
+    ITransferRepository transfers,
+    IAccountsClient accountsClient,
+    IEventOutbox outbox,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider)
+{
+    public static readonly Error ConcurrencyConflict = Error.Conflict(
+        "transfer.concurrency_conflict", "A transferencia mudou depois que voce a leu. Recarregue e tente de novo.");
+
+    private static readonly Error AccountNotFound =
+        Error.NotFound("transfer.account_not_found", "Conta nao encontrada para o usuario.");
+
+    public async Task<Result<TransferDto>> HandleAsync(UpdateTransferCommand command, CancellationToken cancellationToken)
+    {
+        var transfer = await transfers.GetAsync(command.Id, command.OwnerUserId, cancellationToken);
+        if (transfer is null)
+        {
+            return Result.Failure<TransferDto>(Error.NotFound("transfer.not_found", "Transferencia nao encontrada."));
+        }
+
+        if (transfer.Version != command.Version)
+        {
+            return Result.Failure<TransferDto>(ConcurrencyConflict);
+        }
+
+        var from = await accountsClient.FindAccountAsync(command.FromAccountId, cancellationToken);
+        var to = command.ToAccountId == command.FromAccountId
+            ? from
+            : await accountsClient.FindAccountAsync(command.ToAccountId, cancellationToken);
+        if (from is null || to is null)
+        {
+            return Result.Failure<TransferDto>(AccountNotFound);
+        }
+
+        var updated = transfer.Update(
+            from, to, command.Amount, command.OccurredOn, command.Description, command.Notes, timeProvider.GetUtcNow());
+        if (updated.IsFailure)
+        {
+            return Result.Failure<TransferDto>(updated.Error);
+        }
+
+        outbox.Add(TransferUpdated.From(transfer));
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (PersistenceConflictException)
+        {
+            return Result.Failure<TransferDto>(ConcurrencyConflict);
+        }
+
+        return TransferDto.From(transfer);
     }
 }
 

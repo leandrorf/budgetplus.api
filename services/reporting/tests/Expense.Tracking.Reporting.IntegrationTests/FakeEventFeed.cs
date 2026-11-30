@@ -124,6 +124,25 @@ public sealed class FakeEventFeed : IEventFeedClient
             description = "Transferencia",
         });
 
+    /// <summary>TRF-10: transferencia editada (<c>TransferUpdated</c> v1), com o estado completo.</summary>
+    public FeedEvent TransferUpdated(
+        Guid transferId, Guid ownerUserId, Guid fromAccountId, Guid toAccountId, decimal amount, string occurredOn,
+        int version, string fromAccountScope = "Personal", string toAccountScope = "Personal") =>
+        Append(FeedEventTypes.TransferUpdated, transferId, ownerUserId, new
+        {
+            transferId,
+            ownerUserId,
+            fromAccountId,
+            fromAccountScope,
+            toAccountId,
+            toAccountScope,
+            amount,
+            currency = "BRL",
+            occurredOn,
+            description = "Transferencia editada",
+            transferVersion = version,
+        });
+
     public FeedEvent TransferDeleted(Guid transferId, Guid ownerUserId) =>
         Append(FeedEventTypes.TransferDeleted, transferId, ownerUserId, new { transferId, ownerUserId });
 

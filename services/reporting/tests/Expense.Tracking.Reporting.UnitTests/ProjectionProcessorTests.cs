@@ -282,6 +282,29 @@ public sealed class ProjectionProcessorTests
     }
 
     [Fact]
+    public async Task TransferUpdated_ReplacesTheProjectedTransfer_AndReplayingKeepsTheLastState()
+    {
+        var feed = new Feed();
+        var store = new Store();
+        var (transfer, from, to, other) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        TransferRegistered(feed, transfer, from, "Personal", to, "Personal", 1000m, "2026-12-02");
+        feed.Raw(FeedEventTypes.TransferUpdated, 1, new
+        {
+            transferId = transfer, ownerUserId = Guid.Empty, fromAccountId = other, fromAccountScope = "Business",
+            toAccountId = to, toAccountScope = "Personal", amount = 1200m, currency = "BRL", occurredOn = "2026-12-03",
+            description = "Pro-labore", transferVersion = 2,
+        });
+
+        await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+        store.Checkpoint = 0; // reconstrucao: chega ao mesmo estado
+        await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+
+        var row = Assert.Single(store.Transfers.Values);
+        Assert.Equal((other, "Business", 1200m, new DateOnly(2026, 12, 3), "Pro-labore"),
+            (row.FromAccountId, row.FromAccountScope, row.Amount, row.OccurredOn, row.Description));
+    }
+
+    [Fact]
     public async Task TransferRegistered_InAnUnknownVersion_StopsTheBatch()
     {
         var feed = new Feed();

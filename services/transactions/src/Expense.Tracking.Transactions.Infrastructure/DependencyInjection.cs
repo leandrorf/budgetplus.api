@@ -75,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<RegisterTransferHandler>();
         services.AddScoped<ListTransfersHandler>();
         services.AddScoped<DeleteTransferHandler>();
+        services.AddScoped<UpdateTransferHandler>();
         services.AddScoped<ListTransferCandidatesHandler>();
         services.AddScoped<ConvertPairToTransferHandler>();
         services.AddScoped<ExportAccountingHandler>();

@@ -3785,7 +3785,23 @@ como próximo épico pelo dono do produto (2026-11-30).
     entre PJ e PF saem na seção "Transferências com contas PF" (data, conta PJ, sentido, valor, descrição),
     as entre contas PJ ficam fora, e os totais de receita e despesa não mudam.
   - Estimativa: 2 · **Should** · Dependências: TRF-2
-- 🔵 **TRF-10** Editar uma transferência. → `PUT /transactions/transfers/{id}` com versão.
+- ✅ **TRF-10** Editar uma transferência. → `PUT /transactions/transfers/{id}` com versão.
+  - Feito assim:
+    - **Domínio:** `Transfer.Update` com as mesmas regras do registro (a validação foi extraída de `Create`), `Version`
+      que sobe a cada edição e `UpdatedAtUtc`. Trocar a conta de um lado solta a chave de extrato desse lado (era da conta
+      antiga); valor, data e textos mantêm as chaves. Migration `TransferVersion` (versão 1 para as que já existem, token
+      de concorrência como no lançamento).
+    - **Rota:** `PUT /transactions/transfers/{id}` com a transferência inteira e a `version` lida: sem versão = 400
+      `transfer.version_required`, versão velha = 409 `transfer.concurrency_conflict`, de outro usuário = 404; as contas
+      são lidas de novo no `accounts`. A resposta e a listagem trazem `version`.
+    - **Evento:** `TransferUpdated` v1 com o estado completo (escopo de cada conta e `transferVersion`). O `reporting`
+      aprende a lê-lo no mesmo PR (como upsert, igual ao registro), para nenhuma edição se perder na projeção.
+    - **SPA:** "editar" na linha da transferência abre o formulário com ela (tipo travado em Transferência, "Salvar
+      alteração" e "Cancelar"); conflito ou transferência excluída em outra aba recarregam a lista com aviso; excluir a
+      transferência em edição fecha a edição.
+    - **Testes:** edição, chaves e regras (unidade); rota com o evento, versão velha, sem versão, regra e outro usuário
+      sem mudar nada (integração `transactions`); projeção e saldo hoje depois da edição (`reporting`); e o passo de
+      edição no E2E `transfers.cy.ts`.
   - *Dado* uma transferência, *quando* mudo o valor, a data, a descrição ou uma das contas (mesmas regras do
     registro), *então* os saldos e os resultados acompanham; *e* uma edição com versão velha recebe 409,
     como no lançamento.

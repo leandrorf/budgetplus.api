@@ -55,6 +55,43 @@ public sealed record TransferRegistered(
         transfer.Description);
 }
 
+/// <summary>
+/// TRF-10 (ADR-0016, regras 4 e 5): uma transferencia foi editada. O estado completo depois da edicao, com o escopo de cada
+/// conta (a conta pode ter mudado) e a <see cref="TransferVersion"/>, como o <c>TransactionUpdated</c> do lancamento.
+/// </summary>
+public sealed record TransferUpdated(
+    Guid TransferId,
+    Guid OwnerUserId,
+    Guid FromAccountId,
+    string FromAccountScope,
+    Guid ToAccountId,
+    string ToAccountScope,
+    decimal Amount,
+    string Currency,
+    DateOnly OccurredOn,
+    string? Description,
+    int TransferVersion)
+    : TransferEvent(TransferId, OwnerUserId)
+{
+    public const string Name = "TransferUpdated";
+
+    [JsonIgnore]
+    public override string EventType => Name;
+
+    public static TransferUpdated From(Transfer transfer) => new(
+        transfer.Id,
+        transfer.OwnerUserId,
+        transfer.FromAccountId,
+        transfer.FromAccountScope,
+        transfer.ToAccountId,
+        transfer.ToAccountScope,
+        transfer.Amount,
+        transfer.Currency,
+        transfer.OccurredOn,
+        transfer.Description,
+        transfer.Version);
+}
+
 /// <summary>Uma transferencia foi excluida (exclusao fisica; os saldos voltam).</summary>
 public sealed record TransferDeleted(Guid TransferId, Guid OwnerUserId) : TransferEvent(TransferId, OwnerUserId)
 {

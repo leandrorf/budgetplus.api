@@ -184,6 +184,66 @@ public sealed class TransfersApiTests(TransactionsApiFactory factory) : IClassFi
         Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync(Route)).StatusCode);
     }
 
+    // ---------- TRF-10 (ADR-0016): edicao com versao ----------
+
+    [Fact]
+    public async Task Update_ChangesTheTransfer_RaisesTheVersion_AndRecordsTransferUpdated_WithTheNewScopes()
+    {
+        var owner = Guid.NewGuid();
+        var (checking, savings, business) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _factory.AccountsClient.Scopes[business] = "Business";
+        var client = ClientFor(owner);
+        var created = await (await client.PostAsJsonAsync(Route, Transfer(checking, savings, 1000m)))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var id = created.GetProperty("id").GetGuid();
+        Assert.Equal(1, created.GetProperty("version").GetInt32());
+
+        var response = await client.PutAsJsonAsync($"{Route}/{id}", new
+        {
+            fromAccountId = business, toAccountId = savings, amount = 1200m, occurredOn = "2026-12-03",
+            description = "Pro-labore", notes = "ajuste", version = 1,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var dto = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal((business, 1200m, "2026-12-03", "Pro-labore", 2), (dto.GetProperty("fromAccountId").GetGuid(),
+            dto.GetProperty("amount").GetDecimal(), dto.GetProperty("occurredOn").GetString(),
+            dto.GetProperty("description").GetString(), dto.GetProperty("version").GetInt32()));
+
+        var events = await EventsForAsync(id);
+        Assert.Equal(["TransferRegistered", "TransferUpdated"], events.Select(e => e.GetProperty("eventType").GetString()));
+        var payload = events[1].GetProperty("payload");
+        Assert.Equal((business, "Business", savings, "Personal", 1200m, 2), (
+            payload.GetProperty("fromAccountId").GetGuid(), payload.GetProperty("fromAccountScope").GetString(),
+            payload.GetProperty("toAccountId").GetGuid(), payload.GetProperty("toAccountScope").GetString(),
+            payload.GetProperty("amount").GetDecimal(), payload.GetProperty("transferVersion").GetInt32()));
+        Assert.False(payload.TryGetProperty("transactionId", out _));
+    }
+
+    [Fact]
+    public async Task Update_StaleOrMissingVersion_InvalidBody_AndAnotherUsers_AreRejected_WithoutChanges()
+    {
+        var owner = Guid.NewGuid();
+        var (from, to) = (Guid.NewGuid(), Guid.NewGuid());
+        var client = ClientFor(owner);
+        var id = (await (await client.PostAsJsonAsync(Route, Transfer(from, to, 1000m)))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        object Body(int? version, decimal amount = 900m, Guid? toAccount = null) =>
+            new { fromAccountId = from, toAccountId = toAccount ?? to, amount, occurredOn = "2026-12-02", version };
+
+        var stale = await client.PutAsJsonAsync($"{Route}/{id}", Body(5));
+        var missing = await client.PutAsJsonAsync($"{Route}/{id}", Body(null));
+        var same = await client.PutAsJsonAsync($"{Route}/{id}", Body(1, toAccount: from));
+        var stranger = await ClientFor(Guid.NewGuid()).PutAsJsonAsync($"{Route}/{id}", Body(1));
+
+        Assert.Equal((HttpStatusCode.Conflict, "transfer.concurrency_conflict"), (stale.StatusCode, await CodeOf(stale)));
+        Assert.Equal((HttpStatusCode.BadRequest, "transfer.version_required"), (missing.StatusCode, await CodeOf(missing)));
+        Assert.Equal((HttpStatusCode.BadRequest, "transfer.same_account"), (same.StatusCode, await CodeOf(same)));
+        Assert.Equal((HttpStatusCode.NotFound, "transfer.not_found"), (stranger.StatusCode, await CodeOf(stranger)));
+        var stored = Assert.Single(await client.GetFromJsonAsync<JsonElement[]>(Route) ?? []);
+        Assert.Equal((1000m, 1), (stored.GetProperty("amount").GetDecimal(), stored.GetProperty("version").GetInt32()));
+    }
+
     private static async Task<string?> CodeOf(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString();
 

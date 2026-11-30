@@ -28,6 +28,9 @@ internal sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
         builder.Property(t => t.FromExternalId).HasColumnName("from_external_id").HasMaxLength(ImportLine.ExternalIdMaxLength);
         builder.Property(t => t.ToExternalId).HasColumnName("to_external_id").HasMaxLength(ImportLine.ExternalIdMaxLength);
         builder.Property(t => t.ImportBatchId).HasColumnName("import_batch_id");
+        // TRF-10: edicao com concorrencia otimista, como o lancamento (ADR-0007).
+        builder.Property(t => t.Version).HasColumnName("version").IsRequired().HasDefaultValue(1).IsConcurrencyToken();
+        builder.Property(t => t.UpdatedAtUtc).HasColumnName("updated_at_utc");
 
         // Listagem do dono por periodo e por uma das contas.
         builder.HasIndex(t => new { t.OwnerUserId, t.OccurredOn });

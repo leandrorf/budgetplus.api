@@ -66,6 +66,24 @@ public sealed class AccountBalancesApiTests(InvoicesApiFactory factory) : IClass
     }
 
     [Fact]
+    public async Task EditingATransfer_MovesTheBalancesToTheNewAccountsAndAmount()
+    {
+        // TRF-10: corrente -> reserva de 1.000 vira corrente -> outra reserva de 600.
+        var owner = Guid.NewGuid();
+        var checking = _factory.Cards.AddAccount(owner, "Personal", openingBalance: 5000m, openingBalanceOn: "2026-11-10");
+        var savings = _factory.Cards.AddAccount(owner, "Personal", openingBalance: 0m, openingBalanceOn: "2026-11-10");
+        var other = _factory.Cards.AddAccount(owner, "Personal", openingBalance: 0m, openingBalanceOn: "2026-11-10");
+        var transfer = Guid.NewGuid();
+        _factory.EventFeed.Transfer(transfer, owner, checking.Id, savings.Id, 1000m, "2026-11-15");
+        _factory.EventFeed.TransferUpdated(transfer, owner, checking.Id, other.Id, 600m, "2026-11-16", version: 2);
+        await _factory.DrainFeedAsync();
+
+        var balances = await BalancesAsync(owner);
+
+        Assert.Equal((4400m, 0m, 600m), (Balance(balances[checking.Id]), Balance(balances[savings.Id]), Balance(balances[other.Id])));
+    }
+
+    [Fact]
     public async Task Transfers_NeverReachTheSummary()
     {
         var owner = Guid.NewGuid();

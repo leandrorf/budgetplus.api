@@ -124,6 +124,11 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
                 await ApplyTransferRegisteredAsync(feedEvent, Read<TransferRegisteredV1>(feedEvent), cancellationToken);
                 return true;
 
+            case FeedEventTypes.TransferUpdated:
+                EnsureSupported(feedEvent);
+                await ApplyTransferUpdatedAsync(feedEvent, Read<TransferUpdatedV1>(feedEvent), cancellationToken);
+                return true;
+
             case FeedEventTypes.TransferDeleted:
                 EnsureSupported(feedEvent);
                 await ApplyTransferDeletedAsync(Read<TransferDeletedV1>(feedEvent), cancellationToken);
@@ -288,6 +293,14 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
         row.Description = e.Description;
         row.LastEventSequence = feedEvent.Sequence;
     }
+
+    // TRF-10: a edicao traz o estado completo; aplica como o registro (upsert pelo id; reler nao duplica).
+    private Task ApplyTransferUpdatedAsync(FeedEvent feedEvent, TransferUpdatedV1 e, CancellationToken cancellationToken) =>
+        ApplyTransferRegisteredAsync(
+            feedEvent,
+            new TransferRegisteredV1(e.TransferId, e.OwnerUserId, e.FromAccountId, e.FromAccountScope, e.ToAccountId,
+                e.ToAccountScope, e.Amount, e.Currency, e.OccurredOn, e.Description),
+            cancellationToken);
 
     private async Task ApplyTransferDeletedAsync(TransferDeletedV1 e, CancellationToken cancellationToken)
     {

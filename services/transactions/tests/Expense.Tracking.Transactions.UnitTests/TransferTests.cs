@@ -65,4 +65,46 @@ public sealed class TransferTests
         Assert.True(Transfer.Create(
             Owner, Account(), Account(), 1_000_000_000m, Day, new string('x', 120), new string('x', 500), Now).IsSuccess);
     }
+
+    // ---------- TRF-10 (ADR-0016): edicao ----------
+
+    [Fact]
+    public void Update_ChangesEverything_RaisesTheVersion_AndKeepsTheStatementKeys_WhileTheAccountsStay()
+    {
+        var (from, to) = (Account(), Account());
+        var transfer = Transfer.Create(Owner, from, to, 1000m, Day, "Reserva", null, Now).Value;
+        transfer.KeepExternalIds("A", "B");
+
+        var result = transfer.Update(from, to, 1200m, Day.AddDays(1), " Reserva maior ", "ajuste", Now.AddHours(1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((1200m, Day.AddDays(1), "Reserva maior", "ajuste", 2, Now.AddHours(1), "A", "B"), (
+            transfer.Amount, transfer.OccurredOn, transfer.Description, transfer.Notes, transfer.Version,
+            transfer.UpdatedAtUtc!.Value, transfer.FromExternalId, transfer.ToExternalId));
+    }
+
+    [Fact]
+    public void Update_ChangingAnAccount_DropsThatSidesStatementKey_AndTakesItsScope()
+    {
+        var (from, to, business) = (Account(), Account(), Account("Business"));
+        var transfer = Transfer.Create(Owner, from, to, 1000m, Day, null, null, Now).Value;
+        transfer.KeepExternalIds("A", "B");
+
+        transfer.Update(business, to, 1000m, Day, null, null, Now);
+
+        Assert.Equal((business.Id, "Business", (string?)null, "B"),
+            (transfer.FromAccountId, transfer.FromAccountScope, transfer.FromExternalId, transfer.ToExternalId));
+    }
+
+    [Fact]
+    public void Update_FollowsTheRegistrationRules_AndChangesNothingWhenRejected()
+    {
+        var (from, to) = (Account(), Account());
+        var transfer = Transfer.Create(Owner, from, to, 1000m, Day, null, null, Now).Value;
+
+        Assert.Equal("transfer.same_account", transfer.Update(from, from, 1000m, Day, null, null, Now).Error.Code);
+        Assert.Equal("transfer.amount_invalid", transfer.Update(from, to, 0m, Day, null, null, Now).Error.Code);
+        Assert.Equal("transfer.currency_mismatch", transfer.Update(from, Account(currency: "USD"), 10m, Day, null, null, Now).Error.Code);
+        Assert.Equal((1000m, 1), (transfer.Amount, transfer.Version));
+    }
 }

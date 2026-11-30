@@ -76,6 +76,12 @@ public sealed class Transfer
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    /// <summary>TRF-10: versao para a edicao com concorrencia otimista (ADR-0007), como o lancamento; comeca em 1.</summary>
+    public int Version { get; private set; } = 1;
+
+    /// <summary>TRF-10: quando foi editada pela ultima vez (nula se nunca).</summary>
+    public DateTimeOffset? UpdatedAtUtc { get; private set; }
+
     /// <summary>
     /// TRF-8 (ADR-0016, regras 1 e 9): chave da linha de extrato do lado da origem (unica por dono e conta, como a dos
     /// lancamentos), para reimportar o extrato nao lancar de novo o que virou transferencia. Nula se digitado.
@@ -138,48 +144,101 @@ public sealed class Transfer
         Guid ownerUserId, TransferAccount from, TransferAccount to, decimal amount, DateOnly occurredOn,
         string? description, string? notes, DateTimeOffset nowUtc)
     {
+        var valid = Validate(ownerUserId, from, to, amount, description, notes);
+        if (valid.IsFailure)
+        {
+            return Result.Failure<Transfer>(valid.Error);
+        }
+
+        return new Transfer(
+            Guid.NewGuid(), ownerUserId, from, to, amount, occurredOn,
+            valid.Value.Description, valid.Value.Notes, nowUtc);
+    }
+
+    /// <summary>
+    /// TRF-10 (ADR-0016, regras 3 e 5): edita contas, valor, data, descricao e observacao, com as regras do registro, e
+    /// sobe a <see cref="Version"/>. Trocar a conta de um lado solta a chave de extrato desse lado (ela era da conta
+    /// antiga); valor, data e textos mantem as chaves.
+    /// </summary>
+    public Result Update(
+        TransferAccount from, TransferAccount to, decimal amount, DateOnly occurredOn, string? description, string? notes,
+        DateTimeOffset nowUtc)
+    {
+        var valid = Validate(OwnerUserId, from, to, amount, description, notes);
+        if (valid.IsFailure)
+        {
+            return Result.Failure(valid.Error);
+        }
+
+        if (from.Id != FromAccountId)
+        {
+            FromExternalId = null;
+        }
+
+        if (to.Id != ToAccountId)
+        {
+            ToExternalId = null;
+        }
+
+        FromAccountId = from.Id;
+        FromAccountScope = from.Scope;
+        ToAccountId = to.Id;
+        ToAccountScope = to.Scope;
+        Amount = amount;
+        Currency = from.Currency;
+        OccurredOn = occurredOn;
+        Description = valid.Value.Description;
+        Notes = valid.Value.Notes;
+        UpdatedAtUtc = nowUtc;
+        Version++;
+        return Result.Success();
+    }
+
+    /// <summary>As regras do registro e da edicao (ADR-0016, regra 2); devolve a descricao e a observacao aparadas.</summary>
+    private static Result<(string? Description, string? Notes)> Validate(
+        Guid ownerUserId, TransferAccount from, TransferAccount to, decimal amount, string? description, string? notes)
+    {
         if (ownerUserId == Guid.Empty || from.Id == Guid.Empty || to.Id == Guid.Empty)
         {
-            return Fail("transfer.references_required", "Dono, conta de origem e conta de destino sao obrigatorios.");
+            return Invalid("transfer.references_required", "Dono, conta de origem e conta de destino sao obrigatorios.");
         }
 
         if (from.Id == to.Id)
         {
-            return Fail("transfer.same_account", "A conta de origem e a de destino precisam ser diferentes.");
+            return Invalid("transfer.same_account", "A conta de origem e a de destino precisam ser diferentes.");
         }
 
         if (!from.IsActive || !to.IsActive)
         {
-            return Fail("transfer.account_inactive", "A conta de origem e a de destino precisam estar ativas.");
+            return Invalid("transfer.account_inactive", "A conta de origem e a de destino precisam estar ativas.");
         }
 
         if (!string.Equals(from.Currency, to.Currency, StringComparison.OrdinalIgnoreCase))
         {
-            return Fail("transfer.currency_mismatch", "As duas contas precisam ter a mesma moeda.");
+            return Invalid("transfer.currency_mismatch", "As duas contas precisam ter a mesma moeda.");
         }
 
         if (amount <= 0 || amount > MaxAmount || decimal.Round(amount, 2) != amount)
         {
-            return Fail("transfer.amount_invalid", "O valor deve ser de 0,01 a 1 bilhao, com no maximo 2 casas decimais.");
+            return Invalid("transfer.amount_invalid", "O valor deve ser de 0,01 a 1 bilhao, com no maximo 2 casas decimais.");
         }
 
         var trimmedDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         if (trimmedDescription is { Length: > DescriptionMaxLength })
         {
-            return Fail("transfer.description_too_long", $"A descricao deve ter no maximo {DescriptionMaxLength} caracteres.");
+            return Invalid("transfer.description_too_long", $"A descricao deve ter no maximo {DescriptionMaxLength} caracteres.");
         }
 
         var trimmedNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         if (trimmedNotes is { Length: > NotesMaxLength })
         {
-            return Fail("transfer.notes_too_long", $"A observacao deve ter no maximo {NotesMaxLength} caracteres.");
+            return Invalid("transfer.notes_too_long", $"A observacao deve ter no maximo {NotesMaxLength} caracteres.");
         }
 
-        return new Transfer(
-            Guid.NewGuid(), ownerUserId, from, to, amount, occurredOn,
-            trimmedDescription, trimmedNotes, nowUtc);
+        return (trimmedDescription, trimmedNotes);
     }
 
-    private static Result<Transfer> Fail(string code, string message) =>
-        Result.Failure<Transfer>(Error.Validation(code, message));
+    private static Result<(string? Description, string? Notes)> Invalid(string code, string message) =>
+        Result.Failure<(string? Description, string? Notes)>(Error.Validation(code, message));
+
 }

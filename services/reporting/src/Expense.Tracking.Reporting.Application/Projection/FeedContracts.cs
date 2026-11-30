@@ -40,6 +40,7 @@ public static class FeedEventTypes
     public const string RecurrenceOccurrenceReopened = "RecurrenceOccurrenceReopened";
     public const string TransferRegistered = "TransferRegistered";
     public const string TransferDeleted = "TransferDeleted";
+    public const string TransferUpdated = "TransferUpdated";
 
     /// <summary>Versao mais nova que o reporting le de cada tipo; as anteriores continuam valendo.</summary>
     public static int SupportedVersionOf(string eventType) => eventType is TransactionRegistered or RecurrenceSaved ? 2 : 1;
@@ -122,6 +123,23 @@ public sealed record TransferRegisteredV1(
     string Currency,
     DateOnly OccurredOn,
     string? Description);
+
+/// <summary>
+/// Payload v1 do <c>TransferUpdated</c> (TRF-10, ADR-0016): o estado completo da transferencia depois da edicao, com o
+/// escopo de cada conta (a conta pode ter mudado) e a versao.
+/// </summary>
+public sealed record TransferUpdatedV1(
+    Guid TransferId,
+    Guid OwnerUserId,
+    Guid FromAccountId,
+    string? FromAccountScope,
+    Guid ToAccountId,
+    string? ToAccountScope,
+    decimal Amount,
+    string Currency,
+    DateOnly OccurredOn,
+    string? Description,
+    int TransferVersion);
 
 /// <summary>Payload v1 do <c>TransferDeleted</c> (TRF-2).</summary>
 public sealed record TransferDeletedV1(Guid TransferId, Guid OwnerUserId);
