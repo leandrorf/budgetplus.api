@@ -3702,7 +3702,16 @@ como próximo épico pelo dono do produto (2026-11-30).
   - *Dado* um erro da API (moeda diferente, mesma conta), *quando* salvo, *então* a mensagem aparece no
     formulário, como nos lançamentos.
   - Estimativa: 5 · **Must** · Dependências: TRF-2
-- 🔵 **TRF-6** E2E Cypress: jornada da transferência. → `transfer-journey.cy.ts`.
+- ✅ **TRF-6** E2E Cypress: jornada da transferência. → `transfer-journey.cy.ts`.
+  - Feito assim: corrente e reserva PF e uma conta PJ, com saldo informado com a data de ontem (5.000, 0 e 20.000;
+    o saldo informado vale no fim do dia), tudo pelas telas.
+    - **Corrente → reserva (1.000):** o saldo hoje das duas vira 4.000 e 1.000 na aba Contas. O resultado de PF e PJ
+      na previsão, o resultado da meta PF e os totais do Resumo do mês ficam iguais aos de antes (lidos pela API).
+    - **Pró-labore PJ → PF (3.000):** o resultado do PF sobe 3.000 e o do PJ desce 3.000, a meta PF acompanha, o
+      Resumo não ganha receita nem gasto, e a previsão mostra "recebido do PJ" e "enviado ao PF".
+    - **Exclusão das duas:** os resultados e os saldos voltam.
+    - O demo acumula dados de outras specs, então cada número é comparado com ele mesmo antes da transferência.
+      Fecha o Must do épico.
   - *Dado* o demo com uma corrente e uma poupança PF com saldo informado e uma conta PJ, *quando* transfiro
     R$ 1.000 para a poupança, *então* os saldos das duas mudam na aba Contas e o Resumo e a meta do mês
     continuam iguais; *quando* transfiro o pró-labore da PJ para a PF, *então* o resultado do PF sobe e o do
