@@ -67,10 +67,15 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 - **Reporting por eventos** ([ADR-0001](adr/0001-transporte-de-eventos-transactions-reporting.md)): outbox do `transactions` exposto como feed HTTP; o `reporting` mantém uma projeção em banco próprio e o Resumo lê só dela (métrica de atraso no Prometheus). Lançamentos anteriores ao outbox ganharam o escopo PF/PJ por evento.
 
 ### Próximos passos conhecidos
-Concluídos depois do briefing: **IDX** (identity em repositório próprio, ADR-0003), **IMP**
-(importação de extrato e fatura, ADR-0004) e **INV** (fatura de cartão e previsão de caixa,
-ADR-0005; só a INV-13, Could, ficou de fora) e **CTB** (exportação contábil PJ, ADR-0006). Em
-andamento em `docs/backlog.md`: **LNC — receita e edição de lançamentos** (ADR-0007).
+Concluídos depois do briefing, todos em `docs/backlog.md`: **IDX** (identity em repositório
+próprio, ADR-0003), **IMP** (importação de extrato e fatura, ADR-0004), **INV** (fatura de cartão
+e previsão de caixa, ADR-0005), **CTB** (exportação contábil PJ, ADR-0006), **LNC** (receita e
+edição de lançamentos, ADR-0007), **REC** (lançamentos recorrentes, ADR-0008), **NTF** (lembretes
+de vencimento, ADR-0009), **RJT** (reajuste das recorrências, ADR-0010), **RCN** (conciliação da
+fatura, ADR-0011), **CYC** (editar o cartão e o ciclo da fatura, ADR-0012), **MET** (metas de
+gastos e de economia, ADR-0013), **MUI** (interface com Material UI, ADR-0014) e **IDP** (o
+`lrf.auth.api` como provedor de identidade, ADR-0015). Em andamento: **TRF —
+transferência entre contas** (ADR-0016).
 
 ---
 
@@ -99,3 +104,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-11-21 | `identity` sai do monorepo: vive em `leandrorf/expense-identity` e entra pela imagem `ghcr.io/leandrorf/expense-identity` com versão fixada; o monorepo declara os clientes OAuth em `infra/identity/` (ADR-0003, épico IDX). | épico IDX |
 | 2026-11-28 | O `identity` passa a ser o `lrf.auth.api`, provedor genérico para qualquer app (OpenIddict, um recurso com audiência por API, apps cadastrados por API ou bootstrap); o expense.tracking migra sem mudar código dos serviços e o `expense-identity` é arquivado (ADR-0015, épico IDP). | épico IDP |
 | 2026-11-23 | Épico NTF (lembretes de vencimento, ADR-0009) em andamento: avisos no app calculados no `reporting`; novo escopo de serviço `accounts.cards.read` para o job do e-mail diário ler o ciclo dos cartões. | épico NTF |
+| 2026-11-30 | Épico TRF (transferência entre contas) refinado no backlog e escolhido como próximo; "Próximos passos conhecidos" atualizado com os épicos concluídos desde o LNC. | épico TRF |

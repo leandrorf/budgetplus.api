@@ -3472,6 +3472,254 @@ o Must) → IDP-12 → IDP-13 → IDP-14 → IDP-15. As histórias IDP-2 a IDP-1
 - **Escopo grande para um repositório só:** se o OpenIddict for aceito, a IDP-6 encolhe; se não, ela vira
   várias histórias.
 
+## 🟡 EPIC TRF — Transferência entre contas  · *In Progress*
+**Problema:** o app não tem como registrar dinheiro que só muda de lugar. Mandar R$ 1.000 da conta
+corrente para a poupança, aplicar na conta de investimento ou passar o pró-labore da conta PJ para a PF
+vira hoje um gasto numa conta e uma receita na outra. O mesmo dinheiro aparece como despesa no Resumo e
+nos orçamentos, a receita do mês parece maior do que foi, e quem guarda dinheiro numa conta separada vê o
+"guardar" da meta mensal piorar justamente quando guarda. A alternativa é não registrar nada, e aí o saldo
+das duas contas fica errado na aba Contas e no saldo projetado.
+**Objetivo (outcome):** o usuário registra uma transferência entre duas contas suas, à mão ou a partir do
+extrato importado. O saldo das duas contas muda na data da transferência. O Resumo, os orçamentos e as
+sugestões de categoria não mudam, porque nada foi gasto nem recebido. Entre PF e PJ, a transferência passa
+a ser o jeito de registrar a retirada da empresa: sai do resultado do PJ, entra no do PF, e o total dos dois
+continua igual.
+**Métricas de sucesso:** (1) uma transferência entre contas do mesmo escopo não muda nenhum número do
+Resumo, dos orçamentos, da meta mensal nem do resultado da previsão, só o saldo de cada conta; (2) a soma
+dos saldos projetados de todas as contas é a mesma antes e depois de qualquer transferência; (3) importar o
+extrato das duas contas de uma transferência registra uma transferência só, sem gasto nem receita a mais;
+(4) a jornada "transferir para a reserva, conferir os saldos e o Resumo, transferir o pró-labore da PJ para
+a PF" passa no E2E do CI.
+**Rastreabilidade:** `docs/PROMPT.md` → Domínio ("controle de gastos PF e PJ"; "escopo PF/PJ é dimensão
+de primeira classe em lançamentos e relatórios"); Won't do épico MET ("transferência entre contas (outro
+épico)") e nota da ADR-0013 ("quando houver transferência entre contas, reabrir a decisão 3", a opção sobre como o objetivo mede o progresso; aceita como decisão 6); Won't do
+CTB ("classificação de despesa pessoal paga pela conta PJ (pró-labore, distribuição de lucros)"). Escolhido
+como próximo épico pelo dono do produto (2026-11-30).
+
+**Achados no código que moldam o épico:**
+- **O lançamento só sabe ser gasto ou receita.** `TransactionType` é `Expense` ou `Income`, e o lançamento
+  não tem escopo próprio: o PF/PJ vem da conta (`AccountScope` no evento). Pelo menos oito leitores tratam
+  todo lançamento como gasto ou receita: o Resumo, os orçamentos e o "sem orçamento", as sugestões de
+  categoria, a exportação contábil, a conciliação da fatura, o casamento de recorrências na importação, a
+  previsão e a meta mensal.
+- **O pagamento de fatura já é "dinheiro que sai sem ser gasto".** `CardPayment` (INV-6, ADR-0005, decisão 6)
+  é uma entidade própria no `transactions`, "nunca é lançamento", com eventos próprios no outbox
+  (`CardInvoicePaid`, `CardInvoicePaymentDeleted`), rota `/transactions/card-payments`, sem edição (errou,
+  exclui e registra de novo) e com importação a partir do extrato (INV-11, frases como "PAG FATURA").
+  A transferência é o mesmo caso com um destino que também é conta.
+- **O saldo da conta já tem onde entrar, mas não aparece por conta.** `ProjectedBalanceCalculator` (INV-13)
+  parte do saldo informado (`OpeningBalance`) e soma movimentos de caixa e pagamentos de fatura **por conta**
+  depois da data do saldo; a transferência entra como mais um movimento. Mas o resultado só sai somado por
+  escopo, e a aba Contas mostra só o saldo **informado**. Sem um saldo por conta, uma transferência no mesmo
+  escopo não mudaria nenhum número visível: daí a regra 12 da ADR-0016, a TRF-3 (API) e a TRF-12 (SPA).
+- **O resultado do escopo é o que a meta mensal mede.** A meta mensal (MET, ADR-0013) usa o resultado da
+  previsão: entradas − saídas fora do cartão − faturas que vencem no mês, por escopo. O que a transferência
+  faz nesse número decide se ela distorce a meta (decisão 3).
+- **Evento desconhecido é ignorado, e o checkpoint avança.** O `ProjectionProcessor` do `reporting` trata
+  um tipo novo como "não afeta a projeção". Se o `transactions` publicar a transferência antes de o
+  `reporting` saber lê-la, ela some da projeção até alguém zerar o checkpoint (reconstrução, ADR-0001).
+- **Importação:** a linha do extrato já pode virar lançamento ou pagamento de fatura (`ImportLine` com
+  `InvoicePayment`), com deduplicação por chave externa **por conta**. Uma transferência aparece nos dois
+  extratos (saída numa conta, entrada na outra) e precisa de uma chave por lado.
+- **Contas têm moeda.** `Account.Currency` existe e não há conversão no app; o lote de importação usa a
+  moeda do arquivo.
+- **Gateway:** `/api/transactions/**` já vai para o `transactions`; uma rota `/transactions/transfers`, ao
+  lado de `/transactions/card-payments`, não precisa de entrada nova no YARP.
+
+**Decisões (aceitas na [ADR-0016](adr/0016-transferencia-entre-contas.md), TRF-1, todas pela recomendação; os detalhes de cada uma estão na ADR):**
+1. **Como a transferência é modelada.** Opções: (a) **entidade própria** `Transfer` no `transactions`, uma
+   linha com conta de origem e de destino, como o `CardPayment`; (b) **par de lançamentos** com um tipo novo
+   `Transfer` ligados por um `TransferId`; (c) no `accounts`. *Recomendação: (a)*. O pagamento de fatura já
+   provou o caminho, e nenhum dos oito leitores de lançamentos precisa aprender a ignorar um tipo novo.
+   Com (b), cada leitor que esquecer o filtro conta a transferência como gasto. A (c) não tem outbox nem a
+   importação.
+2. **O que é uma transferência válida.** *Recomendação:* entre duas contas **diferentes, ativas e do mesmo
+   dono**, com a **mesma moeda**; valor de 0,01 a 1 bilhão, com 2 casas; data qualquer, como o lançamento
+   (uma data futura entra no saldo projetado naquele dia); descrição opcional (até 120) e observação.
+   Cartão de crédito não é origem nem destino: pagar a fatura continua sendo o pagamento de fatura.
+   Erros (400): `transfer.same_account`, `transfer.account_inactive`, `transfer.currency_mismatch`,
+   `transfer.amount_invalid`, `transfer.description_too_long`; conta de outro dono = 404, como hoje.
+3. **O que a transferência muda em cada número.**
+
+   | Número | Mesmo escopo (corrente → poupança PF) | Entre escopos (PJ → PF) |
+   |---|---|---|
+   | Saldo de cada conta ("saldo hoje" na aba Contas) | sai da origem, entra no destino | sai da origem, entra no destino |
+   | Resumo por categoria, orçamentos, "sem orçamento", sugestões | não muda | não muda |
+   | Resultado do escopo (previsão, meta mensal, histórico da meta) | não muda | **a decidir** |
+   | Total PF + PJ | não muda | não muda |
+
+   Para a célula em aberto, as opções são: (a) **neutro também**: entre escopos só muda o saldo;
+   (b) **sai do resultado do escopo de origem e entra no do destino**, numa linha própria ("Transferências
+   entre PF e PJ"), fora das categorias. *Recomendação: (b)*. Quem vive da empresa recebe o pró-labore como
+   entrada do PF: com (a), a meta "guardar 20% das entradas" do PF perde a principal entrada, e o PJ parece
+   ter sobrado um dinheiro que já saiu. A linha própria deixa claro que não é receita de cliente nem gasto
+   da empresa, e o total dos dois escopos continua igual.
+4. **Exportação contábil PJ (CTB).** *Recomendação:* transferência entre duas contas PJ fica fora, porque
+   não é receita nem despesa. Transferência entre PJ e PF sai numa seção própria do pacote ("Transferências
+   com contas PF": data, conta PJ, sentido, valor, descrição), sem conta contábil. Classificar como
+   pró-labore ou distribuição de lucros continua Won't (CTB), e o contador classifica.
+5. **Edição.** Opções: (a) sem edição: errou, exclui e registra de novo, como o pagamento de fatura;
+   (b) editar data, valor, descrição e contas, com versão, como o lançamento (LNC). *Recomendação:* (a) no
+   Must e (b) como Could (TRF-10).
+6. **Importação de extrato.** *Recomendação:* duas regras, as duas como sugestão que o usuário confirma:
+   - **Marcar a linha como transferência:** qualquer linha pode virar transferência, escolhendo a outra
+     conta; a linha é o lado desta conta (saída se for débito, entrada se for crédito). Vem sugerida quando o
+     texto indica movimentação entre contas próprias ("TRANSF ENTRE CONTAS", "TRANSFERENCIA PROPRIA",
+     "APLICACAO", "RESGATE"), como as frases de pagamento de fatura. "PIX ENVIADO" e "TED" sozinhos não
+     sugerem nada, porque quase sempre são pagamento a terceiros.
+   - **Reconhecer o outro lado:** uma linha que casa com uma transferência já registrada que envolve esta
+     conta (mesmo sentido, mesmo valor, data até 3 dias, a mais próxima primeiro) aparece como **já
+     registrada (transferência)** e fica de fora por padrão; confirmada, a chave externa da linha passa a ser
+     a do lado desta conta, e reimportar não duplica.
+   A `Transfer` guarda uma chave externa por lado (`FromExternalId`, `ToExternalId`), cada uma única por
+   conta, como a dos lançamentos.
+7. **Pares já registrados como gasto e receita.** *Recomendação:* a aba Lançamentos sugere pares candidatos
+   (gasto numa conta e receita noutra do mesmo dono, mesma moeda, mesmo valor, datas até 3 dias) e o usuário
+   converte com um clique. A conversão exclui os dois lançamentos (eventos de exclusão normais) e cria a
+   transferência, levando as chaves externas. Nada é convertido sem confirmação.
+8. **Onde aparece na SPA.** *Recomendação:* o formulário da aba Lançamentos ganha o tipo **Transferência**
+   ao lado de Gasto e Receita (conta de origem, conta de destino, valor, data, descrição). A lista mostra as
+   transferências junto dos lançamentos, marcadas como "Transferência", com "Conta A → Conta B" e o valor
+   em cor neutra; filtrada por uma conta, aparece como saída ou entrada dela. Os totais da lista e do Resumo
+   não as somam. A aba Contas passa a mostrar o "saldo hoje" de cada conta, que as inclui (TRF-12).
+9. **Eventos e rotas.** *Recomendação:* `POST /transactions/transfers` (`expenses.write`),
+   `GET /transactions/transfers?accountId=&from=&to=` (`expenses.read`) e `DELETE /transactions/transfers/{id}`.
+   Eventos v1 no outbox: `TransferRegistered` (id, dono, contas, escopo de cada conta, valor, moeda, data,
+   descrição) e `TransferDeleted`. O `reporting` guarda uma projeção `projected_transfers`. O `reporting`
+   aprende a ler os eventos **antes** de o `transactions` publicá-los (TRF-3 antes da TRF-2, ou no mesmo PR).
+10. **Objetivo medido pelo saldo de uma conta.** A ADR-0013 (decisão 6, opção 3) deixou para reabrir. *Recomendação:* um
+    objetivo pode ser medido pelo saldo de uma conta com saldo informado, em vez dos aportes, como Could
+    (TRF-11). Os aportes continuam valendo para quem não usa conta separada.
+
+- ✅ **TRF-1** ADR: transferência entre contas. → [ADR-0016](adr/0016-transferencia-entre-contas.md), Aceita.
+  - Feito assim: as 10 decisões aceitas pela recomendação. A ADR fixa o que as histórias deixavam em aberto:
+    - o resultado do escopo soma as transferências recebidas de outro escopo e subtrai as enviadas;
+    - a meta "guardar um percentual" calcula sobre entradas + transferências recebidas de outro escopo, e o
+      teto de gastos não conta transferência;
+    - a exportação contábil ganha o arquivo `transferencias-pf.csv`;
+    - na importação, o lado já registrado só recebe a chave da linha, e desfazer o lote solta essa chave;
+    - na conversão de pares, ficam fora as compras no cartão e os lançamentos de recorrência;
+    - o objetivo ligado a uma conta não aceita aportes.
+    Exemplos numéricos na regra 6 da ADR.
+  - *Dado* as decisões em aberto 1 a 10 deste épico, *quando* o dono do produto revisa as opções, *então* a
+    ADR-0016 é registrada como **Aceita** em `docs/adr/` (com o índice atualizado), com exemplos numéricos
+    do saldo de duas contas e do resultado de PF e PJ antes e depois de uma transferência, e o PO ajusta as
+    histórias seguintes ao que foi decidido.
+  - Estimativa: 2 · **Must** · Dependências: —
+- 🔵 **TRF-2** Registrar, listar e excluir transferências na API. → `Transfer` no `transactions`, `/transactions/transfers`.
+  - *Dado* duas contas PF ativas em BRL, *quando* registro R$ 1.000 da corrente para a poupança, *então*
+    recebo 201 com a transferência, ela aparece no `GET` filtrado por qualquer uma das duas contas, e o
+    outbox publica `TransferRegistered` com o escopo das duas contas.
+  - *Dado* a mesma conta nos dois lados, uma conta inativa, contas com moedas diferentes ou valor fora de
+    0,01 a 1 bilhão, *quando* registro, *então* recebo 400 com o código de erro da decisão 2; *e* uma conta
+    de outro usuário responde 404.
+  - *Dado* uma transferência registrada, *quando* a excluo, *então* ela some da listagem e o outbox publica
+    `TransferDeleted`.
+  - Smoke test com um passo novo (transferência registrada e excluída); o `reset-demo-data` apaga as
+    transferências do demo.
+  - Estimativa: 5 · **Must** · Dependências: TRF-1, TRF-3
+- 🔵 **TRF-3** Transferência na projeção e no saldo das contas. → `projected_transfers` e `GET /reports/account-balances` no `reporting`.
+  - *Dado* a corrente com saldo informado de R$ 5.000 e a poupança com R$ 0, *quando* uma transferência de
+    R$ 1.000 é registrada depois da data dos saldos, *então* o `GET /reports/account-balances` devolve
+    R$ 4.000 e R$ 1.000 de saldo hoje, e o saldo projetado do PF na previsão continua R$ 5.000; *e* excluída
+    a transferência, os saldos voltam.
+  - *Dado* uma conta sem saldo informado, *quando* consulto, *então* ela vem com `balance` nulo; *e* uma
+    fatura a vencer, um lançamento ou uma transferência com data futura não entram no saldo hoje
+    (ADR-0016, regra 12).
+  - *Dado* uma transferência, *quando* consulto o Resumo, os orçamentos e o "sem orçamento" do mês, *então*
+    nenhum número muda.
+  - *Dado* a projeção reconstruída do zero (checkpoint zerado), *quando* ela termina, *então* chega ao
+    mesmo estado, sem transferência duplicada.
+  - Estimativa: 5 · **Must** · Dependências: TRF-1
+- 🔵 **TRF-4** Transferência entre PF e PJ no resultado do escopo. → previsão, meta mensal e Resumo.
+  - *Dado* R$ 8.000 transferidos da conta PJ para a PF em dezembro, *quando* consulto a previsão de dezembro,
+    *então* o resultado do PJ cai R$ 8.000, o do PF sobe R$ 8.000, os dois mostram a linha "Transferências
+    entre PF e PJ", e a soma dos dois resultados é a mesma de antes (conforme a decisão 3).
+  - *Dado* a meta "guardar 20% das entradas" no PF, *quando* a transferência entra, *então* o "ainda pode
+    gastar" do PF considera os R$ 8.000; *e* uma transferência entre duas contas PF não muda a meta.
+  - *Dado* o Resumo do mês, *quando* há transferência entre escopos, *então* ela aparece numa linha
+    própria por escopo, fora das categorias.
+  - Estimativa: 3 · **Must** · Dependências: TRF-3
+- 🔵 **TRF-5** Transferência na SPA. → formulário e lista da aba Lançamentos.
+  - *Dado* a aba Lançamentos, *quando* escolho o tipo Transferência, *então* informo conta de origem, conta
+    de destino (só contas ativas da mesma moeda, sem a de origem), valor, data e descrição, e salvo.
+  - *Dado* transferências registradas, *quando* vejo a lista, *então* elas aparecem marcadas como
+    "Transferência", com "Conta A → Conta B", fora dos totais; *e* filtrada por uma conta, aparecem como
+    saída ou entrada dela; *e* posso excluí-las dali.
+  - *Dado* um erro da API (moeda diferente, mesma conta), *quando* salvo, *então* a mensagem aparece no
+    formulário, como nos lançamentos.
+  - Estimativa: 5 · **Must** · Dependências: TRF-2
+- 🔵 **TRF-6** E2E Cypress: jornada da transferência. → `transfer-journey.cy.ts`.
+  - *Dado* o demo com uma corrente e uma poupança PF com saldo informado e uma conta PJ, *quando* transfiro
+    R$ 1.000 para a poupança, *então* os saldos das duas mudam na aba Contas e o Resumo e a meta do mês
+    continuam iguais; *quando* transfiro o pró-labore da PJ para a PF, *então* o resultado do PF sobe e o do
+    PJ cai na previsão; *e* excluídas as transferências, tudo volta.
+  - Estimativa: 3 · **Must** · Dependências: TRF-4, TRF-5
+- 🔵 **TRF-7** Transferência na importação de extrato. → linha como transferência e reconhecimento do outro lado.
+  - *Dado* um extrato com "APLICACAO POUPANCA -500,00", *quando* abro a prévia, *então* a linha vem
+    sugerida como transferência e escolho a conta de destino; confirmado o lote, vira uma transferência, não
+    um gasto.
+  - *Dado* essa transferência registrada, *quando* importo o extrato da poupança com "+500,00" dois dias
+    depois, *então* a linha aparece como **já registrada (transferência)** e fica de fora por padrão; *e*
+    reimportar qualquer dos dois arquivos não duplica nada; *e* desfazer o lote desfaz a transferência que
+    ele criou.
+  - Estimativa: 5 · **Should** · Dependências: TRF-2
+- 🔵 **TRF-8** Converter um par gasto + receita em transferência. → sugestão na aba Lançamentos.
+  - *Dado* um gasto de R$ 1.000 na corrente e uma receita de R$ 1.000 na poupança no dia seguinte, *quando*
+    abro a aba Lançamentos, *então* vejo o par sugerido e, ao confirmar, os dois lançamentos viram uma
+    transferência (o Resumo deixa de contar o gasto e a receita); *e* pares com moeda ou valor diferente,
+    ou datas a mais de 3 dias, não são sugeridos.
+  - Estimativa: 3 · **Should** · Dependências: TRF-2
+- 🔵 **TRF-9** Transferências com contas PF na exportação contábil PJ. → seção nova no pacote.
+  - *Dado* um mês com transferências entre contas PJ e entre PJ e PF, *quando* exporto o mês, *então* as
+    entre PJ e PF saem na seção "Transferências com contas PF" (data, conta PJ, sentido, valor, descrição),
+    as entre contas PJ ficam fora, e os totais de receita e despesa não mudam.
+  - Estimativa: 2 · **Should** · Dependências: TRF-2
+- 🔵 **TRF-10** Editar uma transferência. → `PUT /transactions/transfers/{id}` com versão.
+  - *Dado* uma transferência, *quando* mudo o valor, a data, a descrição ou uma das contas (mesmas regras do
+    registro), *então* os saldos e os resultados acompanham; *e* uma edição com versão velha recebe 409,
+    como no lançamento.
+  - Estimativa: 2 · **Could** · Dependências: TRF-5
+- 🔵 **TRF-11** Objetivo medido pelo saldo de uma conta. → reabre a decisão 6 da ADR-0013.
+  - *Dado* o objetivo "Reserva de emergência" ligado à poupança com saldo informado, *quando* transfiro
+    para ela, *então* o progresso do objetivo é o saldo da conta, sem aporte manual; *e* objetivos sem conta
+    continuam medidos pelos aportes.
+  - Estimativa: 3 · **Could** · Dependências: TRF-3
+
+- 🔵 **TRF-12** Saldo hoje de cada conta na aba Contas. → coluna "Saldo" com o saldo calculado.
+  - *Dado* a corrente com saldo informado de R$ 5.000 em 30/11, *quando* abro a aba Contas depois de
+    transferir R$ 1.000 para a poupança, *então* a coluna "Saldo" mostra R$ 4.000,00 na corrente e
+    R$ 1.000,00 na poupança, cada uma com o informado embaixo ("informado: R$ 5.000,00 em 30/11").
+  - *Dado* uma conta sem saldo informado, *quando* abro a aba, *então* ela continua com "—" e o atalho para
+    informar o saldo; *e* informar ou corrigir o saldo atualiza o saldo hoje na hora.
+  - Estimativa: 2 · **Must** · Dependências: TRF-3
+
+**Fora do escopo (Won't, nesta versão):** transferência entre contas de moedas diferentes (conversão de
+moeda); transferência recorrente ou agendada por regra (uma data futura avulsa vale); transferência para
+outro usuário ou para terceiros (é gasto); cartão de crédito como origem ou destino (pagar a fatura continua
+sendo o pagamento de fatura); tarifa embutida na transferência (registra-se um gasto à parte); classificar
+pró-labore e distribuição de lucros na exportação contábil; transferir lançamentos de uma conta para outra.
+
+**Priorização (MoSCoW):** Must = TRF-1 a TRF-6 e TRF-12 (25 pts): registrar, ver e excluir transferências,
+com o saldo de cada conta visível e certo, o Resumo intacto e PF e PJ separados no resultado. Should = TRF-7,
+TRF-8 e TRF-9 (10 pts): importação, migração dos pares antigos e exportação contábil. Could = TRF-10 e
+TRF-11 (5 pts). Total: 40 pts.
+
+**Ordem sugerida:** TRF-1 → TRF-3 → TRF-2 → TRF-4 → TRF-5 → TRF-12 → TRF-6 (fecha o Must) → TRF-7 → TRF-8 →
+TRF-9 → TRF-10 → TRF-11. A TRF-3 vem antes da TRF-2 para o `reporting` já saber ler os eventos quando o
+`transactions` começar a publicá-los.
+
+**Riscos:**
+- **Evento publicado antes de ser lido:** o `reporting` ignora tipo desconhecido e avança o checkpoint
+  (achado acima). Mitigação: a ordem TRF-3 → TRF-2; se escapar, zerar o checkpoint reconstrói a projeção.
+- **Contagem dupla na transição:** quem já lança pares gasto + receita pode registrar a mesma transferência
+  de novo. Mitigação: a TRF-8 sugere converter os pares, e a TRF-7 reconhece o outro lado na importação.
+- **Números que mudam de sentido:** com a decisão 3 (b), uma transferência PJ → PF passa a mexer no
+  resultado e na meta dos dois escopos. Os pares antigos continuam lançamentos, então nada muda no
+  histórico até o usuário convertê-los. A tela explica a linha nova.
+- **Sugestão na importação:** frases como "APLICACAO" e "RESGATE" variam de banco para banco. É só
+  sugestão e o usuário confirma; a lista de frases cresce como a do pagamento de fatura.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
