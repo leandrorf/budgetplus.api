@@ -3726,7 +3726,23 @@ como próximo épico pelo dono do produto (2026-11-30).
     reimportar qualquer dos dois arquivos não duplica nada; *e* desfazer o lote desfaz a transferência que
     ele criou.
   - Estimativa: 5 · **Should** · Dependências: TRF-2
-- 🔵 **TRF-8** Converter um par gasto + receita em transferência. → sugestão na aba Lançamentos.
+- ✅ **TRF-8** Converter um par gasto + receita em transferência. → sugestão na aba Lançamentos.
+  - Feito assim:
+    - **Regra (`TransferPairs`):** gasto numa conta e receita noutra do mesmo dono, mesmo valor e moeda, até 3 dias;
+      fora as compras no cartão e os lançamentos de recorrência. Cada lançamento entra num par só, o de data mais
+      próxima. Só contas ativas da mesma moeda (lidas do `accounts`).
+    - **Rotas:** `GET /transactions/transfers/candidates` e `POST /transactions/transfers/from-pair` (ids e versões dos
+      dois). Num commit só: exclui os dois lançamentos (`TransactionDeleted`) e cria a transferência (`TransferRegistered`)
+      com a data, a descrição (cortada em 120) e a observação do gasto. Versão velha = 409
+      `transaction.concurrency_conflict`; par que não fecha = 400 `transfer.pair_invalid`; de outro usuário = 404.
+    - **Chave do extrato:** a transferência ganha `FromExternalId` e `ToExternalId` (migration `TransferExternalIds`, cada
+      lado único por dono e conta), que recebem as chaves dos lançamentos convertidos; a deduplicação da importação
+      (prévia e confirmação) também olha as transferências, então reimportar o extrato marca a linha como duplicada.
+      Desfazer a importação de origem não apaga a transferência convertida (o lote não fica nela).
+    - **SPA:** a aba Lançamentos mostra "Lançamentos que parecem transferências" com "converter em transferência" em
+      cada par (com o filtro de conta, só os pares dela); conflito ou par já excluído recarregam a lista com aviso.
+    - **Testes:** regra (unidade), candidatos, conversão com os eventos, conflito, par inválido, outro usuário e a
+      reimportação marcando a linha como duplicada (integração), e o E2E `transfer-pairs.cy.ts`.
   - *Dado* um gasto de R$ 1.000 na corrente e uma receita de R$ 1.000 na poupança no dia seguinte, *quando*
     abro a aba Lançamentos, *então* vejo o par sugerido e, ao confirmar, os dois lançamentos viram uma
     transferência (o Resumo deixa de contar o gasto e a receita); *e* pares com moeda ou valor diferente,

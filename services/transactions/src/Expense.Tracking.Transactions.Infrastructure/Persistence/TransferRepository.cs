@@ -38,4 +38,25 @@ internal sealed class TransferRepository(TransactionsDbContext dbContext) : ITra
         await dbContext.Transfers.AddAsync(transfer, cancellationToken);
 
     public void Remove(Transfer transfer) => dbContext.Transfers.Remove(transfer);
+
+    public async Task<IReadOnlySet<string>> FindExistingExternalIdsAsync(
+        Guid ownerUserId, Guid accountId, IReadOnlyCollection<string> externalIds, CancellationToken cancellationToken)
+    {
+        if (externalIds.Count == 0)
+        {
+            return new HashSet<string>();
+        }
+
+        var from = await dbContext.Transfers
+            .Where(t => t.OwnerUserId == ownerUserId && t.FromAccountId == accountId
+                && t.FromExternalId != null && externalIds.Contains(t.FromExternalId))
+            .Select(t => t.FromExternalId!)
+            .ToListAsync(cancellationToken);
+        var to = await dbContext.Transfers
+            .Where(t => t.OwnerUserId == ownerUserId && t.ToAccountId == accountId
+                && t.ToExternalId != null && externalIds.Contains(t.ToExternalId))
+            .Select(t => t.ToExternalId!)
+            .ToListAsync(cancellationToken);
+        return from.Concat(to).ToHashSet();
+    }
 }

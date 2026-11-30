@@ -116,6 +116,13 @@ public interface ITransferRepository
     Task AddAsync(Transfer transfer, CancellationToken cancellationToken);
 
     void Remove(Transfer transfer);
+
+    /// <summary>
+    /// TRF-8: quais das chaves externas ja estao numa transferencia, do lado desta conta (a importacao nao lanca de novo o
+    /// que virou transferencia).
+    /// </summary>
+    Task<IReadOnlySet<string>> FindExistingExternalIdsAsync(
+        Guid ownerUserId, Guid accountId, IReadOnlyCollection<string> externalIds, CancellationToken cancellationToken);
 }
 
 /// <summary>INV-6: pagamentos de fatura (ADR-0005, decisao 6), sempre escopados pelo dono.</summary>

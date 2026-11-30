@@ -1,3 +1,4 @@
+using Expense.Tracking.Transactions.Domain.Imports;
 using Expense.Tracking.Transactions.Domain.Transfers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -24,10 +25,15 @@ internal sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
         builder.Property(t => t.Description).HasColumnName("description").HasMaxLength(Transfer.DescriptionMaxLength);
         builder.Property(t => t.Notes).HasColumnName("notes").HasMaxLength(Transfer.NotesMaxLength);
         builder.Property(t => t.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+        builder.Property(t => t.FromExternalId).HasColumnName("from_external_id").HasMaxLength(ImportLine.ExternalIdMaxLength);
+        builder.Property(t => t.ToExternalId).HasColumnName("to_external_id").HasMaxLength(ImportLine.ExternalIdMaxLength);
 
         // Listagem do dono por periodo e por uma das contas.
         builder.HasIndex(t => new { t.OwnerUserId, t.OccurredOn });
         builder.HasIndex(t => new { t.OwnerUserId, t.FromAccountId });
         builder.HasIndex(t => new { t.OwnerUserId, t.ToAccountId });
+        // TRF-8: a mesma linha de extrato nao vira duas transferencias (cada lado e unico por dono e conta).
+        builder.HasIndex(t => new { t.OwnerUserId, t.FromAccountId, t.FromExternalId }).IsUnique();
+        builder.HasIndex(t => new { t.OwnerUserId, t.ToAccountId, t.ToExternalId }).IsUnique();
     }
 }

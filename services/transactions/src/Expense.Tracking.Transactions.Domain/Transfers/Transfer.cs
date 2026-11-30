@@ -76,6 +76,22 @@ public sealed class Transfer
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    /// <summary>
+    /// TRF-8 (ADR-0016, regras 1 e 9): chave da linha de extrato do lado da origem (unica por dono e conta, como a dos
+    /// lancamentos), para reimportar o extrato nao lancar de novo o que virou transferencia. Nula se digitado.
+    /// </summary>
+    public string? FromExternalId { get; private set; }
+
+    /// <summary>TRF-8: chave da linha de extrato do lado do destino.</summary>
+    public string? ToExternalId { get; private set; }
+
+    /// <summary>TRF-8: leva as chaves externas dos lancamentos convertidos para os lados correspondentes.</summary>
+    public void KeepExternalIds(string? fromExternalId, string? toExternalId)
+    {
+        FromExternalId = fromExternalId;
+        ToExternalId = toExternalId;
+    }
+
     public static Result<Transfer> Create(
         Guid ownerUserId, TransferAccount from, TransferAccount to, decimal amount, DateOnly occurredOn,
         string? description, string? notes, DateTimeOffset nowUtc)

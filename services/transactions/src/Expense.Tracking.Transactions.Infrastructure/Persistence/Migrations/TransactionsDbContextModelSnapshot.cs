@@ -756,6 +756,11 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(16)")
                         .HasColumnName("from_account_scope");
 
+                    b.Property<string>("FromExternalId")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("from_external_id");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
@@ -779,6 +784,11 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(16)")
                         .HasColumnName("to_account_scope");
 
+                    b.Property<string>("ToExternalId")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("to_external_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerUserId", "FromAccountId");
@@ -786,6 +796,12 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerUserId", "OccurredOn");
 
                     b.HasIndex("OwnerUserId", "ToAccountId");
+
+                    b.HasIndex("OwnerUserId", "FromAccountId", "FromExternalId")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerUserId", "ToAccountId", "ToExternalId")
+                        .IsUnique();
 
                     b.ToTable("transfers", (string)null);
                 });

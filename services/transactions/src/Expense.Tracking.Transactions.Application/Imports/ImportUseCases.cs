@@ -31,6 +31,7 @@ public sealed class PreviewImportHandler(
     IAccountsClient accountsClient,
     ITransactionRepository transactions,
     ICardPaymentRepository payments,
+    ITransferRepository transfers,
     IImportBatchRepository batches,
     IRecurrenceRepository recurrences,
     IUnitOfWork unitOfWork,
@@ -82,7 +83,7 @@ public sealed class PreviewImportHandler(
             .Select(l => l.ExternalId!)
             .ToList();
         var existing = await ExternalIds.ExistingAsync(
-            transactions, payments, command.OwnerUserId, command.AccountId, keys, cancellationToken);
+            transactions, payments, transfers, command.OwnerUserId, command.AccountId, keys, cancellationToken);
         // RCN-3: na fatura de cartao, a linha duplicada diz qual lancamento repete (a conciliacao casa por ele).
         var launched = statement.Value.Kind == StatementKind.CreditCard && existing.Count > 0
             ? await transactions.FindTransactionIdsByExternalIdsAsync(command.OwnerUserId, command.AccountId, keys, cancellationToken)
@@ -225,6 +226,7 @@ public sealed class ConfirmImportHandler(
     IImportBatchRepository batches,
     ITransactionRepository transactions,
     ICardPaymentRepository payments,
+    ITransferRepository transfers,
     IRecurrenceRepository recurrences,
     IAccountsClient accountsClient,
     IEventOutbox outbox,
@@ -264,7 +266,7 @@ public sealed class ConfirmImportHandler(
 
             var keys = batch.Lines.Where(l => l.CanBeIncluded && l.ExternalId is not null).Select(l => l.ExternalId!).ToList();
             var alreadyLaunched = await ExternalIds.ExistingAsync(
-                transactions, payments, batch.OwnerUserId, batch.AccountId, keys, cancellationToken);
+                transactions, payments, transfers, batch.OwnerUserId, batch.AccountId, keys, cancellationToken);
 
             var created = batch.Confirm(command.Lines, alreadyLaunched, now);
             if (created.IsFailure)
@@ -424,17 +426,18 @@ public sealed class GetImportHandler(IImportBatchRepository batches, TimeProvide
 
 /// <summary>
 /// INV-11: chaves externas ja usadas na conta, por lancamento ou por pagamento de fatura importado:
-/// reimportar o extrato nao paga a mesma fatura duas vezes.
+/// reimportar o extrato nao paga a mesma fatura duas vezes. TRF-8: nem lanca de novo o que virou transferencia.
 /// </summary>
 internal static class ExternalIds
 {
     public static async Task<IReadOnlySet<string>> ExistingAsync(
-        ITransactionRepository transactions, ICardPaymentRepository payments, Guid ownerUserId, Guid accountId,
-        IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+        ITransactionRepository transactions, ICardPaymentRepository payments, ITransferRepository transfers, Guid ownerUserId,
+        Guid accountId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
         var launched = await transactions.FindExistingExternalIdsAsync(ownerUserId, accountId, keys, cancellationToken);
         var paid = await payments.FindExistingExternalIdsAsync(ownerUserId, accountId, keys, cancellationToken);
-        return paid.Count == 0 ? launched : launched.Union(paid).ToHashSet();
+        var moved = await transfers.FindExistingExternalIdsAsync(ownerUserId, accountId, keys, cancellationToken);
+        return paid.Count == 0 && moved.Count == 0 ? launched : launched.Union(paid).Union(moved).ToHashSet();
     }
 }
 

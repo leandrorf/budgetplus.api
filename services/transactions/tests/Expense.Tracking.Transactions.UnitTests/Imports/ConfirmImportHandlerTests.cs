@@ -80,8 +80,30 @@ public sealed class ConfirmImportHandlerTests
 
     private static ConfirmImportHandler Handler(
         IImportBatchRepository batches, RecordingTransactions transactions, RecordingOutbox outbox, IUnitOfWork unitOfWork) =>
-        new(batches, transactions, new CardPaymentTests.InMemoryPayments(), new NoRecurrences(), new AllAccountsExist(), outbox, unitOfWork,
+        new(batches, transactions, new CardPaymentTests.InMemoryPayments(), new NoTransfers(), new NoRecurrences(), new AllAccountsExist(), outbox, unitOfWork,
             new ImportMetrics(new TestMeterFactory()), new FixedTime());
+
+    /// <summary>TRF-8: nenhuma transferencia guarda chave de extrato.</summary>
+    private sealed class NoTransfers : ITransferRepository
+    {
+        public Task<Expense.Tracking.Transactions.Domain.Transfers.Transfer?> GetAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken) =>
+            Task.FromResult<Expense.Tracking.Transactions.Domain.Transfers.Transfer?>(null);
+
+        public Task<IReadOnlyList<Expense.Tracking.Transactions.Domain.Transfers.Transfer>> ListAsync(
+            Guid ownerUserId, Guid? accountId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Expense.Tracking.Transactions.Domain.Transfers.Transfer>>([]);
+
+        public Task AddAsync(Expense.Tracking.Transactions.Domain.Transfers.Transfer transfer, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public void Remove(Expense.Tracking.Transactions.Domain.Transfers.Transfer transfer)
+        {
+        }
+
+        public Task<IReadOnlySet<string>> FindExistingExternalIdsAsync(
+            Guid ownerUserId, Guid accountId, IReadOnlyCollection<string> externalIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+    }
 
     private sealed class SequenceBatches(params ImportBatch[] sequence) : IImportBatchRepository
     {
