@@ -8,6 +8,18 @@ const PASSWORD = 'Password123!';
 const CLIENT_ID = 'expense-tracking-spa';
 const REDIRECT = 'http://localhost:5173/callback';
 
+// "Hoje" no fuso do app (APP_TIME_ZONE, padrao America/Sao_Paulo), como a SPA e os servicos, nao em UTC nem no fuso
+// da maquina: das 21h a meia-noite de Brasilia a data UTC ja e amanha, e o servidor recusaria datas como futuras ou
+// os passos comparariam o mes errado.
+const APP_TIME_ZONE = process.env.APP_TIME_ZONE ?? 'America/Sao_Paulo';
+const appDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(date);
+const addDays = (iso, days) => new Date(Date.parse(`${iso}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+/** `yyyy-MM` do mes do app mais `offset` meses. */
+const appMonth = (offset = 0) => {
+  const [year, month] = appDay().split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 7);
+};
+
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { console.log(`  ✓ ${msg}`); pass++; } else { console.log(`  ✗ ${msg}`); fail++; } };
@@ -68,7 +80,7 @@ async function main() {
     body: JSON.stringify({
       accountId: account.id, type: 'Expense', paymentMethod: 'Pix',
       description: 'Café E2E', category: 'Alimentacao', amount: 12.5,
-      currency: 'BRL', occurredOn: new Date().toISOString().slice(0, 10),
+      currency: 'BRL', occurredOn: appDay(),
     }),
   });
   const tx = await txRes.json();
@@ -94,7 +106,7 @@ async function main() {
   const budgetCategory = `Smoke ${Date.now()}`;
   const budgetRes = await fetch(`${GATEWAY}/api/budgets`, {
     method: 'POST', headers: auth,
-    body: JSON.stringify({ category: budgetCategory, scope: 'Personal', amount: 1500, startMonth: new Date().toISOString().slice(0, 7) }),
+    body: JSON.stringify({ category: budgetCategory, scope: 'Personal', amount: 1500, startMonth: appMonth() }),
   });
   const budget = await budgetRes.json();
   ok(budgetRes.status === 201 && !!budget.id, `POST /api/budgets criou orcamento (status ${budgetRes.status})`);
@@ -104,7 +116,7 @@ async function main() {
 
   // 9) Vigência e encerramento (BDG-3): o valor muda a partir do mês seguinte e o orçamento é
   // encerrado dois meses depois; cada mês mostra o valor que vale nele.
-  const monthAfter = (n) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
+  const monthAfter = (n) => appMonth(n);
   const amountIn = async (month) => {
     const res = await fetch(`${GATEWAY}/api/budgets?month=${month}`, { headers: auth });
     return (await res.json()).find((b) => b.id === budget.id)?.amount;
@@ -128,7 +140,7 @@ async function main() {
     body: JSON.stringify({
       accountId: account.id, type: 'Expense', paymentMethod: 'Cash',
       description: 'Gasto do orcamento', category: budgetCategory.toUpperCase(), amount: 300,
-      currency: 'BRL', occurredOn: new Date().toISOString().slice(0, 10),
+      currency: 'BRL', occurredOn: appDay(),
     }),
   });
   ok(budgetTxRes.status === 201, `POST /api/transactions na categoria do orcamento (status ${budgetTxRes.status})`);
@@ -143,7 +155,7 @@ async function main() {
     `GET /api/budgets/status reflete o gasto (spent=${status.spent}, remaining=${status.remaining}, status=${status.status}, em ${((Date.now() - statusStarted) / 1000).toFixed(1)} s)`);
 
   // 11) Importação (IMP-4): envia um OFX sintético e lê a prévia; arquivo grande demais é barrado.
-  const day = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+  const day = appDay().replaceAll('-', '');
   const ofx = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'CHARSET:1252', '',
     '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL<BANKTRANLIST>',
     `<STMTTRN><DTPOSTED>${day}<TRNAMT>-42.00<FITID>SMOKE-${Date.now()}-1<MEMO>Smoke import</STMTTRN>`,
@@ -215,7 +227,7 @@ async function main() {
     body: JSON.stringify({
       accountId: account.id, type: 'Expense', paymentMethod: 'CreditCard', creditCardId: card.id,
       description: 'Smoke cartão', category: 'Smoke cartão', amount: 77.7, currency: 'BRL',
-      occurredOn: new Date().toISOString().slice(0, 10),
+      occurredOn: appDay(),
     }),
   });
   ok(cardRes.status === 201 && purchaseRes.status === 201,
@@ -248,7 +260,7 @@ async function main() {
     method: 'POST', headers: auth,
     body: JSON.stringify({
       creditCardId: card.id, invoiceDueMonth: current?.dueMonth, accountId: account.id, amount: 77.7,
-      paidOn: new Date().toISOString().slice(0, 10),
+      paidOn: appDay(),
     }),
   });
   const payment = payRes.status === 201 ? await payRes.json() : {};
@@ -285,7 +297,7 @@ async function main() {
     body: JSON.stringify({
       accountId: account.id, type: 'Expense', paymentMethod, creditCardId, installments,
       description: 'Smoke parcelado', category: 'Smoke cartão', amount: 300, currency: 'BRL',
-      occurredOn: new Date().toISOString().slice(0, 10),
+      occurredOn: appDay(),
     }),
   });
   const parcelRes = await installmentPurchase('CreditCard', card.id, 3);
@@ -301,12 +313,12 @@ async function main() {
     body: JSON.stringify({ name: `PJ E2E ${Date.now()}`, scope: 'Business', taxId: '11.222.333/0001-81' }),
   });
   const pj = await pjRes.json();
-  const month = new Date().toISOString().slice(0, 7);
+  const month = appMonth();
   await fetch(`${GATEWAY}/api/transactions`, {
     method: 'POST', headers: auth,
     body: JSON.stringify({
       accountId: pj.id, type: 'Expense', paymentMethod: 'Boleto', description: 'Smoke contábil; NF 1',
-      category: 'Software', amount: 1234.56, currency: 'BRL', occurredOn: new Date().toISOString().slice(0, 10),
+      category: 'Software', amount: 1234.56, currency: 'BRL', occurredOn: appDay(),
     }),
   });
   const exportRes = await fetch(`${GATEWAY}/api/transactions/accounting-export?month=${month}&accountId=${pj.id}`, { headers: auth });
@@ -369,7 +381,7 @@ async function main() {
       accountId: account.id, type: 'Income', paymentMethod: installments ? 'CreditCard' : 'Pix',
       creditCardId: installments ? card.id : undefined, installments, description: 'Smoke receita',
       category: 'Smoke receita', amount: 99, currency: 'BRL', notes: 'NF smoke',
-      occurredOn: new Date().toISOString().slice(0, 10),
+      occurredOn: appDay(),
     }),
   });
   const incomeRes = await income();
@@ -382,7 +394,7 @@ async function main() {
   // 21) Edicao (LNC-3): PUT com a versao lida; versao antiga = 409; a conta nao muda.
   const editBody = (version, category, accountId = account.id, amount = 10) => JSON.stringify({
     accountId, type: 'Expense', paymentMethod: 'Pix', description: 'Smoke edicao', category,
-    amount, currency: 'BRL', occurredOn: new Date().toISOString().slice(0, 10), version,
+    amount, currency: 'BRL', occurredOn: appDay(), version,
   });
   const toEdit = await (await fetch(`${GATEWAY}/api/transactions`, { method: 'POST', headers: auth, body: editBody(undefined, 'Antes') })).json();
   const putTx = (body) => fetch(`${GATEWAY}/api/transactions/${toEdit.id}`, { method: 'PUT', headers: auth, body });
@@ -425,12 +437,12 @@ async function main() {
   const isoDay = (d) => d.toISOString().slice(0, 10);
   const balanceBefore = await pjBalances();
   const futureBalance = await fetch(`${GATEWAY}/api/accounts/${balanceAcc.id}/opening-balance`, {
-    method: 'PUT', headers: auth, body: JSON.stringify({ amount: 500, date: isoDay(new Date(Date.now() + 3 * 86400000)) }),
+    method: 'PUT', headers: auth, body: JSON.stringify({ amount: 500, date: addDays(appDay(), 3) }),
   });
   const setBalance = await fetch(`${GATEWAY}/api/accounts/${balanceAcc.id}/opening-balance`, {
-    method: 'PUT', headers: auth, body: JSON.stringify({ amount: 500, date: isoDay(new Date()) }),
+    method: 'PUT', headers: auth, body: JSON.stringify({ amount: 500, date: appDay() }),
   });
-  const nextMonthDay = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 10));
+  const nextMonthDay = new Date(`${appMonth(1)}-10T12:00:00Z`);
   const rent = await (await fetch(`${GATEWAY}/api/transactions`, {
     method: 'POST', headers: auth,
     body: JSON.stringify({ accountId: balanceAcc.id, type: 'Expense', paymentMethod: 'Pix', description: 'Smoke saldo',
@@ -455,9 +467,9 @@ async function main() {
   // das duas (pela projecao, com espera); a mesma conta nos dois lados e 400; excluir devolve os saldos.
   // "Hoje" no fuso do app (como a SPA e os servicos), nao em UTC: das 21h a meia-noite de Brasilia a data UTC
   // ja e amanha, e o saldo informado seria recusado como futuro.
-  const appToday = new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIME_ZONE ?? 'America/Sao_Paulo' }).format(new Date());
+  const appToday = appDay();
   // O saldo informado vale no fim do dia (INV-13): informado hoje, ja incluiria a transferencia de hoje. Fica ontem.
-  const appYesterday = new Date(Date.parse(`${appToday}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  const appYesterday = addDays(appToday, -1);
   const newAccount = async (name) => (await (await fetch(`${GATEWAY}/api/accounts`, {
     method: 'POST', headers: auth, body: JSON.stringify({ name: `${name} ${Date.now()}`, scope: 'Personal' }),
   })).json());
@@ -550,23 +562,23 @@ async function main() {
   if (rule.id) await fetch(`${GATEWAY}/api/transactions/recurrences/${rule.id}`, { method: 'DELETE', headers: auth });
 
   // 24b) Reajuste anual (RJT-4): regra de um ano atras com aniversario neste mes; aplicado uma vez so.
-  const nowDate = new Date();
-  const thisMonth = isoDay(nowDate).slice(0, 7);
+  const thisMonth = appMonth();
+  const [appYear, appMonthNumber] = thisMonth.split('-').map(Number);
   const adjRes = await fetch(`${GATEWAY}/api/transactions/recurrences`, {
     method: 'POST', headers: auth,
     body: JSON.stringify({ accountId: account.id, type: 'Expense', paymentMethod: 'Boleto', description: 'Smoke reajuste',
       category: 'Smoke reajuste', amount: 1000, currency: 'BRL', frequency: 'Monthly',
-      startsOn: `${nowDate.getFullYear() - 1}-${thisMonth.slice(5)}-01`,
-      adjustment: { anniversaryMonth: nowDate.getMonth() + 1, kind: 'Fixed', rate: 10 } }),
+      startsOn: `${appYear - 1}-${thisMonth.slice(5)}-01`,
+      adjustment: { anniversaryMonth: appMonthNumber, kind: 'Fixed', rate: 10 } }),
   });
   const adjRule = adjRes.status === 201 ? await adjRes.json() : {};
   const adjustUrl = `${GATEWAY}/api/transactions/recurrences/${adjRule.id}/adjustments`;
   const appliedRes = await fetch(adjustUrl, {
-    method: 'POST', headers: auth, body: JSON.stringify({ year: nowDate.getFullYear(), rate: 10, version: adjRule.version }),
+    method: 'POST', headers: auth, body: JSON.stringify({ year: appYear, rate: 10, version: adjRule.version }),
   });
   const applied = appliedRes.status === 200 ? await appliedRes.json() : {};
   const reapply = (await fetch(adjustUrl, {
-    method: 'POST', headers: auth, body: JSON.stringify({ year: nowDate.getFullYear(), rate: 10, version: applied.version }),
+    method: 'POST', headers: auth, body: JSON.stringify({ year: appYear, rate: 10, version: applied.version }),
   })).status;
   const adjusted = applied.amounts?.find((a) => a.fromPeriod === thisMonth)?.amount;
   ok(adjRes.status === 201 && adjRule.pendingAdjustment?.suggestedAmount === 1100 && appliedRes.status === 200
@@ -579,8 +591,8 @@ async function main() {
     method: 'POST', headers: auth,
     body: JSON.stringify({ accountId: account.id, type: 'Expense', paymentMethod: 'Boleto', description: 'Smoke reajuste indice',
       category: 'Smoke reajuste', amount: 1000, currency: 'BRL', frequency: 'Monthly',
-      startsOn: `${nowDate.getFullYear() - 1}-${thisMonth.slice(5)}-01`,
-      adjustment: { anniversaryMonth: nowDate.getMonth() + 1, kind: 'Index', index: 'IPCA' } }),
+      startsOn: `${appYear - 1}-${thisMonth.slice(5)}-01`,
+      adjustment: { anniversaryMonth: appMonthNumber, kind: 'Index', index: 'IPCA' } }),
   });
   const idxRule = idxRes.status === 201 ? await idxRes.json() : {};
   const idxPending = idxRule.pendingAdjustment ?? {};
@@ -591,7 +603,7 @@ async function main() {
 
   // 24d) Fatura do cartao em OFX (RCN-3): o lote guarda o total e o periodo declarados, e reimportar diz
   // qual lancamento cada linha duplicada repete. Desfeito no fim (nao mexe nos passos seguintes).
-  const ccDay = isoDay(new Date()).replaceAll('-', '');
+  const ccDay = appDay().replaceAll('-', '');
   const ccOfx = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', '',
     '<OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>BRL<BANKTRANLIST>',
     `<DTSTART>${ccDay}<DTEND>${ccDay}`,
@@ -613,7 +625,7 @@ async function main() {
   const ccAgain = await (await uploadCard()).json().catch(() => ({}));
   const ccLaunched = ccConfirmed.lines?.[0]?.transactionId;
   const ccDuplicateOf = ccAgain.lines?.[0]?.duplicateOf;
-  ok(ccRes.status === 201 && ccBatch.statedTotal === 61.1 && ccBatch.statementEnd === isoDay(new Date())
+  ok(ccRes.status === 201 && ccBatch.statedTotal === 61.1 && ccBatch.statementEnd === appDay()
     && ccLaunched && ccDuplicateOf === ccLaunched,
     `fatura OFX: total declarado ${ccBatch.statedTotal}, fim ${ccBatch.statementEnd}; reimportada aponta o lancamento (${ccDuplicateOf === ccLaunched})`);
   // RCN-4: a conciliacao com o arquivo le o lote no transactions (token do usuario) e casa a linha pela chave.
@@ -739,7 +751,7 @@ async function main() {
   });
   const objective = objectiveRes.status === 201 ? await objectiveRes.json() : {};
   const contribute = (amount) => fetch(`${GATEWAY}/api/goals/objectives/${objective.id}/contributions`, {
-    method: 'POST', headers: auth, body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), amount }),
+    method: 'POST', headers: auth, body: JSON.stringify({ date: appDay(), amount }),
   });
   const depositRes = await contribute(300);
   const afterDeposit = depositRes.status === 200 ? await depositRes.json() : {};
@@ -754,7 +766,7 @@ async function main() {
     `ritmo do objetivo: falta ${afterDeposit.missing}, ritmo ${afterDeposit.pace}, chegada ${afterDeposit.expectedArrival}, ${afterDeposit.situation}`);
 
   // 25) Avisos (NTF-2): uma saida recorrente que vence amanha vira aviso; pulada, o aviso some.
-  const tomorrow = isoDay(new Date(Date.now() + 86400000));
+  const tomorrow = addDays(appDay(), 1);
   const dueRule = await (await fetch(`${GATEWAY}/api/transactions/recurrences`, {
     method: 'POST', headers: auth,
     body: JSON.stringify({ accountId: account.id, type: 'Expense', paymentMethod: 'Boleto', description: 'Smoke aviso',
