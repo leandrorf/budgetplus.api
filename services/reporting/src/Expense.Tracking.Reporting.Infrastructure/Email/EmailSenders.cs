@@ -1,4 +1,5 @@
 using Expense.Tracking.Reporting.Application.Reminders;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -28,7 +29,8 @@ internal sealed class SmtpEmailSender(SmtpOptions options) : IEmailSender
             await client.AuthenticateAsync(options.User, options.Password ?? string.Empty, cancellationToken);
         }
 
-        await client.SendAsync(mime, cancellationToken);
+        // MailKit 5: o envio recebe um SendRequest (a mensagem e, opcionalmente, remetente e destinatarios do envelope).
+        await client.SendAsync(new SendRequest(mime), cancellationToken);
         await client.DisconnectAsync(quit: true, cancellationToken);
     }
 }
