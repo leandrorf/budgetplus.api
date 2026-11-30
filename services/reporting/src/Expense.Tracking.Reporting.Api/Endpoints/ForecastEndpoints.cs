@@ -24,6 +24,20 @@ public static class ForecastEndpoints
         .WithTags("Reports")
         .RequireAuthorization(AuthenticationSetup.ReadPolicy);
 
+        // TRF-3 (ADR-0016, regra 12): saldo hoje de cada conta do dono (nulo sem saldo informado).
+        app.MapGet("/reports/account-balances", async (
+            ClaimsPrincipal user, GetAccountBalancesHandler handler, CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue("sub"), out var ownerUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            return Results.Ok(await handler.HandleAsync(ownerUserId, ct));
+        })
+        .WithTags("Reports")
+        .RequireAuthorization(AuthenticationSetup.ReadPolicy);
+
         return app;
     }
 }

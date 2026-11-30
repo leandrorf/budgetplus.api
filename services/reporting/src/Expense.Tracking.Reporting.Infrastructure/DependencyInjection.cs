@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<InvoiceReconciliationHandler>();
         services.AddScoped<GetCardLimitsHandler>();
         services.AddScoped<GetCashForecastHandler>();
+        services.AddScoped<GetAccountBalancesHandler>();
         services.AddScoped<GetRemindersHandler>();
         services.AddScoped<IReminderStore, ReminderStore>();
         services.AddScoped<DismissReminderHandler>();

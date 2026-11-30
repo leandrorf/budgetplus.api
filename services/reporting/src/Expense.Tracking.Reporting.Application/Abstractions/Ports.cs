@@ -2,6 +2,7 @@ using Expense.Tracking.Reporting.Application.Forecast;
 using Expense.Tracking.Reporting.Application.Invoices;
 using Expense.Tracking.Reporting.Application.Projection;
 using Expense.Tracking.Reporting.Domain.Budgets;
+using Expense.Tracking.Reporting.Domain.Forecast;
 using Expense.Tracking.Reporting.Domain.Projection;
 using Expense.Tracking.Reporting.Domain.Reports;
 
@@ -31,6 +32,14 @@ public interface IProjectionQueries
 
     /// <summary>INV-8: lancamentos do dono fora do cartao, entre as datas (inclusive).</summary>
     Task<IReadOnlyList<CashMovementRecord>> GetCashMovementsAsync(
+        Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>TRF-3: transferencias do dono entre as datas (inclusive).</summary>
+    Task<IReadOnlyList<TransferRecord>> GetTransfersAsync(
+        Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>TRF-3: pagamentos de fatura do dono (de qualquer cartao) feitos entre as datas (inclusive).</summary>
+    Task<IReadOnlyList<AccountInvoicePayment>> GetAccountPaymentsAsync(
         Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 }
 
@@ -82,6 +91,13 @@ public interface IProjectionStore
     void AddPayment(ProjectedCardPayment payment);
 
     void RemovePayment(ProjectedCardPayment payment);
+
+    /// <summary>TRF-3: transferencia projetada, inclusive uma adicionada no lote atual.</summary>
+    Task<ProjectedTransfer?> FindTransferAsync(Guid transferId, CancellationToken cancellationToken);
+
+    void AddTransfer(ProjectedTransfer transfer);
+
+    void RemoveTransfer(ProjectedTransfer transfer);
 
     /// <summary>REC-4: regra projetada, inclusive uma adicionada no lote atual.</summary>
     Task<ProjectedRecurrence?> FindRecurrenceAsync(Guid recurrenceId, CancellationToken cancellationToken);

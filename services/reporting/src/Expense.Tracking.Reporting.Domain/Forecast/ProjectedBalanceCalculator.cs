@@ -56,6 +56,25 @@ public static class ProjectedBalanceCalculator
             .ToList();
     }
 
+    /// <summary>
+    /// TRF-3 (ADR-0016, regra 12): saldo de uma conta no fim de <paramref name="day"/>. Saldo informado,
+    /// mais entradas e menos saidas fora do cartao (lancamentos e transferencias), menos os pagamentos de
+    /// fatura feitos dela, de <b>depois</b> do dia informado ate <paramref name="day"/>, inclusive. Fatura a
+    /// vencer nao entra: ainda nao saiu da conta.
+    /// </summary>
+    public static decimal BalanceOn(
+        AccountOpeningBalance account, DateOnly day,
+        IEnumerable<AccountCashMovement> movements, IEnumerable<AccountInvoicePayment> payments)
+    {
+        var flows = movements
+            .Where(m => m.AccountId == account.AccountId && m.OccurredOn > account.On && m.OccurredOn <= day)
+            .Sum(m => m.IsIncome ? m.Amount : -m.Amount);
+        var paid = payments
+            .Where(p => p.AccountId == account.AccountId && p.PaidOn > account.On && p.PaidOn <= day)
+            .Sum(p => p.Amount);
+        return account.Amount + flows - paid;
+    }
+
     private static decimal BalanceOf(
         AccountOpeningBalance account, DateOnly endOfMonth, DateOnly month, DateOnly firstMonth,
         IEnumerable<AccountCashMovement> cash, IEnumerable<AccountInvoicePayment> paid, IEnumerable<AccountInvoiceDue> due)

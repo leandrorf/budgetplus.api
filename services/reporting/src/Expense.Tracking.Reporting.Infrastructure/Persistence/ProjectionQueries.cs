@@ -86,6 +86,20 @@ internal sealed class ProjectionQueries(ReportingDbContext dbContext) : IProject
             .Select(t => new CashMovementRecord(t.TransactionType, t.Amount, t.OccurredOn, t.AccountScope, t.AccountId))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<TransferRecord>> GetTransfersAsync(
+        Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await dbContext.Transfers.AsNoTracking()
+            .Where(t => t.OwnerUserId == ownerUserId && t.OccurredOn >= from && t.OccurredOn <= to)
+            .Select(t => new TransferRecord(t.FromAccountId, t.FromAccountScope, t.ToAccountId, t.ToAccountScope, t.Amount, t.OccurredOn))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AccountInvoicePayment>> GetAccountPaymentsAsync(
+        Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await dbContext.CardPayments.AsNoTracking()
+            .Where(p => p.OwnerUserId == ownerUserId && p.PaidOn >= from && p.PaidOn <= to)
+            .Select(p => new AccountInvoicePayment(p.AccountId, p.Amount, p.PaidOn))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<CategoryUsage>> GetCategoryUsageAsync(Guid ownerUserId, CancellationToken cancellationToken)
     {
         var rows = await dbContext.Transactions.AsNoTracking()

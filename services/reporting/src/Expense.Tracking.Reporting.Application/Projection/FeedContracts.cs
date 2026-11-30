@@ -38,6 +38,8 @@ public static class FeedEventTypes
     public const string RecurrenceDeleted = "RecurrenceDeleted";
     public const string RecurrenceOccurrenceClosed = "RecurrenceOccurrenceClosed";
     public const string RecurrenceOccurrenceReopened = "RecurrenceOccurrenceReopened";
+    public const string TransferRegistered = "TransferRegistered";
+    public const string TransferDeleted = "TransferDeleted";
 
     /// <summary>Versao mais nova que o reporting le de cada tipo; as anteriores continuam valendo.</summary>
     public static int SupportedVersionOf(string eventType) => eventType is TransactionRegistered or RecurrenceSaved ? 2 : 1;
@@ -104,6 +106,25 @@ public sealed record CardInvoicePaidV1(
 
 /// <summary>Payload v1 do <c>CardInvoicePaymentDeleted</c> (INV-6).</summary>
 public sealed record CardInvoicePaymentDeletedV1(Guid PaymentId, Guid OwnerUserId, Guid CreditCardId);
+
+/// <summary>
+/// Payload v1 do <c>TransferRegistered</c> (TRF-2, ADR-0016, regra 4): transferencia entre duas contas do
+/// dono, com o escopo de cada uma lido do accounts no registro. Nao e lancamento.
+/// </summary>
+public sealed record TransferRegisteredV1(
+    Guid TransferId,
+    Guid OwnerUserId,
+    Guid FromAccountId,
+    string? FromAccountScope,
+    Guid ToAccountId,
+    string? ToAccountScope,
+    decimal Amount,
+    string Currency,
+    DateOnly OccurredOn,
+    string? Description);
+
+/// <summary>Payload v1 do <c>TransferDeleted</c> (TRF-2).</summary>
+public sealed record TransferDeletedV1(Guid TransferId, Guid OwnerUserId);
 
 /// <summary>
 /// Payload v1 do <c>TransactionUpdated</c> (LNC-3, ADR-0007): o estado completo do lancamento depois

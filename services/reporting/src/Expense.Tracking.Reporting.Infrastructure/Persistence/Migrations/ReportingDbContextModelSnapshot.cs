@@ -16,7 +16,7 @@ namespace Expense.Tracking.Reporting.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             modelBuilder.Entity("Expense.Tracking.Reporting.Domain.Budgets.Budget", b =>
@@ -481,6 +481,66 @@ namespace Expense.Tracking.Reporting.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_projected_transactions_owner_date");
 
                     b.ToTable("projected_transactions", (string)null);
+                });
+
+            modelBuilder.Entity("Expense.Tracking.Reporting.Domain.Projection.ProjectedTransfer", b =>
+                {
+                    b.Property<Guid>("TransferId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("transfer_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("FromAccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("from_account_id");
+
+                    b.Property<string>("FromAccountScope")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("from_account_scope");
+
+                    b.Property<long>("LastEventSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_event_sequence");
+
+                    b.Property<DateTime>("OccurredOn")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("occurred_on");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid>("ToAccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("to_account_id");
+
+                    b.Property<string>("ToAccountScope")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("to_account_scope");
+
+                    b.HasKey("TransferId");
+
+                    b.HasIndex("OwnerUserId", "OccurredOn")
+                        .HasDatabaseName("ix_projected_transfers_owner_date");
+
+                    b.ToTable("projected_transfers", (string)null);
                 });
 
             modelBuilder.Entity("Expense.Tracking.Reporting.Domain.Reminders.ReminderDismissal", b =>

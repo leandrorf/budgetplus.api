@@ -270,13 +270,13 @@ public sealed class AccountsCardDirectoryListTests
     }
 
     [Fact]
-    public async Task ListAccounts_ReadsScopeAndOpeningBalance_ForwardingTheToken()
+    public async Task ListAccounts_ReadsScopeOpeningBalanceAndCurrency_ForwardingTheToken()
     {
         var (pf, pj) = (Guid.NewGuid(), Guid.NewGuid());
         var handler = new RoutedAccounts(new Dictionary<string, string>
         {
             ["/accounts"] = $$"""
-                [{"id":"{{pf}}","scope":"Personal","isActive":true,"openingBalance":-12.5,"openingBalanceOn":"2026-11-10"},
+                [{"id":"{{pf}}","scope":"Personal","isActive":true,"openingBalance":-12.5,"openingBalanceOn":"2026-11-10","currency":"BRL"},
                  {"id":"{{pj}}","scope":"Business","isActive":false,"openingBalance":null,"openingBalanceOn":null}]
                 """,
         });
@@ -286,7 +286,7 @@ public sealed class AccountsCardDirectoryListTests
         var accounts = await directory.ListAccountsAsync(CancellationToken.None);
 
         Assert.Equal(
-            [new Expense.Tracking.Reporting.Application.Forecast.AccountInfo(pf, "Personal", true, -12.5m, new DateOnly(2026, 11, 10)),
+            [new Expense.Tracking.Reporting.Application.Forecast.AccountInfo(pf, "Personal", true, -12.5m, new DateOnly(2026, 11, 10), "BRL"),
              new Expense.Tracking.Reporting.Application.Forecast.AccountInfo(pj, "Business", false, null, null)],
             accounts);
         Assert.Equal("Bearer abc", Assert.Single(handler.Authorizations));

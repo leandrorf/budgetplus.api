@@ -53,10 +53,12 @@ public sealed class CardRegistry
 
     /// <summary>INV-13: conta do usuario, com ou sem saldo informado.</summary>
     public AccountInfo AddAccount(
-        Guid owner, string scope = "Personal", decimal? openingBalance = null, string? openingBalanceOn = null, bool isActive = true)
+        Guid owner, string scope = "Personal", decimal? openingBalance = null, string? openingBalanceOn = null, bool isActive = true,
+        string currency = "BRL")
     {
         var account = new AccountInfo(Guid.NewGuid(), scope, isActive, openingBalance,
-            openingBalanceOn is null ? null : DateOnly.Parse(openingBalanceOn, System.Globalization.CultureInfo.InvariantCulture));
+            openingBalanceOn is null ? null : DateOnly.Parse(openingBalanceOn, System.Globalization.CultureInfo.InvariantCulture),
+            currency);
         _accounts[account.Id] = (owner, account);
         return account;
     }

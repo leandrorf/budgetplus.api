@@ -119,6 +119,16 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
                 await ApplyCardInvoicePaymentDeletedAsync(Read<CardInvoicePaymentDeletedV1>(feedEvent), cancellationToken);
                 return true;
 
+            case FeedEventTypes.TransferRegistered:
+                EnsureSupported(feedEvent);
+                await ApplyTransferRegisteredAsync(feedEvent, Read<TransferRegisteredV1>(feedEvent), cancellationToken);
+                return true;
+
+            case FeedEventTypes.TransferDeleted:
+                EnsureSupported(feedEvent);
+                await ApplyTransferDeletedAsync(Read<TransferDeletedV1>(feedEvent), cancellationToken);
+                return true;
+
             case FeedEventTypes.RecurrenceSaved:
                 EnsureSupported(feedEvent);
                 await ApplyRecurrenceSavedAsync(feedEvent, ReadRecurrenceSaved(feedEvent), cancellationToken);
@@ -254,6 +264,37 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
         if (row is not null)
         {
             store.RemovePayment(row);
+        }
+    }
+
+    // TRF-3 (ADR-0016): upsert pelo id da transferencia, como o pagamento de fatura (reler nao duplica).
+    private async Task ApplyTransferRegisteredAsync(FeedEvent feedEvent, TransferRegisteredV1 e, CancellationToken cancellationToken)
+    {
+        var row = await store.FindTransferAsync(e.TransferId, cancellationToken);
+        if (row is null)
+        {
+            row = new ProjectedTransfer { TransferId = e.TransferId };
+            store.AddTransfer(row);
+        }
+
+        row.OwnerUserId = e.OwnerUserId;
+        row.FromAccountId = e.FromAccountId;
+        row.FromAccountScope = e.FromAccountScope;
+        row.ToAccountId = e.ToAccountId;
+        row.ToAccountScope = e.ToAccountScope;
+        row.Amount = e.Amount;
+        row.Currency = e.Currency;
+        row.OccurredOn = e.OccurredOn;
+        row.Description = e.Description;
+        row.LastEventSequence = feedEvent.Sequence;
+    }
+
+    private async Task ApplyTransferDeletedAsync(TransferDeletedV1 e, CancellationToken cancellationToken)
+    {
+        var row = await store.FindTransferAsync(e.TransferId, cancellationToken);
+        if (row is not null)
+        {
+            store.RemoveTransfer(row);
         }
     }
 

@@ -106,6 +106,27 @@ public sealed class FakeEventFeed : IEventFeedClient
     public FeedEvent InvoicePaymentDeleted(Guid paymentId, Guid ownerUserId, Guid cardId) =>
         Append(FeedEventTypes.CardInvoicePaymentDeleted, paymentId, ownerUserId, new { paymentId, ownerUserId, creditCardId = cardId });
 
+    /// <summary>TRF-3 (ADR-0016): transferencia entre duas contas do dono (<c>TransferRegistered</c> v1).</summary>
+    public FeedEvent Transfer(
+        Guid transferId, Guid ownerUserId, Guid fromAccountId, Guid toAccountId, decimal amount, string occurredOn,
+        string fromAccountScope = "Personal", string toAccountScope = "Personal") =>
+        Append(FeedEventTypes.TransferRegistered, transferId, ownerUserId, new
+        {
+            transferId,
+            ownerUserId,
+            fromAccountId,
+            fromAccountScope,
+            toAccountId,
+            toAccountScope,
+            amount,
+            currency = "BRL",
+            occurredOn,
+            description = "Transferencia",
+        });
+
+    public FeedEvent TransferDeleted(Guid transferId, Guid ownerUserId) =>
+        Append(FeedEventTypes.TransferDeleted, transferId, ownerUserId, new { transferId, ownerUserId });
+
     /// <summary>REC-2: regra de recorrencia criada ou editada (<c>RecurrenceSaved</c> v1).</summary>
     public FeedEvent RecurrenceSaved(
         Guid recurrenceId, Guid ownerUserId, decimal amount, string startsOn, string scope = "Personal",

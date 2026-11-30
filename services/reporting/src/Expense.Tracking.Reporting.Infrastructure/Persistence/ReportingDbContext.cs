@@ -22,6 +22,8 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
 
     public DbSet<ProjectedCardPayment> CardPayments => Set<ProjectedCardPayment>();
 
+    public DbSet<ProjectedTransfer> Transfers => Set<ProjectedTransfer>();
+
     public DbSet<ProjectedRecurrence> Recurrences => Set<ProjectedRecurrence>();
 
     public DbSet<ProjectedRecurrenceOccurrence> RecurrenceOccurrences => Set<ProjectedRecurrenceOccurrence>();
@@ -83,6 +85,26 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
             b.Property(p => p.PaidOn).HasColumnName("paid_on").IsRequired();
             b.Property(p => p.LastEventSequence).HasColumnName("last_event_sequence").IsRequired();
             b.HasIndex(p => new { p.OwnerUserId, p.CreditCardId }).HasDatabaseName("ix_projected_card_payments_owner_card");
+        });
+
+        // TRF-3 (ADR-0016): transferencias entre contas, fora dos lancamentos projetados.
+        modelBuilder.Entity<ProjectedTransfer>(b =>
+        {
+            b.ToTable("projected_transfers");
+            b.HasKey(t => t.TransferId);
+            b.Property(t => t.TransferId).HasColumnName("transfer_id").ValueGeneratedNever();
+            b.Property(t => t.OwnerUserId).HasColumnName("owner_user_id").IsRequired();
+            b.Property(t => t.FromAccountId).HasColumnName("from_account_id").IsRequired();
+            b.Property(t => t.FromAccountScope).HasColumnName("from_account_scope").HasMaxLength(16);
+            b.Property(t => t.ToAccountId).HasColumnName("to_account_id").IsRequired();
+            b.Property(t => t.ToAccountScope).HasColumnName("to_account_scope").HasMaxLength(16);
+            b.Property(t => t.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
+            b.Property(t => t.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
+            b.Property(t => t.OccurredOn).HasColumnName("occurred_on").IsRequired();
+            b.Property(t => t.Description).HasColumnName("description").HasMaxLength(120);
+            b.Property(t => t.LastEventSequence).HasColumnName("last_event_sequence").IsRequired();
+            // Saldo das contas (TRF-3) e previsao: por dono e periodo.
+            b.HasIndex(t => new { t.OwnerUserId, t.OccurredOn }).HasDatabaseName("ix_projected_transfers_owner_date");
         });
 
         // REC-4 (ADR-0008): regras de recorrencia e periodos fechados, so para a previsao.

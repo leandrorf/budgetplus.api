@@ -445,6 +445,11 @@ async function main() {
   }
   ok(futureBalance.status === 400 && setBalance.status === 200 && balanceDiff[0] === 500 && balanceDiff[1] === 380,
     `PUT /api/accounts/{id}/opening-balance (status ${setBalance.status}; data futura = ${futureBalance.status}); previsao PJ ganha ${balanceDiff.join(' e ')}`);
+  // 23b) Saldo hoje de cada conta (TRF-3, ADR-0016 regra 12): o informado hoje, sem o aluguel do mes que vem.
+  const balancesRes = await fetch(`${GATEWAY}/api/reports/account-balances`, { headers: auth });
+  const todayBalance = ((balancesRes.status === 200 ? await balancesRes.json() : []).find((b) => b.accountId === balanceAcc.id)) ?? {};
+  ok(balancesRes.status === 200 && todayBalance.balance === 500 && /^\d{4}-\d{2}-\d{2}$/.test(todayBalance.asOf ?? ''),
+    `GET /api/reports/account-balances: saldo hoje ${todayBalance.balance} em ${todayBalance.asOf} (status ${balancesRes.status})`);
   await fetch(`${GATEWAY}/api/accounts/${balanceAcc.id}/opening-balance`, { method: 'DELETE', headers: auth });
   if (rent.id) await fetch(`${GATEWAY}/api/transactions/${rent.id}`, { method: 'DELETE', headers: auth });
 

@@ -40,8 +40,27 @@ public sealed record RecurrenceRecord(
         RecurrenceAmounts.ForForecast(Amounts ?? [], Amount, period, estimate);
 }
 
-/// <summary>INV-13: conta como o accounts a devolve ao dono (so o que a previsao usa).</summary>
-public sealed record AccountInfo(Guid Id, string? Scope, bool IsActive, decimal? OpeningBalance, DateOnly? OpeningBalanceOn);
+/// <summary>
+/// TRF-3 (ADR-0016): transferencia entre duas contas do dono, lida da projecao. Para o saldo, sai da
+/// origem e entra no destino na data.
+/// </summary>
+public sealed record TransferRecord(
+    Guid FromAccountId, string? FromAccountScope, Guid ToAccountId, string? ToAccountScope, decimal Amount, DateOnly OccurredOn)
+{
+    /// <summary>Os dois movimentos de caixa da transferencia: saida na origem, entrada no destino.</summary>
+    public IEnumerable<AccountCashMovement> AccountMovements() =>
+    [
+        new AccountCashMovement(FromAccountId, IsIncome: false, Amount, OccurredOn),
+        new AccountCashMovement(ToAccountId, IsIncome: true, Amount, OccurredOn),
+    ];
+}
+
+/// <summary>
+/// INV-13: conta como o accounts a devolve ao dono (so o que a previsao usa). TRF-3: com a moeda, para o
+/// saldo hoje de cada conta.
+/// </summary>
+public sealed record AccountInfo(
+    Guid Id, string? Scope, bool IsActive, decimal? OpeningBalance, DateOnly? OpeningBalanceOn, string? Currency = null);
 
 /// <param name="Balance">INV-13: saldo projetado no fim do mes; nulo sem conta com saldo informado no escopo.</param>
 /// <param name="RecurringIncome">REC-4: parte das entradas que vem de recorrencias ainda nao lancadas.</param>
@@ -99,6 +118,9 @@ public sealed class GetCashForecastHandler(
         var from = openings.Count == 0 ? first : Min(first, openings.Min(o => o.On).AddDays(1));
 
         var cash = await projection.GetCashMovementsAsync(ownerUserId, from, last, cancellationToken);
+        // TRF-3 (ADR-0016, regra 5): a transferencia so move o saldo das contas; o fluxo do mes por escopo
+        // nao a conhece (a linha entre PF e PJ e a TRF-4).
+        var transfers = await projection.GetTransfersAsync(ownerUserId, from, last, cancellationToken);
         var movements = cash
             .Where(m => m.OccurredOn >= first)
             .Select(m => new CashMovement(m.AccountScope, m.TransactionType == "Income", m.Amount, m.OccurredOn));
@@ -129,7 +151,8 @@ public sealed class GetCashForecastHandler(
         var balances = ProjectedBalanceCalculator.Calculate(
             first, months, openings,
             cash.Select(m => new AccountCashMovement(m.AccountId, m.TransactionType == "Income", m.Amount, m.OccurredOn))
-                .Concat(recurring.AccountMovements),
+                .Concat(recurring.AccountMovements)
+                .Concat(transfers.SelectMany(t => t.AccountMovements())),
             payments, invoicesDue);
 
         return new CashForecastDto(

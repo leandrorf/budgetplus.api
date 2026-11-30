@@ -91,4 +91,73 @@ public sealed class ProjectedBalanceCalculatorTests
 
         Assert.All(months, m => Assert.Equal(((decimal?)null, (decimal?)null, (decimal?)null), (m.Personal, m.Business, m.Total)));
     }
+
+    // ---------- TRF-3 (ADR-0016): transferencias e saldo hoje de cada conta ----------
+
+    private static readonly Guid Savings = Guid.NewGuid();
+
+    private static AccountCashMovement[] Transfer(Guid from, Guid to, decimal amount, DateOnly on) =>
+        [new(from, IsIncome: false, amount, on), new(to, IsIncome: true, amount, on)];
+
+    [Fact]
+    public void Transfer_InTheSameScope_MovesTheAccounts_AndKeepsTheScopeBalance()
+    {
+        var informed = new DateOnly(2026, 11, 30);
+        AccountOpeningBalance[] openings =
+        [
+            new(Pf, ForecastScopes.Personal, 5000m, informed),
+            new(Savings, ForecastScopes.Personal, 0m, informed),
+        ];
+        var transfer = Transfer(Pf, Savings, 1000m, new DateOnly(2026, 12, 2));
+
+        var without = Calculate(openings);
+        var with = Calculate(openings, transfer);
+
+        Assert.Equal(without.Select(m => m.Personal), with.Select(m => m.Personal));
+        Assert.Equal([5000m, 5000m, 5000m], with.Select(m => m.Personal));
+        var day = new DateOnly(2026, 12, 2);
+        Assert.Equal(4000m, ProjectedBalanceCalculator.BalanceOn(openings[0], day, transfer, []));
+        Assert.Equal(1000m, ProjectedBalanceCalculator.BalanceOn(openings[1], day, transfer, []));
+    }
+
+    [Fact]
+    public void Transfer_BetweenScopes_MovesTheScopeBalances_AndKeepsTheTotal()
+    {
+        var informed = new DateOnly(2026, 11, 30);
+        AccountOpeningBalance[] openings =
+        [
+            new(Pj, ForecastScopes.Business, 20000m, informed),
+            new(Pf, ForecastScopes.Personal, 1000m, informed),
+        ];
+
+        var months = Calculate(openings, Transfer(Pj, Pf, 8000m, new DateOnly(2026, 12, 5)));
+
+        Assert.Equal([1000m, 9000m, 9000m], months.Select(m => m.Personal));
+        Assert.Equal([20000m, 12000m, 12000m], months.Select(m => m.Business));
+        Assert.All(months, m => Assert.Equal(21000m, m.Total));
+    }
+
+    [Fact]
+    public void BalanceOn_CountsOnlyThisAccount_AfterTheInformedDay_UpToTheDay_AndLeavesInvoicesToCome()
+    {
+        var opening = new AccountOpeningBalance(Pf, ForecastScopes.Personal, 3000m, new DateOnly(2026, 11, 10));
+        AccountCashMovement[] movements =
+        [
+            new(Pf, IsIncome: false, 999m, new DateOnly(2026, 11, 10)), // no dia informado: ja esta no saldo
+            new(Pf, IsIncome: true, 500m, new DateOnly(2026, 11, 15)),
+            new(Pf, IsIncome: false, 200m, new DateOnly(2026, 11, 20)), // hoje: entra
+            new(Pf, IsIncome: false, 700m, new DateOnly(2026, 11, 21)), // data futura: fica fora
+            new(Savings, IsIncome: false, 50m, new DateOnly(2026, 11, 15)), // outra conta
+        ];
+        AccountInvoicePayment[] payments =
+        [
+            new(Pf, 400m, new DateOnly(2026, 11, 18)),
+            new(Pf, 900m, new DateOnly(2026, 11, 25)), // futuro
+            new(Savings, 100m, new DateOnly(2026, 11, 18)),
+        ];
+
+        var balance = ProjectedBalanceCalculator.BalanceOn(opening, new DateOnly(2026, 11, 20), movements, payments);
+
+        Assert.Equal(3000m + 500m - 200m - 400m, balance);
+    }
 }

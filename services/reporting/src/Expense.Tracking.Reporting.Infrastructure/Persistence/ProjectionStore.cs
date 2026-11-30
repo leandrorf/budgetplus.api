@@ -33,6 +33,13 @@ internal sealed class ProjectionStore(ReportingDbContext dbContext) : IProjectio
 
     public void RemovePayment(ProjectedCardPayment payment) => dbContext.CardPayments.Remove(payment);
 
+    public async Task<ProjectedTransfer?> FindTransferAsync(Guid transferId, CancellationToken cancellationToken) =>
+        await dbContext.Transfers.FindAsync([transferId], cancellationToken);
+
+    public void AddTransfer(ProjectedTransfer transfer) => dbContext.Transfers.Add(transfer);
+
+    public void RemoveTransfer(ProjectedTransfer transfer) => dbContext.Transfers.Remove(transfer);
+
     public async Task<ProjectedRecurrence?> FindRecurrenceAsync(Guid recurrenceId, CancellationToken cancellationToken) =>
         await dbContext.Recurrences.FindAsync([recurrenceId], cancellationToken);
 

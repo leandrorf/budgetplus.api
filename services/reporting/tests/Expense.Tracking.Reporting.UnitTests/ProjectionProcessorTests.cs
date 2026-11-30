@@ -252,6 +252,63 @@ public sealed class ProjectionProcessorTests
             paidOn = "2026-12-15",
         });
 
+    // ---------- TRF-3 (ADR-0016): transferencias entre contas ----------
+
+    [Fact]
+    public async Task TransferRegistered_IsAnUpsertOutsideTheTransactions_AndDeletionRemovesIt()
+    {
+        var feed = new Feed();
+        var store = new Store();
+        var (transfer, from, to) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var registered = TransferRegistered(feed, transfer, from, "Business", to, "Personal", 8000m, "2026-12-05");
+        feed.Redeliver(registered);
+
+        await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+        store.Checkpoint = 0; // reconstrucao: reaplicar nao duplica
+        await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+
+        var row = Assert.Single(store.Transfers.Values);
+        Assert.Equal((from, "Business", to, "Personal", 8000m, "BRL", new DateOnly(2026, 12, 5), "Pro-labore"),
+            (row.FromAccountId, row.FromAccountScope, row.ToAccountId, row.ToAccountScope, row.Amount, row.Currency,
+                row.OccurredOn, row.Description));
+        Assert.Empty(store.Rows); // nunca vira lancamento: Resumo, orcamentos e sugestoes nao a veem
+
+        feed.Raw(FeedEventTypes.TransferDeleted, 1, new { transferId = transfer, ownerUserId = Guid.Empty });
+        feed.Raw(FeedEventTypes.TransferDeleted, 1, new { transferId = Guid.NewGuid(), ownerUserId = Guid.Empty });
+        var result = await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+
+        Assert.Equal(2, result.Applied);
+        Assert.Empty(store.Transfers);
+    }
+
+    [Fact]
+    public async Task TransferRegistered_InAnUnknownVersion_StopsTheBatch()
+    {
+        var feed = new Feed();
+        var store = new Store();
+        feed.Raw(FeedEventTypes.TransferRegistered, 2, new { transferId = Guid.NewGuid() });
+
+        await Assert.ThrowsAsync<UnsupportedEventVersionException>(
+            () => Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None));
+        Assert.Equal(0, store.Saves);
+    }
+
+    private static FeedEvent TransferRegistered(
+        Feed feed, Guid transfer, Guid from, string fromScope, Guid to, string toScope, decimal amount, string occurredOn) =>
+        feed.Raw(FeedEventTypes.TransferRegistered, 1, new
+        {
+            transferId = transfer,
+            ownerUserId = Guid.Empty,
+            fromAccountId = from,
+            fromAccountScope = fromScope,
+            toAccountId = to,
+            toAccountScope = toScope,
+            amount,
+            currency = "BRL",
+            occurredOn,
+            description = "Pro-labore",
+        });
+
     // ---------- REC-4 (ADR-0008): regras e periodos fechados ----------
 
     private static FeedEvent RecurrenceSaved(Feed feed, Guid rule, decimal amount, int version = 1, object[]? amounts = null) =>
@@ -633,6 +690,15 @@ public sealed class ProjectionProcessorTests
         public void AddPayment(ProjectedCardPayment payment) => Payments[payment.PaymentId] = payment;
 
         public void RemovePayment(ProjectedCardPayment payment) => Payments.Remove(payment.PaymentId);
+
+        public Dictionary<Guid, ProjectedTransfer> Transfers { get; } = [];
+
+        public Task<ProjectedTransfer?> FindTransferAsync(Guid transferId, CancellationToken cancellationToken) =>
+            Task.FromResult(Transfers.GetValueOrDefault(transferId));
+
+        public void AddTransfer(ProjectedTransfer transfer) => Transfers[transfer.TransferId] = transfer;
+
+        public void RemoveTransfer(ProjectedTransfer transfer) => Transfers.Remove(transfer.TransferId);
 
         // REC-4: regras e periodos fechados (aplicados direto; os testes de recorrencia olham o resultado).
         public Dictionary<Guid, ProjectedRecurrence> Recurrences { get; } = [];

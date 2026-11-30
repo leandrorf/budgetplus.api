@@ -3618,7 +3618,20 @@ como próximo épico pelo dono do produto (2026-11-30).
   - Smoke test com um passo novo (transferência registrada e excluída); o `reset-demo-data` apaga as
     transferências do demo.
   - Estimativa: 5 · **Must** · Dependências: TRF-1, TRF-3
-- 🔵 **TRF-3** Transferência na projeção e no saldo das contas. → `projected_transfers` e `GET /reports/account-balances` no `reporting`.
+- ✅ **TRF-3** Transferência na projeção e no saldo das contas. → `projected_transfers` e `GET /reports/account-balances` no `reporting`.
+  - Feito assim:
+    - **Projeção:** `TransferRegistered` e `TransferDeleted` v1 (`FeedContracts`) viram `ProjectedTransfer` na tabela
+      `projected_transfers` (migration `ProjectedTransfers`), com upsert pelo id e exclusão que pode repetir, como o
+      pagamento de fatura. Versão desconhecida para o lote (`UnsupportedEventVersionException`). O `reporting` já
+      lê os eventos antes de o `transactions` publicá-los (TRF-2).
+    - **Saldo:** a transferência entra no `ProjectedBalanceCalculator` como dois `AccountCashMovement` (saída na
+      origem, entrada no destino), sem mudar o calculador. O fluxo do mês por escopo não a conhece (TRF-4).
+    - **Saldo hoje:** `ProjectedBalanceCalculator.BalanceOn` e `GetAccountBalancesHandler`; `GET
+      /reports/account-balances` devolve, para cada conta do dono, `accountId`, `balance` (nulo sem saldo
+      informado), `asOf` e `currency`. O `AccountInfo` lido do `accounts` passa a trazer a moeda.
+    - **Testes:** projeção com reentrega e reconstrução do zero (unidade e integração), saldo hoje com
+      lançamento, transferência, pagamento de fatura e datas futuras, saldo projetado no mesmo escopo e entre
+      escopos, e o Resumo sem as transferências. Smoke passo 23b: saldo hoje de uma conta PJ (62 passos).
   - *Dado* a corrente com saldo informado de R$ 5.000 e a poupança com R$ 0, *quando* uma transferência de
     R$ 1.000 é registrada depois da data dos saldos, *então* o `GET /reports/account-balances` devolve
     R$ 4.000 e R$ 1.000 de saldo hoje, e o saldo projetado do PF na previsão continua R$ 5.000; *e* excluída

@@ -2,6 +2,7 @@ using Expense.Tracking.Reporting.Application.Abstractions;
 using Expense.Tracking.Reporting.Application.Forecast;
 using Expense.Tracking.Reporting.Application.Invoices;
 using Expense.Tracking.Reporting.Domain.Budgets;
+using Expense.Tracking.Reporting.Domain.Forecast;
 using Expense.Tracking.Reporting.Domain.Reports;
 
 namespace Expense.Tracking.Reporting.UnitTests;
@@ -80,6 +81,14 @@ public sealed class GetCardInvoicesHandlerTests
 
         public Task<IReadOnlyList<CategoryUsage>> GetCategoryUsageAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CategoryUsage>>([]);
+
+        public Task<IReadOnlyList<TransferRecord>> GetTransfersAsync(
+            Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<TransferRecord>>([]);
+
+        public Task<IReadOnlyList<AccountInvoicePayment>> GetAccountPaymentsAsync(
+            Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AccountInvoicePayment>>([]);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

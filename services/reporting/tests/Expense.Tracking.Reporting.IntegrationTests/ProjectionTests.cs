@@ -64,6 +64,43 @@ public sealed class ProjectionTests(ReportingApiFactory factory) : IClassFixture
         Assert.Equal(30m, after.Sum(r => r.Amount));
     }
 
+    [Fact]
+    public async Task ZeroingTheCheckpoint_RebuildsTheTransfers_WithoutDuplicatingThem()
+    {
+        // TRF-3 (ADR-0016): a transferencia reconstruida chega ao mesmo estado; a excluida nao volta.
+        var owner = Guid.NewGuid();
+        var (from, to) = (Guid.NewGuid(), Guid.NewGuid());
+        _factory.EventFeed.Transfer(Guid.NewGuid(), owner, from, to, 1000m, "2026-11-15");
+        var removed = Guid.NewGuid();
+        _factory.EventFeed.Transfer(removed, owner, from, to, 999m, "2026-11-16");
+        _factory.EventFeed.TransferDeleted(removed, owner);
+        await _factory.DrainFeedAsync();
+        var before = await TransfersAsync(owner);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ReportingDbContext>();
+            (await db.Checkpoints.SingleAsync()).LastSequence = 0;
+            await db.SaveChangesAsync();
+        }
+
+        await _factory.DrainFeedAsync();
+        var after = await TransfersAsync(owner);
+
+        Assert.Equal((from, to, 1000m), Assert.Single(before));
+        Assert.Equal(before, after);
+        Assert.Empty(await SnapshotAsync(owner)); // nunca vira lancamento
+    }
+
+    private async Task<List<(Guid From, Guid To, decimal Amount)>> TransfersAsync(Guid owner)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReportingDbContext>();
+        return (await db.Transfers.AsNoTracking().Where(t => t.OwnerUserId == owner).ToListAsync())
+            .Select(t => (t.FromAccountId, t.ToAccountId, t.Amount))
+            .ToList();
+    }
+
     private async Task<List<(Guid Id, string? Scope, decimal Amount)>> SnapshotAsync(Guid owner)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
