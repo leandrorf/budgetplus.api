@@ -204,6 +204,12 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
             b.Property(s => s.LastSentOn).HasColumnName("last_sent_on");
             b.Property(s => s.LastSentKeys).HasColumnName("last_sent_keys").HasColumnType("text");
             b.Ignore(s => s.EmailConfirmed);
+            // ALR-4/ALR-5 (ADR-0018): modo do e-mail imediato e as chaves ja avisadas no mes.
+            b.Property(s => s.BudgetAlerts).HasColumnName("budget_alerts").HasConversion<string>().HasMaxLength(24)
+                .IsRequired().HasDefaultValue(Domain.Reminders.BudgetAlertMode.Exceeded).HasSentinel((Domain.Reminders.BudgetAlertMode)(-1));
+            b.Property(s => s.BudgetAlertMonth).HasColumnName("budget_alert_month");
+            b.Property(s => s.BudgetAlertKeys).HasColumnName("budget_alert_keys").HasColumnType("text");
+            b.Ignore(s => s.NeedsBudgetAlertBaseline);
             b.HasIndex(s => s.EmailEnabled).HasDatabaseName("ix_reminder_settings_email_enabled");
         });
 

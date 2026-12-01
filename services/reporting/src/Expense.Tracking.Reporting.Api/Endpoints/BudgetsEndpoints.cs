@@ -54,6 +54,18 @@ public static class BudgetsEndpoints
             return Results.Ok(await handler.HandleAsync(ownerUserId, filter, ct));
         }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
 
+        // ALR-2 (ADR-0018, decisao 1): como ficam os orcamentos com gastos ainda nao salvos (so le: escopo de leitura).
+        group.MapPost("/impact", async (BudgetImpactRequest request, ClaimsPrincipal user, GetBudgetImpactHandler handler, CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue("sub"), out var ownerUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.HandleAsync(ownerUserId, request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
+
         // BDG-4: limite, consumido, restante e situacao de cada orcamento que vale no mes.
         group.MapGet("/status", async (string? month, ClaimsPrincipal user, GetBudgetStatusHandler handler, CancellationToken ct) =>
         {

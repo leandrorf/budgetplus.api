@@ -141,6 +141,29 @@ public static class ReminderEmails
         return new EmailMessage(to, $"Expense Tracking: {subject}", text, html);
     }
 
+    /// <summary>
+    /// ALR-5 (ADR-0018, decisao 3): o e-mail imediato, com os orcamentos que acabaram de estourar (ou de entrar em
+    /// Atencao). Uma importacao grande gera um e-mail so.
+    /// </summary>
+    public static EmailMessage BudgetAlert(string to, IReadOnlyList<Domain.Budgets.BudgetMonthStatus> statuses, string appLink)
+    {
+        static string Scope(Domain.Budgets.BudgetMonthStatus s) => s.Scope == Domain.Budgets.BudgetScope.Business ? "PJ" : "PF";
+        var lines = statuses
+            .Select(s => $"{s.Category} ({Scope(s)}): "
+                + (s.Health == Domain.Budgets.BudgetHealth.Exceeded ? "estourou" : "em atenção")
+                + $", {s.Spent.ToString("C", Brl)} de {s.Limit.ToString("C", Brl)} ({s.Percent.ToString("0.##", Brl)}%)")
+            .ToList();
+        var exceeded = statuses.Count(s => s.Health == Domain.Budgets.BudgetHealth.Exceeded);
+        var subject = statuses.Count == 1
+            ? (exceeded == 1 ? $"orçamento de {statuses[0].Category} ({Scope(statuses[0])}) estourou" : $"orçamento de {statuses[0].Category} ({Scope(statuses[0])}) em atenção")
+            : exceeded == statuses.Count ? $"{statuses.Count} orçamentos estouraram" : $"{statuses.Count} orçamentos pedem atenção";
+        var footer = "Para não receber este aviso na hora, mude \"Avisar por e-mail na hora\" nas preferências dos avisos.";
+        var text = $"Acabou de acontecer no mês:\n\n{string.Join('\n', lines.Select(l => "- " + l))}\n\nAbra o app: {appLink}\n{footer}";
+        var html = $"<p>Acabou de acontecer no mês:</p><ul>{string.Concat(lines.Select(l => $"<li>{WebUtility.HtmlEncode(l)}</li>"))}</ul>"
+            + $"<p><a href=\"{WebUtility.HtmlEncode(appLink)}\">Abrir o app</a></p><p>{WebUtility.HtmlEncode(footer)}</p>";
+        return new EmailMessage(to, $"Expense Tracking: {subject}", text, html);
+    }
+
     /// <summary>RJT-9: "Reajuste de Aluguel: R$ 2.000,00 → R$ 2.084,00 (IPCA 4,2%)", ou aguardando o indice.</summary>
     /// <summary>MET-9: meta do mes fora; no teto o valor e o que saiu, nas outras o resultado.</summary>
     private static string GoalLine(Reminder r) =>

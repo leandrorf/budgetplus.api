@@ -573,6 +573,22 @@ namespace Expense.Tracking.Reporting.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("owner_user_id");
 
+                    b.Property<string>("BudgetAlertKeys")
+                        .HasColumnType("text")
+                        .HasColumnName("budget_alert_keys");
+
+                    b.Property<DateTime?>("BudgetAlertMonth")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("budget_alert_month");
+
+                    b.Property<string>("BudgetAlerts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasDefaultValue("Exceeded")
+                        .HasColumnName("budget_alerts");
+
                     b.Property<bool>("Budgets")
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("budgets");

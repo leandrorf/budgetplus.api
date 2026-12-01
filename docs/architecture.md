@@ -330,6 +330,14 @@ Consolida gastos a partir de uma **projeção local** dos lançamentos, no banco
 - Formato brasileiro de dinheiro e data montado à mão: os serviços rodam com `InvariantGlobalization`,
   sem a cultura `pt-BR`.
 
+**Aviso ativo de orçamento (ALR, [ADR-0018](adr/0018-aviso-ativo-de-orcamento-estourado.md))**:
+`POST /budgets/impact` aplica o `BudgetStatusCalculator` aos lançamentos da projeção mais os gastos ainda não salvos
+(e menos o gravado, na edição) e devolve os orçamentos cujo consumido muda; a SPA usa no formulário de gasto e na
+prévia da importação. O `BudgetAlertWorker` roda o `SendBudgetAlertsJob` a cada 5 minutos
+(`Reminders:BudgetAlerts:*`; 20 s no compose): para quem tem o e-mail dos avisos confirmado, manda um e-mail por
+passada com os orçamentos que acabaram de estourar (ou entrar em Atenção, conforme `budgetAlerts`), pela chave do
+sino; as chaves avisadas no mês ficam em `reminder_settings`, e sem base a passada grava o estado sem enviar.
+
 ## Gateway (YARP) — implementado
 
 Ponto único de entrada para os **serviços de recurso**, usando o reverse proxy YARP.

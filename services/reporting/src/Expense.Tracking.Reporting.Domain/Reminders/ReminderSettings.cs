@@ -60,6 +60,54 @@ public sealed class ReminderSettings
 
     public bool EmailConfirmed => Email is not null && EmailConfirmedAtUtc is not null;
 
+    // ---------- ALR-4/ALR-5 (ADR-0018, decisoes 3 a 5): aviso imediato de orcamento por e-mail ----------
+
+    /// <summary>Quando o e-mail imediato sai: desligado, so ao estourar (padrao) ou tambem na Atencao.</summary>
+    public BudgetAlertMode BudgetAlerts { get; private set; } = BudgetAlertMode.Exceeded;
+
+    /// <summary>
+    /// Mes (dia 1) das chaves em <see cref="BudgetAlertKeys"/>. Nulo = ainda sem base: a proxima passada grava o estado
+    /// atual sem enviar (decisao 4).
+    /// </summary>
+    public DateOnly? BudgetAlertMonth { get; private set; }
+
+    /// <summary>Chaves (as do sino) ja avisadas ou ja na base deste mes, separadas por quebra de linha.</summary>
+    public string? BudgetAlertKeys { get; private set; }
+
+    public bool NeedsBudgetAlertBaseline => BudgetAlertMonth is null;
+
+    /// <summary>As chaves de <paramref name="currentKeys"/> ainda nao avisadas no mes; vazio enquanto nao ha base.</summary>
+    public IReadOnlyList<string> NewBudgetAlertKeys(DateOnly month, IEnumerable<string> currentKeys)
+    {
+        if (BudgetAlertMonth is null)
+        {
+            return [];
+        }
+
+        var previous = BudgetAlertMonth == month ? AlertedKeys() : [];
+        return currentKeys.Where(k => !previous.Contains(k)).Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Grava as chaves do mes como avisadas (ou como base, na primeira passada).</summary>
+    public void RecordBudgetAlerts(DateOnly month, IEnumerable<string> currentKeys, DateTimeOffset nowUtc)
+    {
+        var keys = BudgetAlertMonth == month ? AlertedKeys() : new HashSet<string>(StringComparer.Ordinal);
+        keys.UnionWith(currentKeys);
+        BudgetAlertMonth = month;
+        BudgetAlertKeys = string.Join('\n', keys.Order(StringComparer.Ordinal));
+        UpdatedAtUtc = nowUtc;
+    }
+
+    private HashSet<string> AlertedKeys() =>
+        (BudgetAlertKeys ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Volta a precisar de base: o que ja estava estourado nao vira e-mail de uma vez.</summary>
+    private void ResetBudgetAlertBaseline()
+    {
+        BudgetAlertMonth = null;
+        BudgetAlertKeys = null;
+    }
+
     public static ReminderSettings Default(Guid ownerUserId) => new() { OwnerUserId = ownerUserId };
 
     /// <summary>
@@ -95,6 +143,13 @@ public sealed class ReminderSettings
             // O endereco novo ainda nao recebeu nada: o resumo de hoje pode sair para ele.
             LastSentOn = null;
             LastSentKeys = null;
+            ResetBudgetAlertBaseline();
+        }
+
+        if (enabled && !EmailEnabled)
+        {
+            // ALR-5: religar o e-mail nao manda de uma vez o que estourou enquanto estava desligado.
+            ResetBudgetAlertBaseline();
         }
 
         EmailEnabled = enabled;
@@ -163,7 +218,8 @@ public sealed class ReminderSettings
         return at > 0 && at == value.LastIndexOf('@') && value.IndexOf('.', at) > at + 1 && !value.EndsWith('.');
     }
 
-    public Result Update(int leadDays, bool invoices, bool recurrences, bool budgets, DateTimeOffset nowUtc)
+    public Result Update(
+        int leadDays, bool invoices, bool recurrences, bool budgets, DateTimeOffset nowUtc, BudgetAlertMode? budgetAlerts = null)
     {
         if (leadDays is < 0 or > ReminderCalculator.MaxLeadDays)
         {
@@ -171,11 +227,37 @@ public sealed class ReminderSettings
                 "reminders.lead_days_invalid", $"A antecedencia vai de 0 a {ReminderCalculator.MaxLeadDays} dias."));
         }
 
+        if (budgetAlerts is { } mode && !Enum.IsDefined(mode))
+        {
+            return Result.Failure(Error.Validation(
+                "reminders.budget_alerts_invalid", "O aviso imediato e 'Off', 'Exceeded' ou 'WarningAndExceeded'."));
+        }
+
+        // ALR-4: trocar o modo (ou religar os avisos de orcamento) recomeca a base: so o que mudar dali em diante avisa.
+        if ((budgetAlerts is { } next && next != BudgetAlerts) || (budgets && !Budgets))
+        {
+            ResetBudgetAlertBaseline();
+        }
+
         LeadDays = leadDays;
         Invoices = invoices;
         Recurrences = recurrences;
         Budgets = budgets;
+        BudgetAlerts = budgetAlerts ?? BudgetAlerts;
         UpdatedAtUtc = nowUtc;
         return Result.Success();
     }
+}
+
+/// <summary>ALR-4 (ADR-0018, decisao 5): quando o e-mail imediato de orcamento sai.</summary>
+public enum BudgetAlertMode
+{
+    /// <summary>Nunca (o orcamento continua no sino e no resumo diario).</summary>
+    Off = 0,
+
+    /// <summary>So quando o orcamento estoura (padrao).</summary>
+    Exceeded = 1,
+
+    /// <summary>Quando entra em Atencao e quando estoura.</summary>
+    WarningAndExceeded = 2,
 }

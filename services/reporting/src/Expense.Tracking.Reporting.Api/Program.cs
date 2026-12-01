@@ -22,6 +22,9 @@ if (builder.Configuration.GetValue("Projection:Enabled", true))
     // NTF-8: resumo diario de avisos por e-mail.
     builder.Services.AddSingleton(ReminderDigestOptions.From(builder.Configuration));
     builder.Services.AddHostedService<ReminderDigestWorker>();
+    // ALR-5 (ADR-0018): e-mail imediato quando um orcamento estoura.
+    builder.Services.AddSingleton(BudgetAlertOptions.From(builder.Configuration));
+    builder.Services.AddHostedService<BudgetAlertWorker>();
 }
 builder.Services.AddReportingAuthentication(builder.Configuration);
 builder.Services.AddHttpContextAccessor();

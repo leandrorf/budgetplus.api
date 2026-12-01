@@ -97,6 +97,13 @@ public static class ReminderCalculator
     /// <summary>MET-9: o objetivo atrasado avisa a partir de quantos meses do prazo (contando o atual).</summary>
     public const int ObjectiveWarningMonths = 3;
 
+    /// <summary>
+    /// NTF-9: chave do aviso de orcamento (<c>budget:{id}:{yyyy-MM}:warning|exceeded</c>). ALR-5 usa a mesma chave no
+    /// e-mail imediato: dispensar no sino tambem vale para ele.
+    /// </summary>
+    public static string BudgetKey(Guid budgetId, DateOnly anyDayOfMonth, BudgetHealth health) =>
+        $"budget:{budgetId}:{anyDayOfMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture)}:{(health == BudgetHealth.Exceeded ? "exceeded" : "warning")}";
+
     public static IReadOnlyList<Reminder> Calculate(
         DateOnly today, int leadDays, IEnumerable<ReminderInvoice> invoices, IEnumerable<ReminderRecurrence> recurrences,
         bool includeInvoices = true, bool includeRecurrences = true, IEnumerable<BudgetMonthStatus>? budgets = null,
@@ -187,7 +194,7 @@ public static class ReminderCalculator
         {
             var exceeded = budget.Health == BudgetHealth.Exceeded;
             var scope = budget.Scope == BudgetScope.Business ? "PJ" : "PF";
-            reminders.Add(new Reminder(ReminderKind.Budget, $"budget:{budget.BudgetId}:{month}:{(exceeded ? "exceeded" : "warning")}",
+            reminders.Add(new Reminder(ReminderKind.Budget, BudgetKey(budget.BudgetId, today, budget.Health),
                 exceeded ? ReminderUrgency.Overdue : ReminderUrgency.Soon, endOfMonth, budget.Spent,
                 $"Orçamento {budget.Category} ({scope})", Limit: budget.Limit));
         }

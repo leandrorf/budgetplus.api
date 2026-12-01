@@ -4020,6 +4020,92 @@ Total: 25 pts.
 - **Grafias diferentes da mesma categoria:** sem cadastro de categorias, a regra pode criar uma grafia nova.
   Mitigação: o campo usa as sugestões existentes, e a `CategoryKey` junta maiúscula e acento.
 
+## 🟢 EPIC ALR — Aviso ativo de orçamento estourado  · *Done*
+**Problema:** o orçamento sabe que estourou, mas só conta quando alguém olha. A aba Orçamentos calcula a situação na
+leitura, e o sino e o resumo diário por e-mail mostram os orçamentos em Atenção ou Estourado, mas o resumo sai uma vez
+por dia. Quem registra um gasto que estoura o orçamento só descobre depois; quem importa o extrato da semana, no dia
+seguinte.
+**Objetivo (outcome):** o usuário vê, antes de salvar um gasto (ou de confirmar uma importação), que ele vai deixar um
+orçamento em Atenção ou estourado; e quem tem o e-mail dos avisos confirmado recebe um e-mail em minutos quando um
+orçamento estoura, sem esperar o resumo diário.
+**Métricas de sucesso:** (1) o formulário mostra a situação do orçamento com o gasto digitado, igual à que a aba
+Orçamentos mostra depois de salvar; (2) um orçamento que estoura gera um e-mail só no mês, mesmo com vários gastos e
+passadas do job; (3) o deploy e a confirmação do e-mail não mandam e-mail pelo que já estava estourado; (4) a jornada
+"orçamento de R$ 100, gasto de R$ 130 avisado no formulário, e-mail na hora" passa no E2E do CI.
+**Rastreabilidade:** ADR-0002, decisão 5 ("notificação ativa fica fora: não há infraestrutura de notificação"); NTF
+(Won't: "aviso por lançamento individual"); NTF-8 trouxe o e-mail confirmado e o SMTP. Escolhido como próximo épico
+pelo dono do produto (2026-12-01).
+
+**Achados no código que moldam o épico:**
+- **A situação é uma função pura** (`BudgetStatusCalculator`): dá para calcular "como ficaria" com um gasto que ainda
+  não existe. O registro que ela usa (`TransactionRecord`) não tem id: na edição, o gasto antigo sai pelos valores.
+- **A projeção tem atraso** (margem do feed + polling): perguntar depois de salvar não vê o gasto.
+- **Avisos têm chave** (`budget:{id}:{yyyy-MM}:warning|exceeded`), dispensar grava a chave, e as preferências e o
+  e-mail confirmado já estão em `ReminderSettings`.
+- **Gateway:** `/api/budgets/**` já vai para o `reporting`.
+
+**Decisões (aceitas na [ADR-0018](adr/0018-aviso-ativo-de-orcamento-estourado.md), ALR-1, todas pela recomendação):**
+1. **Antes de salvar:** `POST /budgets/impact` no `reporting`, com os gastos ainda não salvos (e o gravado, na
+   edição).
+2. **Formulário de gasto:** aviso de Atenção ou Estourado, sem bloquear.
+3. **E-mail na hora:** job a cada 5 minutos, um e-mail por passada, chave do sino (dispensado não vai).
+4. **Base sem e-mail** no deploy, ao trocar o modo, o e-mail ou religar.
+5. **Preferência:** `Off`, `Exceeded` (padrão) ou `WarningAndExceeded`.
+6. **Importação:** o impacto dos gastos incluídos na prévia (Could).
+7. **Fora:** push, SMS, bloquear o gasto, limite do cartão.
+
+- ✅ **ALR-1** ADR: aviso ativo de orçamento estourado. → [ADR-0018](adr/0018-aviso-ativo-de-orcamento-estourado.md), Aceita.
+  - Feito assim: as decisões 1 a 7 aceitas pela recomendação; a ADR fixa a rota, os erros, as colunas da base e um
+    exemplo de quando o e-mail sai e quando não sai. Reabre a decisão 5 da ADR-0002.
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **ALR-2** Impacto de gastos não salvos nos orçamentos. → `POST /budgets/impact`.
+  - *Dado* Mercado (PF) de R$ 1.000 com R$ 900 gastos, *quando* pergunto o impacto de R$ 150 em "Mercado ", *então*
+    recebo o orçamento com 900 → 1.050, 105%, Atenção → Estourado.
+  - Feito assim: `GetBudgetImpactHandler` aplica o `BudgetStatusCalculator` aos lançamentos da projeção do mês de cada
+    gasto mais `added` e menos `removed` (na edição) e devolve só os orçamentos cujo consumido muda. De 1 a 2.000
+    gastos válidos; senão 400 `budget_impact.invalid`. Escopo de leitura.
+  - Estimativa: 3 · **Must** · Dependências: ALR-1
+- ✅ **ALR-3** Aviso no formulário de lançamento. → `tx-budget-impact` na aba Lançamentos.
+  - *Dado* o orçamento acima, *quando* digito um gasto de R$ 150 em Mercado, *então* vejo "vai a R$ 1.050,00 de
+    R$ 1.000,00 (105%): estourado" e ainda posso registrar.
+  - Feito assim: com conta, categoria, valor e data de um gasto, a SPA pergunta o impacto 400 ms depois da última
+    mudança; mostra os orçamentos em Atenção (amarelo) ou Estourado (vermelho), com "já estava estourado" quando era o
+    caso. Na edição, o gasto como está gravado vai em `removed`. Falha = sem aviso.
+  - Estimativa: 3 · **Must** · Dependências: ALR-2
+- ✅ **ALR-4** Preferência do aviso na hora. → `budgetAlerts` nas preferências dos avisos.
+  - Feito assim: `ReminderSettings.BudgetAlerts` (`Off`, `Exceeded` padrão, `WarningAndExceeded`) no `GET`/`PUT
+    /reports/reminder-settings`; sem o campo, fica o atual; valor inválido = 400 `reminders.budget_alerts_invalid`.
+    Na SPA, "Avisar por e-mail na hora" no quadro do e-mail das preferências do sino (desabilitado com os avisos de
+    orçamento desligados).
+  - Estimativa: 2 · **Must** · Dependências: ALR-1
+- ✅ **ALR-5** E-mail na hora quando o orçamento estoura. → `SendBudgetAlertsJob`, `BudgetAlertWorker`.
+  - *Dado* o e-mail confirmado e um orçamento que estoura, *quando* o job passa, *então* sai um e-mail com o orçamento;
+    na passada seguinte, nada; o que já estava estourado ao confirmar e o aviso dispensado no sino não vão.
+  - Feito assim: a cada 5 minutos (20 s no compose), para quem tem o e-mail dos avisos ligado e confirmado e os
+    avisos de orçamento ligados. As chaves avisadas no mês ficam em `reminder_settings` (`budget_alert_month`,
+    `budget_alert_keys`, `budget_alerts`; migration `BudgetAlerts`); sem base, a passada grava o estado sem enviar.
+    `ReminderCalculator.BudgetKey` é a chave do sino e do e-mail. Testes: base, mês novo e reset (unidade);
+    um e-mail só, dispensado fora, modo Atenção e desligado (integração).
+  - Estimativa: 5 · **Must** · Dependências: ALR-4
+- ✅ **ALR-6** Impacto na prévia da importação. → `import-budget-impact`.
+  - Feito assim: a prévia pergunta o impacto dos gastos incluídos que viram lançamento (com a categoria escolhida,
+    no escopo e na moeda da conta) e mostra a lista acima do "Importar", recalculada quando a seleção ou as
+    categorias mudam.
+  - Estimativa: 2 · **Could** · Dependências: ALR-2
+- ✅ **ALR-7** Jornada ponta a ponta. → E2E `budget-alerts.cy.ts`.
+  - Feito assim: orçamento de R$ 100, e-mail confirmado pelo Mailpit, uma passada para a base, gasto de 80 (atenção)
+    e 130 (estourado) avisados no formulário, registrado, e o e-mail "estourou, R$ 130,00 de R$ 100,00 (130%)" no
+    Mailpit fora do horário do resumo. No fim, o e-mail do demo é desligado.
+  - Estimativa: 3 · **Must** · Dependências: ALR-3, ALR-5
+
+**Priorização (MoSCoW):** Must = ALR-1 a ALR-5 e ALR-7 (18 pts). Could = ALR-6 (2 pts). Total: 20 pts.
+
+**Riscos:**
+- **E-mail em excesso:** um e-mail por passada e por situação no mês; a base evita a rajada no deploy.
+- **Atraso:** até 5 minutos mais o atraso da projeção; o aviso no formulário cobre o momento do gasto.
+- **Edição logo depois de criar:** o `removed` pode subtrair um gasto que a projeção ainda não tem (aviso um pouco
+  menor até a projeção alcançar).
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
