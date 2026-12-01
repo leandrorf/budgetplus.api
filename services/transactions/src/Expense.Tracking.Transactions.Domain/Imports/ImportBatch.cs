@@ -1,4 +1,5 @@
 using Expense.Tracking.Transactions.Domain.CardPayments;
+using Expense.Tracking.Transactions.Domain.Categorization;
 using Expense.Tracking.Transactions.Domain.Common;
 using Expense.Tracking.Transactions.Domain.Transactions;
 using Expense.Tracking.Transactions.Domain.Transfers;
@@ -141,7 +142,8 @@ public sealed class ImportBatch
     /// vira a categoria sugerida das linhas que podem entrar. <paramref name="accountCards"/> (INV-11)
     /// sao os cartoes ativos da conta: com um so, a linha de pagamento de fatura ja vem com ele.
     /// <paramref name="launchedTransactions"/> (RCN-3) liga a chave externa ao lancamento que ja a tem: a
-    /// linha duplicada informa qual lancamento repete.
+    /// linha duplicada informa qual lancamento repete. <paramref name="categoryRules"/> (CAT-3, ADR-0017, decisao 4): a
+    /// regra vencedora ganha do historico, que ganha da pista de encargo do cartao.
     /// </summary>
     public static Result<ImportBatch> Create(
         Guid ownerUserId, Guid accountId, Guid? creditCardId, PaymentMethod? defaultPaymentMethod,
@@ -149,7 +151,7 @@ public sealed class ImportBatch
         DateTimeOffset nowUtc, IReadOnlyDictionary<string, string>? categoryHistory = null,
         IReadOnlyList<InvoiceCardHint>? accountCards = null, IReadOnlyList<RecurrenceCandidate>? openOccurrences = null,
         IReadOnlyDictionary<string, Guid>? launchedTransactions = null, IReadOnlyList<InstallmentPurchase>? installmentPurchases = null,
-        IReadOnlyList<OpenTransferSide>? openTransferSides = null)
+        IReadOnlyList<OpenTransferSide>? openTransferSides = null, CategoryRuleSet? categoryRules = null)
     {
         if (ownerUserId == Guid.Empty || accountId == Guid.Empty)
         {
@@ -181,7 +183,8 @@ public sealed class ImportBatch
         {
             batch._lines.Add(ImportLine.From(
                 batch.Id, line, statement.Kind, paymentMethod.Value, existingExternalIds,
-                categoryHistory ?? EmptyHistory, accountCards is [var onlyCard] ? onlyCard : null, launchedTransactions));
+                categoryHistory ?? EmptyHistory, accountCards is [var onlyCard] ? onlyCard : null, launchedTransactions,
+                categoryRules ?? CategoryRuleSet.Empty, accountId));
         }
 
         // RCN-5 (ADR-0011, decisao 5): parcela de compra ja lancada no cartao nao vira compra nova.
@@ -495,6 +498,15 @@ public sealed class ImportLine
     /// <summary>Categoria sugerida ou escolhida; obrigatoria para confirmar uma linha incluida (IMP-5).</summary>
     public string? Category { get; private set; }
 
+    /// <summary>
+    /// CAT-3 (ADR-0017, decisao 4): a regra que deu a categoria da linha; some quando o usuario troca a categoria ou a
+    /// linha vira a ocorrencia de uma recorrencia.
+    /// </summary>
+    public Guid? CategoryRuleId { get; private set; }
+
+    /// <summary>CAT-3: o trecho da regra como estava na previa, para mostrar "pela regra ...".</summary>
+    public string? CategoryRulePattern { get; private set; }
+
     public ImportLineStatus Status { get; private set; }
 
     public bool Included { get; private set; }
@@ -562,6 +574,9 @@ public sealed class ImportLine
         RecurrenceDescription = candidate.Description;
         // A categoria da regra e pista mais forte que o historico da descricao.
         Category = candidate.Category;
+        // CAT-3 (ADR-0017, decisao 4): a ocorrencia de recorrencia mantem a categoria da recorrencia, nao a da regra.
+        CategoryRuleId = null;
+        CategoryRulePattern = null;
     }
 
     /// <summary>So linha nova ou fora por padrao pode entrar; duplicada e invalida, nao. TRF-7: nem "ja registrada" entra.</summary>
@@ -589,7 +604,15 @@ public sealed class ImportLine
                     $"A categoria deve ter no maximo {Transaction.CategoryMaxLength} caracteres (linha {Number})."));
             }
 
-            Category = category.Length == 0 ? null : category;
+            var next = category.Length == 0 ? null : category;
+            if (!string.Equals(next, Category, StringComparison.Ordinal))
+            {
+                // CAT-3: a categoria escolhida pelo usuario nao e mais "pela regra".
+                CategoryRuleId = null;
+                CategoryRulePattern = null;
+            }
+
+            Category = next;
         }
 
         if (decision.Recurrence == false)
@@ -708,7 +731,8 @@ public sealed class ImportLine
     internal static ImportLine From(
         Guid batchId, StatementLine source, StatementKind kind, PaymentMethod paymentMethod,
         IReadOnlySet<string> existingExternalIds, IReadOnlyDictionary<string, string> categoryHistory,
-        InvoiceCardHint? onlyAccountCard = null, IReadOnlyDictionary<string, Guid>? launchedTransactions = null)
+        InvoiceCardHint? onlyAccountCard = null, IReadOnlyDictionary<string, Guid>? launchedTransactions = null,
+        CategoryRuleSet? categoryRules = null, Guid accountId = default)
     {
         var line = new ImportLine(Guid.NewGuid(), batchId, source.Number)
         {
@@ -754,7 +778,14 @@ public sealed class ImportLine
             line.Included = true;
         }
 
-        if (line.CanBeIncluded &&
+        // CAT-3 (ADR-0017, decisao 4): regra → historico (IMP-6) → encargo do cartao (RCN-7).
+        if (line.CanBeIncluded && categoryRules?.WinnerFor(line.Description, line.Type.Value, accountId) is { } rule)
+        {
+            line.Category = rule.Category;
+            line.CategoryRuleId = rule.Id;
+            line.CategoryRulePattern = rule.Pattern;
+        }
+        else if (line.CanBeIncluded &&
             categoryHistory.TryGetValue(Transaction.DescriptionKeyOf(line.Description), out var category))
         {
             line.Category = category;

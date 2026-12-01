@@ -3877,6 +3877,149 @@ TRF-9 → TRF-10 → TRF-11. A TRF-3 vem antes da TRF-2 para o `reporting` já s
 - **Sugestão na importação:** frases como "APLICACAO" e "RESGATE" variam de banco para banco. É só
   sugestão e o usuário confirma; a lista de frases cresce como a do pagamento de fatura.
 
+## 🟢 EPIC CAT — Regras de categorização automática  · *Done*
+**Problema:** todo lançamento precisa de uma categoria, e quase sempre é o usuário quem a escolhe. A
+importação sugere pelo histórico, mas só quando a descrição é idêntica a uma já usada. Os bancos põem
+números, cidades e códigos na descrição ("UBER *TRIP 1234 SAO PAULO", "UBER *TRIP 5678"), então a mesma loja
+chega diferente a cada mês e fica sem sugestão. No lançamento manual, nada é preenchido. O resultado é
+trabalho repetido a cada importação e categorias inconsistentes, que distorcem orçamentos, Resumo e metas.
+**Objetivo (outcome):** o usuário escreve regras do tipo "a descrição contém UBER → Transporte". A
+importação e o lançamento manual passam a vir categorizados por elas, e o usuário pode aplicar uma regra aos
+lançamentos que já existem, vendo antes o que vai mudar.
+**Métricas de sucesso:** (1) importar um extrato em que todas as descrições casam com alguma regra deixa
+nenhuma linha sem categoria na prévia; (2) uma descrição que casa com duas regras recebe a categoria da mais
+específica (trecho mais longo), na importação, na sugestão manual e ao aplicar ao passado; (3) aplicar uma
+regra ao passado muda exatamente os lançamentos da prévia, e o orçamento da categoria reflete a mudança; (4)
+a jornada "criar a regra, importar um extrato com a descrição, conferir a categoria, aplicar ao passado"
+passa no E2E do CI.
+**Rastreabilidade:** `docs/PROMPT.md` → Domínio ("controle de gastos PF e PJ"; categorias nos lançamentos e
+orçamentos); IMP-6 (sugestão pelo histórico, só descrição idêntica); BDG-7 (sugestões de categoria).
+Escolhido como próximo épico pelo dono do produto (2026-12-01).
+
+**Achados no código que moldam o épico:**
+- **Categoria é texto livre e obrigatório** (`Transaction.Category`, até 60). Não há cadastro de categorias;
+  o `reporting` compara pela `CategoryKey` (ADR-0002), sem maiúsculas, acentos e espaços repetidos.
+- **IMP-6:** `ImportBatch` recebe `categoryHistory` (descrição normalizada → categoria do lançamento alterado
+  por último, `FindLatestCategoriesAsync`). A chave `Transaction.DescriptionKey` só põe em maiúsculas e junta
+  espaços: não ignora acento nem casa um trecho.
+- **Outras fontes de categoria na importação:** a pista de encargo do cartão (RCN-7, `CardChargeHints`) e a
+  categoria da recorrência na linha casada com uma ocorrência (REC-9).
+- **Lançamento manual:** a SPA oferece as categorias usadas (`useCategorySuggestions`), sem preencher nada.
+- **Alterar a categoria já se propaga:** a edição (ADR-0007) sobe a `Version` e publica `TransactionUpdated`;
+  orçamentos, Resumo, metas e o fingerprint da exportação contábil já reagem. Não há evento novo neste épico,
+  então não há risco de evento publicado antes de o `reporting` saber lê-lo.
+- **Gateway:** `/api/transactions/**` já vai para o `transactions`.
+
+**Decisões (aceitas na [ADR-0017](adr/0017-regras-de-categorizacao-automatica.md), CAT-1, todas pela recomendação; os detalhes estão na ADR):**
+1. **Onde as regras ficam:** no `transactions` (entidade `CategoryRule`). O `reporting` não muda.
+2. **Formato:** "a descrição **contém** o trecho" (2 a 60 caracteres), sem maiúsculas, acentos e espaços
+   repetidos, com tipo e conta opcionais. Categoria em texto livre. Até 200 regras por usuário.
+3. **Mais de uma regra casa:** vence o trecho mais longo; empate, a com mais filtros, depois a alterada por
+   último.
+4. **Importação:** regra → histórico (IMP-6) → encargo do cartão (RCN-7). Ocorrência de recorrência mantém a
+   categoria da recorrência. A prévia mostra "pela regra *trecho*".
+5. **Lançamento manual:** a SPA preenche a categoria só se estiver vazia, ao sair da descrição.
+6. **Passado:** aplicar sob pedido, regra a regra, com prévia; cada mudança é uma edição com versão e
+   `TransactionUpdated`. Ocorrências de recorrência ficam de fora.
+7. **Fora das regras:** transferências, pagamentos de fatura e recorrências.
+8. **Fora do épico:** renomear ou juntar categorias; regra de meio de pagamento; histórico que ignora números.
+
+- ✅ **CAT-1** ADR: regras de categorização automática. → [ADR-0017](adr/0017-regras-de-categorizacao-automatica.md), Aceita.
+  - Feito assim: as decisões 1 a 8 aceitas pela recomendação. A ADR fixa os erros e as rotas de cada
+    história, o critério de desempate, o limite de 5.000 lançamentos por aplicação ao passado e um exemplo
+    com "UBER" e "UBER EATS".
+  - *Dado* as decisões em aberto deste épico, *quando* o dono do produto revisa as opções, *então* a ADR-0017
+    é registrada como **Aceita** em `docs/adr/` (com o índice atualizado), com um exemplo de regras que
+    competem e de aplicação ao passado, e o PO ajusta as histórias seguintes ao que foi decidido.
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **CAT-2** Criar, listar, editar e excluir regras na API. → `CategoryRule` no `transactions`, `/transactions/category-rules`.
+  - Feito assim:
+    - **Domínio:** `Domain/Categorization/CategoryRule.cs` com `CategoryRule` (trecho, `PatternKey`, categoria, tipo e
+      conta opcionais), `MatchKey` (sem maiúsculas, acentos e espaços repetidos, com o mapa de acentos explícito) e
+      `CategoryRuleSet.WinnerFor` (trecho mais longo; empate: mais filtros, depois a alterada por último).
+    - **Persistência:** tabela `category_rules` (migration `CategoryRules`), índice por dono. A duplicidade (mesma
+      chave, tipo e conta) é checada no handler, porque o MySQL aceita vários nulos num índice único.
+    - **Rotas:** `GET`, `POST` (201), `PUT /{id}` e `DELETE /{id}` (204) em `/transactions/category-rules`. Conta do
+      filtro lida no `accounts` com o token do usuário; na edição, só a conta nova é validada (uma regra antiga pode
+      apontar para uma conta desativada depois). Tipo fora de `Expense`/`Income` = 400 `category_rule.type_invalid`.
+  - *Dado* uma conta PF ativa, *quando* crio a regra "uber" → "Transporte" só para despesas, *então* recebo
+    201 com a regra, ela aparece no `GET`, e criar de novo "UBER" com o mesmo tipo e conta dá 409
+    `category_rule.duplicate`.
+  - *Dado* trecho de 1 caractere, categoria vazia, conta de outro usuário ou a 201ª regra, *quando* envio,
+    *então* recebo os erros da decisão 1 da ADR-0017.
+  - *Dado* uma regra, *quando* a edito ou excluo, *então* a mudança vale a partir dali; regra de outro
+    usuário dá 404 `category_rule.not_found`.
+  - Estimativa: 5 · **Must** · Dependências: CAT-1
+- ✅ **CAT-3** Regras na importação. → `ImportBatch` recebe as regras; `categoryRuleId` na linha.
+  - Feito assim: a prévia lê as regras do dono uma vez (`CategoryRuleSet`) e, para cada linha que pode entrar, usa
+    a vencedora com o tipo da linha e a conta do lote; sem regra, o histórico; sem os dois, a pista de encargo.
+    A linha guarda `categoryRuleId` e `categoryRulePattern` (colunas novas em `import_lines`, na mesma migration);
+    trocar a categoria na revisão ou virar ocorrência de recorrência tira a marca. A SPA mostra "pela regra
+    *trecho*" embaixo da categoria enquanto ela não muda.
+  - *Dado* as regras "UBER" → Transporte e "UBER EATS" → Alimentação e um histórico que diz "Outros" para
+    "UBER *TRIP 1234", *quando* importo um extrato com "UBER *TRIP 1234" e "Uber Eats *Pedido 9", *então* a
+    prévia mostra Transporte e Alimentação, cada uma "pela regra" correspondente.
+  - *Dado* uma linha sem regra que casa, *quando* importo, *então* vale o histórico e, sem ele, a pista de
+    encargo do cartão, como hoje; a linha de ocorrência de recorrência mantém a categoria da recorrência.
+  - Estimativa: 3 · **Must** · Dependências: CAT-2
+- ✅ **CAT-4** Sugestão de categoria no lançamento manual. → `GET /transactions/category-suggestion`.
+  - Feito assim: a rota recebe `description`, `type` e `accountId` e devolve `{ category, source, ruleId,
+    rulePattern }` (`source` = `rule` ou `history`; tudo nulo sem sugestão). A SPA chama ao sair da descrição de um
+    lançamento novo com a categoria vazia, preenche só se ela continuar vazia na volta e mostra "pela regra ..." ou
+    "pelo histórico" embaixo do campo; digitar na categoria tira o aviso. A edição não chama a sugestão.
+  - *Dado* a regra "IFOOD" → Alimentação, *quando* digito "IFOOD *RESTAURANTE" num lançamento novo com a
+    categoria vazia e saio do campo, *então* a categoria vira Alimentação com o aviso "pela regra IFOOD".
+  - *Dado* uma categoria já digitada, *quando* saio da descrição, *então* ela não muda.
+  - *Dado* nenhuma regra, mas um lançamento anterior com a mesma descrição, *quando* saio da descrição,
+    *então* a categoria vem "pelo histórico".
+  - Estimativa: 3 · **Should** · Dependências: CAT-2
+- ✅ **CAT-5** Tela de regras na SPA. → aba **Categorias**.
+  - Feito assim: `views/CategoriesView.tsx` e `api/categoryRules.ts`. Formulário com trecho, categoria (com as
+    sugestões de categoria), tipo e conta (só as ativas, mais a atual na edição); lista ordenada pelo trecho com
+    "aplicar aos existentes", "editar" e "excluir". Erros da API em português (`CATEGORY_RULE_ERRORS`). A aba
+    entrou no teste de acessibilidade. E2E `category-rules.cy.ts`: regra, lançamento manual, importação, aplicar
+    ao passado, criar regra pela edição e limpeza. O `reset-demo-data` apaga as regras.
+  - *Dado* a aba Categorias, *quando* crio, edito e excluo uma regra, *então* a lista mostra trecho, tipo,
+    conta e categoria, e os erros da API aparecem no formulário.
+  - E2E: criar a regra, importar um extrato com a descrição e ver a categoria "pela regra" na prévia.
+  - Estimativa: 5 · **Must** · Dependências: CAT-2, CAT-3
+- ✅ **CAT-6** Aplicar uma regra aos lançamentos existentes. → `POST /{id}/preview` e `POST /{id}/apply`.
+  - Feito assim: `ApplyCategoryRuleHandler` calcula, na hora, os lançamentos do dono (na conta da regra, se houver)
+    em que ela é a vencedora, fora as ocorrências de recorrência e os que já têm a categoria pela `MatchKey`. A
+    prévia devolve `count` e até 10 exemplos (mais recentes primeiro, com a categoria atual e a nova); o `apply`
+    recategoriza como a LNC-7 (`Recategorize`, versão nova e `TransactionUpdated` no mesmo commit) e devolve
+    `updated`. Mais de 5.000 = 400 `category_rule.apply_too_large`. Na SPA, a prévia abre embaixo da regra, com
+    "Recategorizar N".
+  - *Dado* 14 lançamentos "UBER *TRIP ..." em "Outros" e 3 "UBER EATS ..." em "Alimentação", *quando* peço a
+    prévia da regra "UBER" → Transporte, *então* ela mostra 14 e até 10 exemplos; *quando* aplico, *então*
+    os 14 mudam (versão nova e `TransactionUpdated` cada um) e o orçamento de Transporte reflete a mudança.
+  - *Dado* um lançamento de ocorrência de recorrência que casa com a regra, *quando* aplico, *então* ele não
+    muda.
+  - *Dado* mais de 5.000 lançamentos a mudar, *quando* aplico, *então* recebo 400
+    `category_rule.apply_too_large`.
+  - Estimativa: 5 · **Should** · Dependências: CAT-2, CAT-5
+- ✅ **CAT-7** Criar regra a partir de um lançamento. → SPA.
+  - Feito assim: depois de salvar a edição de um lançamento com a categoria diferente (pela chave sem maiúsculas e
+    acentos), a aba Lançamentos mostra "criar regra" com a descrição como trecho (editável) e a categoria nova,
+    sem tipo nem conta; "agora não" fecha. O resultado (ou o erro da API, como regra duplicada) aparece em seguida.
+  - *Dado* um lançamento "UBER *TRIP 1234" em "Outros", *quando* mudo a categoria para Transporte, *então* a
+    SPA oferece "criar regra" com o trecho "UBER *TRIP 1234" (editável) e a categoria Transporte.
+  - Estimativa: 2 · **Could** · Dependências: CAT-5
+
+**Priorização (MoSCoW):** Must = CAT-1, CAT-2, CAT-3 e CAT-5 (15 pts): escrever regras e importar
+categorizado. Should = CAT-4 e CAT-6 (8 pts): lançamento manual e aplicar ao passado. Could = CAT-7 (2 pts).
+Total: 25 pts.
+
+**Ordem sugerida:** CAT-1 → CAT-2 → CAT-3 → CAT-5 (fecha o Must) → CAT-4 → CAT-6 → CAT-7.
+
+**Riscos:**
+- **Trecho curto casa demais** ("BAR" casa "BARBEARIA"). Mitigação: mínimo de 2 caracteres, regra mais longa
+  vencendo e prévia antes de aplicar ao passado; "palavra inteira" fica como evolução.
+- **Aplicar ao passado em massa** publica muitos `TransactionUpdated` de uma vez. Mitigação: limite de 5.000
+  por aplicação; a projeção já processa em lotes.
+- **Grafias diferentes da mesma categoria:** sem cadastro de categorias, a regra pode criar uma grafia nova.
+  Mitigação: o campo usa as sugestões existentes, e a `CategoryKey` junta maiúscula e acento.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

@@ -1,3 +1,4 @@
+using Expense.Tracking.Transactions.Domain.Categorization;
 using Expense.Tracking.Transactions.Domain.Imports;
 using Expense.Tracking.Transactions.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -76,6 +77,9 @@ internal sealed class ImportLineConfiguration : IEntityTypeConfiguration<ImportL
         builder.Property(l => l.RecurrenceId).HasColumnName("recurrence_id");
         builder.Property(l => l.RecurrencePeriod).HasColumnName("recurrence_period").HasMaxLength(7);
         builder.Property(l => l.RecurrenceDescription).HasColumnName("recurrence_description").HasMaxLength(Transaction.DescriptionMaxLength);
+        // CAT-3 (ADR-0017, decisao 4): a regra que deu a categoria da linha.
+        builder.Property(l => l.CategoryRuleId).HasColumnName("category_rule_id");
+        builder.Property(l => l.CategoryRulePattern).HasColumnName("category_rule_pattern").HasMaxLength(CategoryRule.PatternMaxLength);
 
         builder.HasIndex(l => new { l.BatchId, l.Number }).IsUnique();
     }

@@ -174,6 +174,58 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                     b.ToTable("card_payments", (string)null);
                 });
 
+            modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Categorization.CategoryRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<string>("Pattern")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("pattern");
+
+                    b.Property<string>("PatternKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("pattern_key");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("category_rules", (string)null);
+                });
+
             modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Imports.Csv.SavedCsvMapping", b =>
                 {
                     b.Property<Guid>("Id")
@@ -327,6 +379,15 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("varchar(60)")
                         .HasColumnName("category");
+
+                    b.Property<Guid?>("CategoryRuleId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("category_rule_id");
+
+                    b.Property<string>("CategoryRulePattern")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("category_rule_pattern");
 
                     b.Property<string>("Description")
                         .IsRequired()

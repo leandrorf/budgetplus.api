@@ -195,6 +195,16 @@ o banco de outro serviço. Nos testes, a porta é substituída por um fake.
   falha (accounts ou identity fora do ar), tenta de novo com espera crescente até 5 min e para ao
   concluir. `Events:LegacyScopeBackfill:Enabled=false` desliga.
 
+**Regras de categorização (CAT, [ADR-0017](adr/0017-regras-de-categorizacao-automatica.md))**:
+`CategoryRule` (tabela `category_rules`, até 200 por usuário) diz "a descrição contém o trecho → categoria",
+com tipo e conta opcionais. Trecho e descrição são comparados pela `MatchKey` (sem maiúsculas, acentos e
+espaços repetidos, o mesmo critério da `CategoryKey` do `reporting`); se mais de uma casa, vence o trecho mais
+longo (`CategoryRuleSet`). Rotas em `/transactions/category-rules` (CRUD, `POST /{id}/preview` e
+`POST /{id}/apply`) e `GET /transactions/category-suggestion`. A prévia da importação aplica a regra antes do
+histórico (IMP-6) e guarda o trecho na linha (`category_rule_pattern`). Aplicar ao passado é uma edição de
+categoria com versão e `TransactionUpdated` por lançamento (até 5.000), sem evento novo: o `reporting` não
+muda.
+
 **Índices oficiais (RJT-6, [ADR-0010](adr/0010-reajuste-das-recorrencias.md), decisão 6)**: o
 `IndexFetchWorker` busca uma vez por dia (primeira rodada 30 s depois da subida) as variações mensais
 do IPCA, INPC e IGP-M na API SGS do Banco Central (séries 433, 188 e 189; porta `IEconomicIndexSource`,

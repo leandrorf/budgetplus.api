@@ -24,6 +24,9 @@ public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext
 
     public DbSet<Transfer> Transfers => Set<Transfer>();
 
+    /// <summary>CAT-2 (ADR-0017): regras de categorizacao.</summary>
+    public DbSet<Domain.Categorization.CategoryRule> CategoryRules => Set<Domain.Categorization.CategoryRule>();
+
     public DbSet<LedgerAccount> LedgerAccounts => Set<LedgerAccount>();
 
     public DbSet<AccountingExportRecord> AccountingExports => Set<AccountingExportRecord>();

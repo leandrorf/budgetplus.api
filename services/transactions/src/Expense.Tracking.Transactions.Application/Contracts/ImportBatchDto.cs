@@ -74,12 +74,15 @@ public sealed record ImportLineDto(
     bool Transfer = false,
     Guid? TransferAccountId = null,
     Guid? TransferId = null,
-    Guid? MatchedTransferId = null)
+    Guid? MatchedTransferId = null,
+    Guid? CategoryRuleId = null,
+    string? CategoryRulePattern = null)
 {
     /// <remarks>
     /// RCN-3: <c>duplicateOf</c> = lancamento que a linha duplicada repete (fatura de cartao). TRF-7: <c>transfer</c> e
     /// <c>transferAccountId</c> = a linha vai virar transferencia com a outra conta; <c>transferId</c> = a que ela criou;
-    /// <c>matchedTransferId</c> = a transferencia ja registrada de que ela e o outro lado.
+    /// <c>matchedTransferId</c> = a transferencia ja registrada de que ela e o outro lado. CAT-3: <c>categoryRuleId</c> e
+    /// <c>categoryRulePattern</c> = a regra que deu a categoria ("pela regra ...").
     /// </remarks>
     public static ImportLineDto From(ImportLine line) =>
         new(line.Id, line.Number, line.Status.ToString(), line.Included, line.OccurredOn, line.Type?.ToString(),
@@ -87,5 +90,6 @@ public sealed record ImportLineDto(
             line.TransactionId, line.InvoicePayment, line.InvoiceCardId,
             line.InvoiceDueMonth?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
             line.CardPaymentId, line.RecurrenceId, line.RecurrencePeriod, line.RecurrenceDescription, line.DuplicateOf,
-            line.Transfer, line.TransferAccountId, line.TransferId, line.MatchedTransferId);
+            line.Transfer, line.TransferAccountId, line.TransferId, line.MatchedTransferId, line.CategoryRuleId,
+            line.CategoryRulePattern);
 }

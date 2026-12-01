@@ -69,6 +69,7 @@ app.MapEventsEndpoints();
 app.MapImportsEndpoints();
 app.MapCardPaymentsEndpoints();
 app.MapTransfersEndpoints();
+app.MapCategoryRulesEndpoints();
 app.MapRecurrencesEndpoints();
 app.MapAccountingExportEndpoints();
 

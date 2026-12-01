@@ -22,3 +22,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0014](0014-material-ui-na-spa.md) | Material UI na SPA, com campos nativos, componentes do projeto e migração tela a tela (épico MUI) | Aceito | 2026-11-28 |
 | [0015](0015-lrf-auth-api-provedor-de-identidade.md) | lrf.auth.api, provedor de identidade genérico com OpenIddict, usuários únicos e apps cadastrados sem deploy (épico IDP) | Aceito | 2026-11-28 |
 | [0016](0016-transferencia-entre-contas.md) | Transferência entre contas como entidade própria no transactions, neutra no mesmo escopo e com linha própria entre PF e PJ (épico TRF) | Aceito | 2026-11-30 |
+| [0017](0017-regras-de-categorizacao-automatica.md) | Regras de categorização automática no transactions, por trecho da descrição, com a mais específica vencendo (épico CAT) | Aceito | 2026-12-01 |

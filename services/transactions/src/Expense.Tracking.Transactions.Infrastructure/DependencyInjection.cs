@@ -78,6 +78,13 @@ public static class DependencyInjection
         services.AddScoped<UpdateTransferHandler>();
         services.AddScoped<ListTransferCandidatesHandler>();
         services.AddScoped<ConvertPairToTransferHandler>();
+        // CAT (ADR-0017): regras de categorizacao.
+        services.AddScoped<Application.Categorization.ICategoryRuleRepository, CategoryRuleRepository>();
+        services.AddScoped<Application.Categorization.ListCategoryRulesHandler>();
+        services.AddScoped<Application.Categorization.SaveCategoryRuleHandler>();
+        services.AddScoped<Application.Categorization.DeleteCategoryRuleHandler>();
+        services.AddScoped<Application.Categorization.SuggestCategoryHandler>();
+        services.AddScoped<Application.Categorization.ApplyCategoryRuleHandler>();
         services.AddScoped<ExportAccountingHandler>();
         services.AddScoped<ILedgerAccountRepository, LedgerAccountRepository>();
         services.AddScoped<IAccountingExportRepository, AccountingExportRepository>();

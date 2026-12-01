@@ -35,6 +35,7 @@ public sealed class PreviewImportHandler(
     ITransferRepository transfers,
     IImportBatchRepository batches,
     IRecurrenceRepository recurrences,
+    Categorization.ICategoryRuleRepository categoryRules,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
 {
@@ -111,7 +112,9 @@ public sealed class PreviewImportHandler(
             command.OwnerUserId, command.AccountId, command.CreditCardId, command.DefaultPaymentMethod,
             format.Value, statement.Value, existing, timeProvider.GetUtcNow(), categoryHistory, accountCards, openOccurrences, launched,
             await InstallmentPurchasesAsync(command, statement.Value, cancellationToken),
-            await OpenTransferSidesAsync(command, statement.Value, cancellationToken));
+            await OpenTransferSidesAsync(command, statement.Value, cancellationToken),
+            // CAT-3 (ADR-0017, decisao 4): as regras sao lidas uma vez por lote, na previa; confirmar nao reaplica.
+            new Domain.Categorization.CategoryRuleSet(await categoryRules.ListAsync(command.OwnerUserId, cancellationToken)));
         if (batch.IsFailure)
         {
             return Result.Failure<ImportBatchDto>(batch.Error);
