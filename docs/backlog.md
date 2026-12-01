@@ -3820,13 +3820,16 @@ como próximo épico pelo dono do produto (2026-11-30).
       400 `goal.account_invalid`; de outro usuário ou inexistente, 404 `goal.account_not_found`) e
       `DELETE /goals/objectives/{id}/account`. O objetivo traz `accountId`.
     - **Aviso de objetivo atrasado:** o sino (com o token do usuário) mede os ligados pelo saldo. O resumo diário por
-      e-mail não tem o token para ler os saldos, então os objetivos ligados ficam fora do aviso de atrasado no e-mail
-      (limitação; o accounts não tem endpoint interno com saldos).
+      e-mail, sem token de usuário, lê as contas do dono pelo endpoint interno `GET /internal/accounts?ownerUserId=` do
+      `accounts` (mesmos campos do `GET /accounts`, ativas ou não, com o saldo informado; escopo de serviço
+      `accounts.cards.read`, o mesmo dos cartões, para não mudar o cliente de serviço no `lrf.auth.api`) e mede os
+      ligados do mesmo jeito. Sem `ownerUserId`, 400 `service_accounts.owner_required`.
     - **SPA:** "medir pelo saldo de uma conta" no objetivo (só contas ativas do escopo com saldo informado); ligado,
       "Guardado (saldo hoje de ...)" e "voltar para os aportes", sem registrar nem excluir aporte; aviso quando a
       conta fica sem saldo.
     - **Testes:** ritmo e bloqueio de aportes (unidade); ligar, medir (1.000 + 1.500 = 2.500, ritmo 500), recusar aporte,
-      desligar e as recusas de conta (integração); E2E `objective-account.cy.ts`.
+      desligar e as recusas de conta (integração); resumo diário com objetivo ligado e atrasado e o endpoint interno
+      de contas (integração); E2E `objective-account.cy.ts`.
   - *Dado* o objetivo "Reserva de emergência" ligado à poupança com saldo informado, *quando* transfiro
     para ela, *então* o progresso do objetivo é o saldo da conta, sem aporte manual; *e* objetivos sem conta
     continuam medidos pelos aportes.

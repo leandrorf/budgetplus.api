@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Expense.Tracking.Reporting.Application.Goals;
 using Expense.Tracking.Reporting.Application.Invoices;
 using Expense.Tracking.Reporting.Domain.Common;
 using Expense.Tracking.Reporting.Domain.Reminders;
@@ -181,11 +182,14 @@ public static class ReminderEmails
 /// NTF-8 (ADR-0009, decisao 6): uma passada do resumo diario. Para cada usuario com resumo ligado e
 /// endereco confirmado, na hora escolhida (fuso do app) e sem envio no dia, calcula os avisos (com os
 /// cartoes lidos pelo endpoint interno do accounts) e envia so se houver aviso que nao estava no ultimo
-/// resumo. Falha de um usuario nao para os outros.
+/// resumo. Falha de um usuario nao para os outros. TRF-11: os objetivos ligados a uma conta sao medidos pelo saldo dela,
+/// com as contas lidas tambem pelo endpoint interno.
 /// </summary>
 public sealed class SendReminderDigestsJob(
     IReminderStore store,
     IServiceCardDirectory cards,
+    ISavingsObjectiveRepository objectives,
+    LinkedAccountProgress linkedProgress,
     ReminderComposer composer,
     IEmailSender sender,
     AppLinks links,
@@ -212,7 +216,12 @@ public sealed class SendReminderDigestsJob(
                 var ownerCards = settings.Invoices || settings.Budgets
                     ? await cards.ListForOwnerAsync(settings.OwnerUserId, cancellationToken)
                     : [];
-                var reminders = await composer.ComposeAsync(settings.OwnerUserId, ownerCards, settings, today, cancellationToken);
+                var progress = settings.Budgets
+                    ? await linkedProgress.ForAsync(
+                        settings.OwnerUserId, await objectives.ListAsync(settings.OwnerUserId, cancellationToken), today,
+                        ct => cards.ListAccountsForOwnerAsync(settings.OwnerUserId, ct), cancellationToken)
+                    : null;
+                var reminders = await composer.ComposeAsync(settings.OwnerUserId, ownerCards, settings, today, cancellationToken, progress);
                 var keys = reminders.Select(r => r.Key).ToList();
                 if (!settings.HasNewKeys(keys))
                 {

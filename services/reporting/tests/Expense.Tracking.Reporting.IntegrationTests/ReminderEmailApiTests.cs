@@ -165,4 +165,26 @@ public sealed partial class ReminderEmailApiTests(InvoicesApiFactory factory) : 
         Assert.All(new[] { otherHour, unconfirmed, nothingToSay }, u =>
             Assert.DoesNotContain(_factory.Emails.To(u.Address), m => m.Subject.StartsWith("Expense Tracking:", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public async Task Digest_MeasuresObjectivesLinkedToAnAccount_ByItsBalance()
+    {
+        // TRF-11: sem token de usuario, o job le as contas pelo endpoint interno do accounts. A reserva tem 1.000 desde
+        // 31/08 e nao cresceu (ritmo 0); faltam 4.000 em 3 meses (nov a jan) = 1.333,33 por mes: atrasado.
+        var (owner, address) = (Guid.NewGuid(), Address());
+        var reserve = _factory.Cards.AddAccount(owner, "Personal", openingBalance: 1000m, openingBalanceOn: "2026-08-31");
+        var client = WriterFor(owner);
+        var id = (await (await client.PostAsJsonAsync("/goals/objectives",
+            new { scope = "personal", name = "Reserva ligada", target = 5000m, deadline = "2027-01" }))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await client.PutAsJsonAsync($"/goals/objectives/{id}/account", new { accountId = reserve.Id })).EnsureSuccessStatusCode();
+        await client.PutAsJsonAsync("/reports/reminder-settings/email", new { email = address, enabled = true, sendHour = LocalHour });
+        await client.PostAsJsonAsync("/reports/reminder-settings/email/confirm", new { token = TokenSentTo(address) });
+
+        await RunDigestAsync();
+
+        var digest = _factory.Emails.To(address).Single(m => m.Subject.StartsWith("Expense Tracking:", StringComparison.Ordinal));
+        Assert.Contains("Reserva ligada: atrasado, precisa de R$", digest.TextBody);
+        Assert.Contains("1.333,33 por mês até 01/2027", digest.TextBody);
+    }
 }

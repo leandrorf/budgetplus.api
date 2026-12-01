@@ -133,6 +133,9 @@ public sealed class FakeServiceCardDirectory(CardRegistry registry) : Expense.Tr
 {
     public Task<IReadOnlyList<ScopedCard>> ListForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
         Task.FromResult(registry.ListOf(ownerUserId));
+
+    public Task<IReadOnlyList<AccountInfo>> ListAccountsForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
+        Task.FromResult(registry.AccountsOf(ownerUserId));
 }
 
 /// <summary>NTF-8: guarda os e-mails em vez de enviar.</summary>

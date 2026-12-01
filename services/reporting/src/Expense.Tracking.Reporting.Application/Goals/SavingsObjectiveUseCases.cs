@@ -58,8 +58,15 @@ public sealed record SavingsObjectiveDto(
 /// </summary>
 public sealed class LinkedAccountProgress(ICardDirectory accounts, IProjectionQueries projection)
 {
+    /// <summary>Com as contas lidas com o token do usuario (API: objetivos e sino).</summary>
+    public Task<IReadOnlyDictionary<Guid, SavingsProgress>> ForAsync(
+        Guid ownerUserId, IReadOnlyCollection<SavingsObjective> objectives, DateOnly today, CancellationToken cancellationToken) =>
+        ForAsync(ownerUserId, objectives, today, accounts.ListAccountsAsync, cancellationToken);
+
+    /// <summary>Com as contas de outra fonte (o resumo diario as le pelo endpoint interno do accounts, sem token de usuario).</summary>
     public async Task<IReadOnlyDictionary<Guid, SavingsProgress>> ForAsync(
-        Guid ownerUserId, IReadOnlyCollection<SavingsObjective> objectives, DateOnly today, CancellationToken cancellationToken)
+        Guid ownerUserId, IReadOnlyCollection<SavingsObjective> objectives, DateOnly today,
+        Func<CancellationToken, Task<IReadOnlyList<AccountInfo>>> loadAccounts, CancellationToken cancellationToken)
     {
         var linked = objectives.Where(o => o.AccountId is not null).ToList();
         if (linked.Count == 0)
@@ -68,7 +75,7 @@ public sealed class LinkedAccountProgress(ICardDirectory accounts, IProjectionQu
         }
 
         var book = await AccountBalanceBook.LoadAsync(
-            projection, ownerUserId, await accounts.ListAccountsAsync(cancellationToken), today, cancellationToken);
+            projection, ownerUserId, await loadAccounts(cancellationToken), today, cancellationToken);
         var windowStart = SavingsPaceCalculator.WindowStart(today);
         var progress = new Dictionary<Guid, SavingsProgress>();
         foreach (var objective in linked)

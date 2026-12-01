@@ -106,3 +106,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-11-23 | Épico NTF (lembretes de vencimento, ADR-0009) em andamento: avisos no app calculados no `reporting`; novo escopo de serviço `accounts.cards.read` para o job do e-mail diário ler o ciclo dos cartões. | épico NTF |
 | 2026-11-30 | Épico TRF (transferência entre contas) refinado no backlog e escolhido como próximo; "Próximos passos conhecidos" atualizado com os épicos concluídos desde o LNC. | épico TRF |
 | 2026-11-30 | Épico TRF concluído (TRF-1 a TRF-12): transferência entre contas no `transactions`, saldo hoje de cada conta, PF ↔ PJ no resultado, importação, conversão de pares, exportação contábil, edição e objetivo medido pelo saldo de uma conta. | épico TRF |
+| 2026-11-30 | Resumo diário por e-mail passa a medir os objetivos ligados a uma conta: endpoint interno `GET /internal/accounts` no `accounts` (escopo `accounts.cards.read`). | TRF-11 |

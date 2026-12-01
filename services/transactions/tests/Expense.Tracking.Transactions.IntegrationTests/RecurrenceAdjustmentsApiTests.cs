@@ -89,7 +89,7 @@ public sealed class RecurrenceAdjustmentsApiTests(TransactionsApiFactory factory
     public async Task PendingAdjustment_ByIndex_UsesTheStoredMonths_OrSaysWhichOneIsMissing()
     {
         // RJT-7: reajuste pelo INPC neste mes; os 12 meses anteriores guardados com 0,5% (o ultimo so depois).
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = _factory.Services.GetRequiredService<LocalCalendar>().Today(TimeProvider.System); // "hoje" no fuso do app, como o servico
         var anniversary = new DateOnly(today.Year, today.Month, 1);
         var lastMonth = anniversary.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
         using (var scope = _factory.Services.CreateScope())
@@ -129,7 +129,7 @@ public sealed class RecurrenceAdjustmentsApiTests(TransactionsApiFactory factory
     public async Task PendingAdjustment_AppearsInTheAnniversaryMonth_AndLeavesWhenApplied()
     {
         // Comecou ha pouco mais de um ano, com aniversario neste mes.
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = _factory.Services.GetRequiredService<LocalCalendar>().Today(TimeProvider.System); // "hoje" no fuso do app, como o servico
         var start = new DateOnly(today.Year - 1, today.Month, 1);
         var client = AuthenticatedAs(Guid.NewGuid().ToString());
         var rule = await Json(await client.PostAsJsonAsync("/transactions/recurrences", RecurrencesApiTests.Rule(Guid.NewGuid(),

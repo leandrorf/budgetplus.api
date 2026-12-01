@@ -46,7 +46,7 @@ public sealed class IndexRepublishTests(TransactionsApiFactory factory) : IClass
         Assert.Equal(JsonValueKind.Null, created.GetProperty("payload").GetProperty("adjustment").GetProperty("estimatedRate").ValueKind);
 
         // O job traz 12 meses do IGP-M de 0,5%: a regra sai de novo com 6,1678%.
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = factory.Services.GetRequiredService<LocalCalendar>().Today(TimeProvider.System); // "hoje" no fuso do app, como o servico
         var since = new DateOnly(today.Year, today.Month, 1).AddMonths(-12);
         var months = Enumerable.Range(0, 12)
             .Select(i => new IndexMonthRate(since.AddMonths(i).ToString("yyyy-MM", CultureInfo.InvariantCulture), 0.5m)).ToList();

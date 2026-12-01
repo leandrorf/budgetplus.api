@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Expense.Tracking.Reporting.Application.Forecast;
 using Expense.Tracking.Reporting.Application.Invoices;
 using Expense.Tracking.Reporting.Application.Reminders;
 
@@ -22,6 +23,14 @@ internal sealed class AccountsServiceCardDirectory(HttpClient httpClient) : ISer
                 new CardInfo(c.Id, c.AccountId, c.Label, c.LastFourDigits, c.CreditLimit, c.ClosingDay, c.DueDay, c.IsActive, c.Cycles),
                 c.AccountScope))
             .ToList();
+    }
+
+    /// <summary>TRF-11: <c>GET /internal/accounts?ownerUserId=</c>, os mesmos campos do <c>GET /accounts</c> do usuario.</summary>
+    public async Task<IReadOnlyList<AccountInfo>> ListAccountsForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.GetAsync($"internal/accounts?ownerUserId={ownerUserId}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<AccountInfo>>(cancellationToken) ?? [];
     }
 
     private sealed record ServiceCard(

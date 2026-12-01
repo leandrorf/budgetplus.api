@@ -194,7 +194,7 @@ public sealed class RemindersApiTests(InvoicesApiFactory factory) : IClassFixtur
     public async Task PendingAdjustment_IsAReminder_UntilTheAnniversaryAmountArrives()
     {
         // RJT-9: comecou ha um ano, com reajuste de 5% estimado neste mes e ainda nao confirmado.
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(InvoicesApiFactory.Now.UtcDateTime); // o relogio parado da factory, nao o real
         var start = new DateOnly(today.Year - 1, today.Month, 1);
         var (owner, rule) = (Guid.NewGuid(), Guid.NewGuid());
         var startsOn = start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);

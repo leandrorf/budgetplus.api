@@ -28,8 +28,8 @@ public sealed class ReminderComposer(
     InvoiceOptions options)
 {
     /// <param name="linkedProgress">
-    /// TRF-11: o guardado e o ritmo dos objetivos ligados a uma conta (o sino calcula, com o token do usuario). Sem ele (o
-    /// e-mail diario, sem token), os objetivos ligados ficam fora do aviso de objetivo atrasado.
+    /// TRF-11: o guardado e o ritmo dos objetivos ligados a uma conta (o sino le as contas com o token do usuario; o
+    /// resumo diario, pelo endpoint interno do accounts). Objetivo ligado fora dele fica fora do aviso de objetivo atrasado.
     /// </param>
     public async Task<IReadOnlyList<Reminder>> ComposeAsync(
         Guid ownerUserId, IReadOnlyList<ScopedCard> cards, ReminderSettings settings, DateOnly today, CancellationToken cancellationToken,
@@ -127,10 +127,13 @@ public sealed class ReminderComposer(
             .ToList();
 }
 
-/// <summary>NTF-8 (ADR-0009, decisao 6): cartoes de um dono lidos sem token de usuario (endpoint interno do accounts).</summary>
+/// <summary>NTF-8 (ADR-0009, decisao 6): cartoes e contas de um dono lidos sem token de usuario (endpoints internos do accounts).</summary>
 public interface IServiceCardDirectory
 {
     Task<IReadOnlyList<ScopedCard>> ListForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken);
+
+    /// <summary>TRF-11: contas do dono com o saldo informado, para o resumo medir os objetivos ligados a uma conta.</summary>
+    Task<IReadOnlyList<AccountInfo>> ListAccountsForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken);
 }
 
 /// <summary>Um e-mail a enviar: texto simples e HTML com o mesmo conteudo.</summary>

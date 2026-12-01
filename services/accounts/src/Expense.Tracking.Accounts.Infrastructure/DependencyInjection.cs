@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountScopeLookup, AccountScopeLookup>();
         services.AddScoped<GetAccountScopesHandler>();
         services.AddScoped<GetOwnerCardsForServiceHandler>();
+        services.AddScoped<GetOwnerAccountsForServiceHandler>();
         services.AddScoped<CreateCreditCardHandler>();
         services.AddScoped<ListCreditCardsHandler>();
         services.AddScoped<GetCreditCardHandler>();

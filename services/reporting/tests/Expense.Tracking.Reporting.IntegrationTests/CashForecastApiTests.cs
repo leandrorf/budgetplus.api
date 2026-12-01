@@ -197,7 +197,7 @@ public sealed class CashForecastApiTests(InvoicesApiFactory factory) : IClassFix
     public async Task Recurrence_WithAnEstimatedAdjustment_UsesItFromTheAnniversary_AndMarksTheEstimatedPart()
     {
         // RJT-8: comeca no dia 1 deste mes (a deste mes ja passou) com reajuste estimado de 5% daqui a dois meses.
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(InvoicesApiFactory.Now.UtcDateTime); // o relogio parado da factory, nao o real
         var start = new DateOnly(today.Year, today.Month, 1);
         var owner = Guid.NewGuid();
         _factory.EventFeed.RecurrenceSaved(Guid.NewGuid(), owner, 2000m, start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),

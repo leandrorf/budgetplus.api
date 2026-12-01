@@ -142,6 +142,11 @@ avisos do `reporting`, que não tem token de usuário (ADR-0009, decisão 6). Ex
 `accounts.cards.read` (só o cliente de serviço o pede) e também não passa pelo gateway
 (`/api/internal/**` responde 404). Sem `ownerUserId`, 400 `service_cards.owner_required`.
 
+**Endpoint interno (TRF-11)**: `GET /internal/accounts?ownerUserId={id}` devolve as contas de um dono
+(ativas ou não), com os mesmos campos do `GET /accounts` (escopo e saldo informado), para o resumo diário
+medir os objetivos ligados a uma conta (ADR-0016, regra 11). Mesmo escopo de serviço dos cartões
+(`accounts.cards.read`) e fora do gateway. Sem `ownerUserId`, 400 `service_accounts.owner_required`.
+
 ## Serviço `transactions` (recurso) — implementado
 
 Núcleo do controle de gastos. Mesma divisão hexagonal, banco próprio `expense_transactions`,

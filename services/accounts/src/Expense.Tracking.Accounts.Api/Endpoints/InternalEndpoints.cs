@@ -31,6 +31,15 @@ public static class InternalEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
         }).RequireAuthorization(AuthenticationSetup.AccountCardsReadPolicy);
 
+        // TRF-11: contas de um dono (ativas ou nao) com o saldo informado, para o resumo diario medir os objetivos
+        // ligados a uma conta. Mesmo escopo de servico dos cartoes (so o job do resumo o pede).
+        // GET /internal/accounts?ownerUserId={id}
+        group.MapGet("/accounts", async (Guid? ownerUserId, GetOwnerAccountsForServiceHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.HandleAsync(ownerUserId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.AccountCardsReadPolicy);
+
         return app;
     }
 }
