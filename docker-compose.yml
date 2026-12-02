@@ -29,7 +29,7 @@ services:
     # IDP-11 (ADR-0015): o provedor de identidade e o lrf.auth.api (github.com/leandrorf/lrf.auth.api),
     # pela imagem publicada com versao fixada (troca de versao por PR, que roda o E2E). Para testar uma
     # mudanca local do provedor junto: docker-compose.identity-local.yml.
-    image: ghcr.io/leandrorf/lrf.auth.api:1.4.0
+    image: ghcr.io/leandrorf/lrf.auth.api:1.5.0
     container_name: expense-identity
     depends_on:
       identity-db:
@@ -49,6 +49,10 @@ services:
       # (bootstrap declarativo). Aqui so os segredos (valores de desenvolvimento).
       Bootstrap__Clients__expense-tracking-service__Secret: ${IDENTITY_SERVICE_CLIENT_SECRET:-dev-service-secret-local-only-32-chars}
       Bootstrap__Users__demo__Password: ${IDENTITY_DEMO_PASSWORD:-Password123!}
+      # BETA-2: cadastro so por convite. E-mails permitidos separados por virgula; vazio mantem o cadastro
+      # aberto (desenvolvimento, demo e E2E). Fora da lista: 403 registration.not_invited. O bootstrap
+      # (admin e demo) nao passa pela lista.
+      Registration__AllowedEmails: ${AUTH_ALLOWED_EMAILS:-}
       # IDP-14: o e-mail de recuperacao de senha sai pelo mesmo SMTP do resumo diario (Mailpit em desenvolvimento).
       Smtp__Host: ${SMTP_HOST:-mailpit}
       Smtp__Port: ${SMTP_PORT:-1025}

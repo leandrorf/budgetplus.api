@@ -84,6 +84,10 @@ declarativo. Os segredos vêm das variáveis do compose:
 - Cliente de serviço confidencial: `expense-tracking-service` / `dev-service-secret-local-only-32-chars`
   (`IDENTITY_SERVICE_CLIENT_SECRET`; o provedor exige 32 caracteres ou mais).
 - Usuário demo: `demo@expense.local` / `Password123!` (`IDENTITY_DEMO_PASSWORD`).
+- Cadastro só por convite (`AUTH_ALLOWED_EMAILS`): e-mails que podem criar conta, separados por vírgula.
+  Vazio (o padrão) deixa o cadastro aberto; com a lista, quem está fora recebe `403`
+  (`registration.not_invited`) e a tela de cadastro avisa que é só para convidados. O admin e o demo do
+  bootstrap não passam pela lista. A lista real fica só no `.env` do servidor.
 
 Cliente, escopo ou API nova para este repositório entra nesse arquivo, sem release do provedor. No
 compose o provedor roda em `Development`, com chaves de assinatura geradas a cada subida. O `iss` dos

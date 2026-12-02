@@ -4469,10 +4469,14 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     confirmação). O job `Backup e restauracao` (`backup-restore.yml`) ensaia a restauração com os dados do smoke test e
     roda o smoke test de novo depois. README com a cópia para fora do servidor e o `.env`.
   - Estimativa: 5 · **Must** · Dependências: —
-- 🔵 **BETA-2** Cadastro só por convite (`lrf.auth.api` 1.5.0).
+- ✅ **BETA-2** Cadastro só por convite (`lrf.auth.api` 1.5.0).
   - Aceite: uma lista de e-mails permitidos na configuração; com a lista definida, o cadastro de e-mail fora dela é
     recusado (tela e JSON), sem revelar quem está na lista; sem a lista, o comportamento atual continua; testes e
     README; tag `v1.5.0` e a imagem nova no compose.
+  - Feito assim: `Registration__AllowedEmails` no `lrf.auth.api` ([PR #30](https://github.com/leandrorf/lrf.auth.api/pull/30),
+    tag `v1.5.0`); fora da lista, `403` com `registration.not_invited` e aviso na tela; o bootstrap não passa pela
+    lista. No compose, a imagem 1.5.0 e `AUTH_ALLOWED_EMAILS` (vazio por padrão: cadastro aberto); README e
+    `.env.example`.
   - Estimativa: 3 · **Must** · Dependências: —
 - 🔵 **BETA-3** Deploy de produção num servidor com domínio e HTTPS.
   - Aceite: `docker-compose.prod.yml` com proxy reverso e certificado automático (Let's Encrypt); provedor em

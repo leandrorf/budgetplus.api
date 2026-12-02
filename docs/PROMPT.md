@@ -124,3 +124,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-02 | Épico PKY concluído: passkeys no `lrf.auth.api` para entrar sem senha, valendo como MFA (ADR-0026, imagem 1.4.0). | épico PKY |
 | 2026-12-02 | Escopo do beta fechado (épico BETA): servidor com domínio e HTTPS, dados reais, 2 a 10 testadores convidados; backup, cadastro por convite, deploy de produção, SMTP e guia do testador. | épico BETA |
 | 2026-12-02 | BETA-1 concluído: backup diário dos quatro bancos, restauração por script e ensaio de restauração no CI em job próprio (ADR-0027). Cypress E2E só sob demanda até o fim do projeto. | BETA-1 |
+| 2026-12-02 | BETA-2 concluído: cadastro só por convite no `lrf.auth.api` ([PR #30](https://github.com/leandrorf/lrf.auth.api/pull/30), imagem 1.5.0), com a lista em `AUTH_ALLOWED_EMAILS` (vazia: cadastro aberto). | BETA-2 |
