@@ -29,8 +29,9 @@ Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagon
 | `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | ✅ implementado |
 | `gateway`      | API Gateway (YARP): roteamento, validação de token, CORS                 | ✅ implementado |
 
-Frontend: `apps/web` (SPA React + TS) — ✅ login OAuth2 + PKCE **e** telas de resumo,
-lançamentos, orçamentos, contas e cartões (consome as APIs pelo gateway).
+Frontend: SPA React + TS no repositório [budgetplus.web](https://github.com/leandrorf/budgetplus.web) (ADR-0029),
+consumida pela imagem `ghcr.io/leandrorf/budgetplus.web` com versão fixada — ✅ login OAuth2 + PKCE **e** telas de
+resumo, lançamentos, orçamentos, contas e cartões (consome as APIs pelo gateway).
 
 ## Arquitetura hexagonal (ports & adapters)
 
@@ -88,11 +89,11 @@ da administração. Detalhes e endpoints no README do lrf.auth.api. O que este r
 
 A SPA implementa o PKCE e a troca de tokens **sem bibliotecas de terceiros** (Web Crypto API),
 guardando os tokens em `sessionStorage`. As telas (contas, cartões, lançamentos) chamam as
-APIs de recurso pelo **gateway** (`VITE_API_BASE_URL`), anexando o `Bearer` e renovando o
+APIs de recurso pelo **gateway** (`APP_API_BASE_URL` do container web), anexando o `Bearer` e renovando o
 token automaticamente em caso de 401.
 
 "Hoje" e "mês atual" na SPA (datas padrão, limites dos campos, mês das metas) seguem o **fuso do
-app** (`VITE_APP_TIME_ZONE`, que o compose preenche com o mesmo `APP_TIME_ZONE` dos serviços,
+app** (`APP_TIME_ZONE` do container web, que o compose preenche com o mesmo `APP_TIME_ZONE` dos serviços,
 padrão `America/Sao_Paulo`), não o relógio do navegador: os serviços validam as datas nesse fuso
 (`src/appDate.ts`). As specs do Cypress calculam o "hoje" esperado do mesmo jeito
 (`cypress/support/appDate.ts`, fuso em `E2E_APP_TIME_ZONE`), e o E2E do CI roda o navegador de

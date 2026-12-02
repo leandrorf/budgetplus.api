@@ -1,6 +1,7 @@
 # Integração Contínua (CI)
 
-Pipeline de CI do expense.tracking no GitHub Actions. Épico **CI** do backlog
+Pipeline de CI do budgetplus.api no GitHub Actions. A SPA tem o próprio CI (e o E2E com Cypress) no
+[budgetplus.web](https://github.com/leandrorf/budgetplus.web) desde 2026-12-02 (ADR-0029). Épico **CI** do backlog
 (`docs/backlog.md`).
 
 ## Workflows
@@ -15,33 +16,14 @@ Pipeline de CI do expense.tracking no GitHub Actions. Épico **CI** do backlog
 - **Sem banco:** os testes de integração usam EF InMemory + fakes
   (`*ApiFactory`), não dependem de MySQL nem de outros serviços no ar.
 - **Artefatos:** resultados `.trx` publicados por serviço.
-- **SPA (`web (typecheck, build & audit)`):** em `apps/web`, `npm ci` → `tsc --noEmit` →
-  `vite build` → `npm audit --omit=dev --audit-level=high`. Erro de tipo ou de build
-  aparece em cerca de um minuto, sem esperar o E2E; vulnerabilidade high/critical em
-  dependência de produção reprova. As de desenvolvimento (Vite, Cypress) sobem pelo Dependabot.
 
 ### Dependabot (`.github/dependabot.yml`)
 - **Semanal**, com minor e patch agrupados num PR por ecossistema; major vem em PR próprio.
-- **Ecossistemas:** NuGet dos quatro serviços, npm da SPA, GitHub Actions e a imagem do
-  `lrf.auth.api` no `docker-compose.yml` (só ela: as demais imagens do compose ficam fixas).
-- **Grupos de peer dependencies** (qualquer tipo de atualização, num PR só): `react` + `react-dom` +
-  `@types/react*`, `@mui/*` e `vite` + `@vitejs/*`. Separados, um não instala sem o outro.
+- **Ecossistemas:** NuGet dos quatro serviços, GitHub Actions e as imagens do `lrf.auth.api` e do
+  `budgetplus.web` no `docker-compose.yml` (só elas: as demais imagens do compose ficam fixas).
 - **Sem major de runtime:** `Microsoft.AspNetCore.*`, `Microsoft.EntityFrameworkCore*` e
   `Microsoft.Extensions.*` só sobem de major junto com a troca de .NET.
 - Cada PR do Dependabot passa pelo CI antes do merge.
-
-### `e2e.yml` — Cypress end-to-end (CI-2)
-- **Gatilho:** só `workflow_dispatch` (manual: Actions → E2E → Run workflow). Desde 2026-12-02, por decisão do dono
-  do produto, o Cypress não roda nos PRs; volta no fim do projeto, com o app mais maduro.
-- **O que faz:** `docker compose up -d --build` sobe o stack completo
-  (MySQLs + identity (`lrf.auth.api`) + accounts + transactions + reporting + gateway + web),
-  aguarda os health (`identity /.well-known/openid-configuration`,
-  `gateway /health`, `web` em `:5173`) e roda `cypress run` headless contra a SPA.
-- **Credenciais:** o bootstrap declarativo do `lrf.auth.api`
-  (`infra/identity/appsettings.Development.json`) cria o usuário demo
-  (`demo@expense.local` / `Password123!`), que é o default dos specs.
-- **Em falha:** publica screenshots do Cypress e despeja `docker compose logs`.
-- **Sempre:** derruba o stack (`docker compose down -v`).
 
 ### `backup-restore.yml` — ensaio de backup e restauração (BETA-1, ADR-0027)
 - **Gatilho:** só `workflow_dispatch` (manual: Actions → Backup → Run workflow). Desde 2026-12-02, por decisão do dono
@@ -59,19 +41,19 @@ Objetivo: **PR sem CI verde não faz merge** em `main`.
 > Pré-requisito: os workflows precisam ter rodado ao menos uma vez num PR para
 > que o GitHub conheça os nomes dos checks. Os contextos exigidos são os nomes
 > dos jobs: `build & test (accounts)`, `build & test (gateway)`,
-> `build & test (reporting)`, `build & test (transactions)`
-> e `web (typecheck, build & audit)`.
+> `build & test (reporting)` e `build & test (transactions)`.
 >
-> Estado atual: o ruleset **main gate (CI-3)** exige os cinco checks acima, com a
+> Estado atual: o ruleset **main gate (CI-3)** exige os quatro checks acima, com a
 > branch atualizada com a `main` antes do merge, e não tem exceção (*bypass*) nem
-> para o admin do repo, desde 2026-11-30: nenhum merge entra sem os cinco checks verdes.
+> para o admin do repo: nenhum merge entra sem os quatro checks verdes. (Criado no budgetplus.api em 2026-12-02,
+> igual ao do expense.tracking menos o `web (typecheck, build & audit)`, que foi para o budgetplus.web.)
 > Em 2026-12-02 saíram o `Cypress E2E` e, depois, o `Backup e restauracao` (que o substituiu por algumas horas): os dois
 > rodam só sob demanda até o produto ser validado, e voltam a ser exigidos perto do beta.
 
 ### Via UI
 `Settings → Branches → Add branch ruleset` (ou *Branch protection rule*) para `main`:
 - ☑ Require a pull request before merging
-- ☑ Require status checks to pass before merging → **Require branches to be up to date** + marque os 5 checks acima
+- ☑ Require status checks to pass before merging → **Require branches to be up to date** + marque os 4 checks acima
 - ☑ Do not allow bypassing the above settings (opcional, recomendado)
 
 ### Via `gh` CLI
@@ -88,8 +70,7 @@ gh api -X PUT repos/OWNER/REPO/branches/main/protection \
       "build & test (accounts)",
       "build & test (gateway)",
       "build & test (reporting)",
-      "build & test (transactions)",
-      "web (typecheck, build & audit)"
+      "build & test (transactions)"
     ]
   },
   "enforce_admins": true,

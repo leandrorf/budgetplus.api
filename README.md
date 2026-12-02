@@ -1,16 +1,20 @@
-# expense.tracking
+# budgetplus.api
+
+Backend do BudgetPlus. Até 2026-12-02 era o monorepo `expense.tracking` (arquivado); a SPA foi para o
+[budgetplus.web](https://github.com/leandrorf/budgetplus.web) e o histórico veio junto nos dois
+([ADR-0029](docs/adr/0029-separacao-api-e-web.md)).
 
 Controle de gastos **pessoal e empresarial (PJ)** — cartões de crédito, Pix, dinheiro e
 boletos — em arquitetura de microserviços, com autenticação OAuth2 própria.
 
-- **Frontend:** React 18 + TypeScript (Vite) · *planejado*
+- **Frontend:** SPA React + TypeScript em repositório próprio, [budgetplus.web](https://github.com/leandrorf/budgetplus.web), consumida pela imagem `ghcr.io/leandrorf/budgetplus.web`
 - **Backend:** .NET 10 / C# · ASP.NET Core · EF Core 10 · arquitetura hexagonal
 - **Banco:** MySQL 8 (um por serviço)
 - **Auth:** provedor de identidade OAuth 2.0 / OIDC próprio, genérico para qualquer app, em repositório
   próprio: [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), consumido aqui pela imagem
   `ghcr.io/leandrorf/lrf.auth.api` com versão fixada ([ADR-0015](docs/adr/0015-lrf-auth-api-provedor-de-identidade.md))
 - **Infra:** Docker + Docker Compose
-- **Testes:** xUnit (unitário) + WebApplicationFactory (integração) + Cypress (EndToEnd)
+- **Testes:** xUnit (unitário) + WebApplicationFactory (integração) + smoke test pelo gateway; Cypress (EndToEnd) no budgetplus.web
 
 Veja [`docs/architecture.md`](docs/architecture.md) para o desenho completo e o estado de
 cada serviço.
@@ -18,7 +22,7 @@ cada serviço.
 ## Estrutura do repositório
 
 ```
-expense.tracking/
+budgetplus.api/
 ├── Directory.Build.props / Directory.Packages.props   # padrões + versões centralizadas
 ├── NuGet.config                                        # feed nuget.org
 ├── docker-compose.yml / .env.example                   # stack completo (identity pela imagem)
@@ -36,15 +40,14 @@ expense.tracking/
 │   │   ├── src/ Domain | Application | Infrastructure | Api
 │   │   └── tests/ UnitTests | IntegrationTests
 │   └── gateway/           # API Gateway (YARP) — IMPLEMENTADO
-└── apps/
-    └── web/               # SPA React + TS (login + contas/cartões/lançamentos) — IMPLEMENTADO
+└── build/                 # smoke test e reset dos dados do usuário demo
 ```
 
 ## Pré-requisitos
 
 - .NET SDK 10
 - Docker + Docker Compose
-- Node 20+ (para o frontend, quando existir)
+- Node 20+ (smoke test)
 
 ## Rodando com Docker
 
@@ -60,7 +63,7 @@ Sobem os serviços:
 - **Transactions** em `http://localhost:5100` (protegido por JWT; valida contas/cartões no accounts)
 - **Reporting** em `http://localhost:5110` (consolidação; agrega transactions + accounts)
 - **Gateway** em `http://localhost:8080` (entrada única das APIs de recurso sob `/api/**`)
-- **SPA (web)** em `http://localhost:5173`
+- **SPA (web)** em `http://localhost:5173`, pela imagem do [budgetplus.web](https://github.com/leandrorf/budgetplus.web)
 - **Jaeger** (tracing distribuído) em `http://localhost:16686`: os traces aparecem como
   `expense-tracking-gateway`, `-transactions`, `-accounts` etc.
 - **Prometheus** (métricas) em `http://localhost:9090`. Ex.: requests por serviço com
@@ -113,24 +116,8 @@ node build/smoke-test.mjs
 
 ### Testes EndToEnd (Cypress)
 
-> No CI, o Cypress roda só sob demanda (Actions → E2E → Run workflow) até o fim do projeto. Localmente continua igual.
-
-Testes de ponta a ponta pela UI real da SPA: login OAuth2 + PKCE na tela do IdP (outra
-origem, via `cy.origin`), criação de conta, lançamento de gasto (Pix e cartão de crédito) e
-conferência do consolidado no Resumo, e orçamentos PF e PJ (consumido e status no
-acompanhamento do mês). Exigem o **stack completo no ar**:
-
-```bash
-docker compose up --build -d        # sobe identity + serviços + gateway + web
-cd apps/web
-npm install                          # instala o Cypress (primeira vez)
-npm run e2e                          # headless (cypress run)
-npm run e2e:open                     # interativo (cypress open)
-```
-
-Portas/credenciais default (web 5173, identity 5080, usuário demo) são lidas do
-`cypress.config.ts` e podem ser sobrescritas por env (`E2E_BASE_URL`, `E2E_IDENTITY_URL`,
-`E2E_DEMO_EMAIL`, `E2E_DEMO_PASSWORD`).
+Os testes pela UI da SPA ficam no [budgetplus.web](https://github.com/leandrorf/budgetplus.web), que roda o Cypress
+contra este stack (`npm run e2e` lá, com o `docker compose up -d` daqui no ar).
 
 ### Zerar o usuário demo (stack local)
 
@@ -141,7 +128,7 @@ inclusive os desativados). Para apagar os dados do demo nos bancos locais, mante
 ```bash
 node build/reset-demo-data.mjs          # só mostra quanto há
 node build/reset-demo-data.mjs --yes    # apaga (accounts, transactions com o outbox, reporting)
-cd apps/web && npm run e2e:clean        # zera e roda a suíte inteira
+# no budgetplus.web: npm run e2e:clean    # zera e roda a suíte do Cypress
 ```
 
 Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local via `docker exec`; o CI
@@ -167,7 +154,7 @@ Pré-requisitos (do dono do produto): um servidor Linux com Docker e o plugin Co
 
 ```bash
 # 1. Código (a versão é a tag ou o commit do main que vai para o ar)
-git clone https://github.com/leandrorf/expense.tracking.git && cd expense.tracking
+git clone https://github.com/leandrorf/budgetplus.api.git && cd budgetplus.api
 
 # 2. Configuração: preencha domínios, e-mail do ACME, testadores e todos os segredos
 cp .env.prod.example .env && chmod 600 .env
@@ -191,7 +178,7 @@ Para conferir, abra `https://APP_DOMAIN`, crie a conta com um e-mail da lista e 
 ### Atualizar a versão
 
 ```bash
-cd expense.tracking
+cd budgetplus.api
 docker compose run --rm backup run-once      # backup antes de mexer
 git fetch --tags && git checkout <tag-ou-commit>
 docker compose up -d --build                 # recria só o que mudou; as migrations rodam na subida
@@ -268,13 +255,17 @@ redirects dos clientes ativos, sem lista à parte.
 > `auth-db-data`. O `identity-db-data` antigo, do `expense-identity`, não é usado, e o usuário demo é
 > recriado pelo bootstrap. Para remover o volume antigo: `docker volume rm expense-tracking_identity-db-data`.
 
-## Desenvolvimento local da SPA (sem Docker)
+## SPA (budgetplus.web)
+
+A SPA tem repositório próprio, [leandrorf/budgetplus.web](https://github.com/leandrorf/budgetplus.web)
+([ADR-0029](docs/adr/0029-separacao-api-e-web.md)), e entra aqui pela imagem `ghcr.io/leandrorf/budgetplus.web`, com
+versão fixada nos dois composes. A configuração dela (provedor, gateway, fuso) vem das variáveis `APP_*` do serviço
+`web`, em tempo de execução. Subir a versão é um PR que troca a tag (o Dependabot abre sozinho). Para testar uma imagem
+local da SPA no stack:
 
 ```bash
-cd apps/web
-cp .env.example .env     # ajuste a authority/porta se necessário
-npm install
-npm run dev              # http://localhost:5173
+docker build -t budgetplus.web:local ../budgetplus.web
+BUDGETPLUS_WEB_IMAGE=budgetplus.web:local docker compose up -d web
 ```
 
-Requer o Identity rodando (Docker ou `dotnet run`) em `http://localhost:5080`.
+Desenvolvimento da SPA com recarga automática: veja o README do budgetplus.web.

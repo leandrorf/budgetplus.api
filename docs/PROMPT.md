@@ -49,7 +49,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 | `transactions` | Lançamentos de gastos (valida conta/cartão no accounts) | `expense_transactions` |
 | `reporting` | Consolidação de gastos (projeção alimentada pelos eventos do `transactions`) | `expense_reporting` |
 | `gateway` | Entrada única das APIs de recurso sob `/api/**` | — |
-| `apps/web` | SPA React + TS | — |
+| SPA ([budgetplus.web](https://github.com/leandrorf/budgetplus.web)) | React + TS, imagem `ghcr.io/leandrorf/budgetplus.web` | — |
 
 ---
 
@@ -58,10 +58,10 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 > Atualize este bloco quando o estado mudar. Fonte da verdade detalhada: memória do projeto + `docs/architecture.md`.
 
 - Backend: **completo** (`identity`, `accounts`, `transactions`, `reporting`, `gateway`). O `identity` é o [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api) (repositório próprio, CI com contrato OIDC, imagem `ghcr.io/leandrorf/lrf.auth.api` por tag SemVer); aqui entra pela imagem com versão fixada, atualizada por PR do Dependabot, e o monorepo declara o recurso e os clientes dele no bootstrap (`infra/identity/`).
-- Frontend `apps/web`: **completo** (login OAuth + abas Resumo / Lançamentos / Contas / Cartões).
+- Frontend (repositório budgetplus.web): **completo** (login OAuth + abas Resumo / Lançamentos / Contas / Cartões).
 - Testes E2E (Cypress): **completos** (jornadas PF/Pix e PJ/cartão).
 - Contrato de meios de pagamento: **unificado** (code canônico = nome do enum).
-- **CI**: GitHub Actions com build + unitários + integração por serviço e typecheck/build da SPA; o `main` exige os 5 checks verdes. O Cypress E2E e o ensaio de backup e restauração rodam só sob demanda até o produto ser validado (decisão de 2026-12-02).
+- **CI**: GitHub Actions com build + unitários + integração por serviço e o `main` exige os 4 checks verdes (a SPA tem o próprio CI no budgetplus.web). O Cypress E2E e o ensaio de backup e restauração rodam só sob demanda até o produto ser validado (decisão de 2026-12-02).
 - **Observabilidade**: logs JSON com correlation id, tracing OpenTelemetry → Jaeger, métricas via OpenTelemetry Collector → Prometheus, health `/health/live` e `/health/ready`.
 - **Orçamentos** ([ADR-0002](adr/0002-orcamentos-no-reporting.md), épico BDG): limite mensal por categoria e escopo PF/PJ, com vigência, acompanhamento do mês (Dentro/Atenção/Estourado, limiar configurável), gastos sem orçamento e sugestão de categorias; mora no `reporting`, ao lado da projeção.
 - **Reporting por eventos** ([ADR-0001](adr/0001-transporte-de-eventos-transactions-reporting.md)): outbox do `transactions` exposto como feed HTTP; o `reporting` mantém uma projeção em banco próprio e o Resumo lê só dela (métrica de atraso no Prometheus). Lançamentos anteriores ao outbox ganharam o escopo PF/PJ por evento.
@@ -125,3 +125,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-02 | Escopo do beta fechado (épico BETA): servidor com domínio e HTTPS, dados reais, 2 a 10 testadores convidados; backup, cadastro por convite, deploy de produção, SMTP e guia do testador. | épico BETA |
 | 2026-12-02 | BETA-1 concluído: backup diário dos quatro bancos, restauração por script e ensaio de restauração no CI em job próprio (ADR-0027). Cypress E2E só sob demanda até o fim do projeto. | BETA-1 |
 | 2026-12-02 | BETA-2 concluído: cadastro só por convite no `lrf.auth.api` ([PR #30](https://github.com/leandrorf/lrf.auth.api/pull/30), imagem 1.5.0), com a lista em `AUTH_ALLOWED_EMAILS` (vazia: cadastro aberto). | BETA-2 |
+| 2026-12-02 | Monorepo `expense.tracking` separado em `budgetplus.api` (backend, compose, infra, docs) e `budgetplus.web` (SPA, Cypress), com o histórico de cada parte; a SPA entra pela imagem `ghcr.io/leandrorf/budgetplus.web` configurada em tempo de execução; `expense.tracking` arquivado (ADR-0029). | separação |

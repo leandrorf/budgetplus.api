@@ -274,17 +274,17 @@ services:
       - expense-net
 
   web:
-    build:
-      context: ./apps/web
-      dockerfile: Dockerfile
-      args:
-        VITE_IDENTITY_AUTHORITY: https://${AUTH_DOMAIN}
-        VITE_CLIENT_ID: expense-tracking-spa
-        VITE_REDIRECT_URI: https://${APP_DOMAIN}/callback
-        VITE_SCOPE: "openid profile expenses.read expenses.write offline_access"
-        # A API na mesma origem da SPA: o Caddy manda /api/* para o gateway.
-        VITE_API_BASE_URL: https://${APP_DOMAIN}
-        VITE_APP_TIME_ZONE: ${APP_TIME_ZONE:-America/Sao_Paulo}
+    # ADR-0029: imagem publicada do budgetplus.web, a mesma do desenvolvimento, configurada em tempo de execucao.
+    image: ghcr.io/leandrorf/budgetplus.web:1.0.0
+    environment:
+      APP_IDENTITY_AUTHORITY: https://${AUTH_DOMAIN}
+      APP_CLIENT_ID: expense-tracking-spa
+      APP_REDIRECT_URI: https://${APP_DOMAIN}/callback
+      APP_POST_LOGOUT_REDIRECT_URI: https://${APP_DOMAIN}/
+      APP_SCOPE: "openid profile expenses.read expenses.write offline_access"
+      # A API na mesma origem da SPA: o Caddy manda /api/* para o gateway.
+      APP_API_BASE_URL: https://${APP_DOMAIN}
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-America/Sao_Paulo}
     container_name: expense-web
     restart: unless-stopped
     networks:

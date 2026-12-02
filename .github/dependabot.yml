@@ -1,4 +1,4 @@
-# Atualizacoes automaticas de dependencias. Cada PR do Dependabot roda o CI e o E2E antes do merge.
+# Atualizacoes automaticas de dependencias. Cada PR do Dependabot roda o CI antes do merge.
 # Minor e patch vem agrupados por ecossistema (um PR por semana); major vem em PR proprio, porque
 # costuma pedir ajuste de codigo. Pacotes que so instalam juntos (peer dependencies) vem no mesmo PR, em
 # qualquer tipo de atualizacao: o Dependabot usa o primeiro grupo que casa, entao os especificos vem antes.
@@ -13,6 +13,8 @@ updates:
       interval: weekly
     allow:
       - dependency-name: ghcr.io/leandrorf/lrf.auth.api
+      # ADR-0029: versao nova da SPA (ghcr.io/leandrorf/budgetplus.web) tambem vira PR de troca de versao.
+      - dependency-name: ghcr.io/leandrorf/budgetplus.web
     commit-message:
       prefix: "chore(deps)"
 
@@ -40,31 +42,6 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
-  # SPA (apps/web): runtime e ferramentas de build/teste.
-  - package-ecosystem: npm
-    directory: /apps/web
-    schedule:
-      interval: weekly
-    ignore:
-      # cypress-axe 1.7.0 (o mais novo) so aceita Cypress ate 15 (peer). Tirar quando sair um que aceite o 16.
-      - dependency-name: "cypress"
-        versions: [">=16"]
-    groups:
-      # react e react-dom exigem a mesma versao, e os tipos acompanham.
-      react:
-        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
-      # @mui/material e @mui/icons-material exigem a mesma major.
-      mui:
-        patterns: ["@mui/*"]
-      # @vitejs/plugin-react exige uma faixa de versao do Vite.
-      vite:
-        patterns: ["vite", "@vitejs/*"]
-      npm-minor-patch:
-        update-types: [minor, patch]
-    commit-message:
-      prefix: "chore(deps)"
-
-  # Actions dos workflows (.github/workflows).
   - package-ecosystem: github-actions
     directory: /
     schedule:

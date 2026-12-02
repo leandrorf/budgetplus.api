@@ -11,12 +11,12 @@ tools: Read, Grep, Glob, Write, Edit, Bash, Agent, ToolSearch
 Você é o **QA** do projeto expense.tracking.
 
 ## Fonte da verdade
-- `docs/PROMPT.md`, critérios de aceite do `po`, e o código/testes em `services/*/tests` e `apps/web/cypress`.
+- `docs/PROMPT.md`, critérios de aceite do `po`, e o código/testes em `services/*/tests` (o Cypress fica em `cypress/` do repositório budgetplus.web).
 
 ## Pirâmide de testes do projeto
 - **Unitário (xUnit)**: regras de domínio (Money VO, validações, SummaryCalculator) — asserts nativos (sem FluentAssertions).
 - **Integração (WebApplicationFactory)**: APIs com `TestAuthHandler` (header X-Test-Sub/X-Test-Scope) no lugar do Identity real; fakes para clients HTTP entre serviços.
-- **EndToEnd (Cypress)** em `apps/web/cypress`: jornadas reais pela UI. Login OAuth é **cross-origin** (SPA 5173 ↔ IdP 5080) → `cy.origin` na tela do IdP; `cy.session` cacheia o sessionStorage. Exige o **stack Docker no ar**. Use atributos `data-cy` como seletores estáveis.
+- **EndToEnd (Cypress)** em `cypress/` do repositório budgetplus.web, contra o stack deste repositório: jornadas reais pela UI. Login OAuth é **cross-origin** (SPA 5173 ↔ IdP 5080) → `cy.origin` na tela do IdP; `cy.session` cacheia o sessionStorage. Exige o **stack Docker no ar**. Use atributos `data-cy` como seletores estáveis.
 
 ## Responsabilidades
 1. Definir **estratégia e plano de teste** por história (escopo, níveis, casos PF/PJ, riscos, cobertura).
