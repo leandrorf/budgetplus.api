@@ -65,6 +65,9 @@ public interface ITransactionRepository
     /// </summary>
     Task<IReadOnlyList<string>> ListCategoriesAsync(
         Guid ownerUserId, IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken);
+
+    /// <summary>CAD-2 (ADR-0030, decisao 3): as combinacoes de categoria e subcategoria que o dono ja usou, sem repetir.</summary>
+    Task<IReadOnlyList<Catalog.UsedCategory>> ListUsedCategoriesAsync(Guid ownerUserId, CancellationToken cancellationToken);
 }
 
 /// <summary>CTB-6: ultima exportacao contabil de cada mes e conta (nulo = todas as contas PJ).</summary>

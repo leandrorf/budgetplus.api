@@ -77,7 +77,9 @@ internal static class TransactionHistoryRecorder
             (string)o[nameof(Transaction.Currency)]!,
             (DateOnly)o[nameof(Transaction.OccurredOn)]!,
             (string?)o[nameof(Transaction.Notes)],
-            (int)o[nameof(Transaction.Installments)]!);
+            (int)o[nameof(Transaction.Installments)]!,
+            (string?)o[nameof(Transaction.Subcategory)],
+            (Guid?)o[nameof(Transaction.PersonId)]);
     }
 }
 

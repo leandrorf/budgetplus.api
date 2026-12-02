@@ -269,6 +269,7 @@ public sealed class ConfirmImportHandler(
     IUnitOfWork unitOfWork,
     ImportMetrics metrics,
     TimeProvider timeProvider,
+    Catalog.CategoryCatalog catalog,
     History.IChangeOrigin? changeOrigin = null)
 {
     private const int MaxAttempts = 3;
@@ -329,6 +330,10 @@ public sealed class ConfirmImportHandler(
                 outbox.Add(TransactionRegistered.From(transaction, accountScope));
             }
 
+            // CAD-2 (ADR-0030, decisao 2): as categorias importadas que faltam entram no cadastro.
+            await catalog.EnsureAsync(batch.OwnerUserId,
+                created.Value.Transactions.Select(t => new Catalog.UsedCategory(t.Category, t.Subcategory)), cancellationToken);
+
             foreach (var payment in created.Value.Payments)
             {
                 await payments.AddAsync(payment, cancellationToken);
@@ -355,6 +360,8 @@ public sealed class ConfirmImportHandler(
             catch (PersistenceConflictException) when (attempt < MaxAttempts)
             {
                 unitOfWork.Reset();
+                // O que o cadastro acrescentou saiu com o reset: a proxima tentativa le de novo.
+                catalog.Forget(batch.OwnerUserId);
                 continue;
             }
 

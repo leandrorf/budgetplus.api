@@ -219,6 +219,27 @@ muda.
 `reporting` faz o mesmo nos orçamentos e nas associações do IR (`/reports/categories/rename`). A SPA chama os dois, em
 ordem; ambos idempotentes.
 
+**Cadastro de categorias e pessoas (CAD, [ADR-0030](adr/0030-cadastro-de-categorias-e-pessoas.md))**:
+- **Tabelas:**
+  - `catalog_categories`: categorias e, com `parent_id`, subcategorias de um nível, até 500 por usuário;
+  - `people`: o "para quem", até 50 por usuário.
+  - Em ambas, os nomes são únicos pela `MatchKey`, e arquivar tira da lista sem invalidar o que já usa o nome.
+- **Rotas:**
+  - `GET /transactions/catalog` traz o cadastro inteiro numa leitura;
+  - `POST /transactions/catalog/categories` cria uma categoria ou uma subcategoria;
+  - `PUT /transactions/catalog/categories/{id}` renomeia ou junta uma subcategoria nos lançamentos e nas recorrências.
+    A categoria de topo é renomeada pelo CTG, que agora também atualiza o cadastro;
+  - `POST .../{id}/archive|unarchive`;
+  - `POST`/`PUT /transactions/catalog/people`.
+- **Como o cadastro se forma:** começa sozinho no primeiro uso (`CategoryCatalog`), com as categorias já usadas ou,
+  sem nenhuma, as sugestões de PF e de PJ. Lançamento, recorrência, regra e importação põem nele a categoria e a
+  subcategoria que faltam.
+- **No lançamento e na recorrência:** guardam `subcategory` (nome) e `person_id`. A pessoa precisa existir e estar
+  ativa. Recategorizar para outra categoria limpa a subcategoria.
+- **Eventos e Resumo:** os eventos levam os dois campos (`TransactionRegistered` v3, `TransactionUpdated` v2). O
+  `reporting` guarda os dois na projeção, e `GET /reports/summary` traz `bySubcategory`, `byPerson` e o filtro
+  `personId`.
+
 **Índices oficiais (RJT-6, [ADR-0010](adr/0010-reajuste-das-recorrencias.md), decisão 6)**: o
 `IndexFetchWorker` busca uma vez por dia (primeira rodada 30 s depois da subida) as variações mensais
 do IPCA, INPC e IGP-M na API SGS do Banco Central (séries 433, 188 e 189; porta `IEconomicIndexSource`,

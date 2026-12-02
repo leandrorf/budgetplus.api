@@ -25,6 +25,12 @@ public sealed class ProjectedTransaction
 
     public string Category { get; set; } = string.Empty;
 
+    /// <summary>CAD-6 (ADR-0030, decisao 6): subcategoria (nome), nula sem subcategoria ou em evento anterior a v3.</summary>
+    public string? Subcategory { get; set; }
+
+    /// <summary>CAD-6: para quem foi o gasto (id da pessoa no cadastro do transactions); nulo sem pessoa.</summary>
+    public Guid? PersonId { get; set; }
+
     public decimal Amount { get; set; }
 
     public string Currency { get; set; } = string.Empty;

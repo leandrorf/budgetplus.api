@@ -68,6 +68,15 @@ public sealed class Transaction
 
     public string Category { get; private set; }
 
+    /// <summary>
+    /// CAD-4 (ADR-0030, decisao 2): subcategoria da <see cref="Category"/>, pelo nome, opcional. O cadastro guarda a
+    /// lista; a subcategoria pertence a categoria (recategorizar para outra a limpa).
+    /// </summary>
+    public string? Subcategory { get; private set; }
+
+    /// <summary>CAD-4 (ADR-0030, decisao 2): para quem foi o gasto (pessoa do cadastro), opcional.</summary>
+    public Guid? PersonId { get; private set; }
+
     public decimal Amount { get; private set; }
 
     public string Currency { get; private set; }
@@ -127,7 +136,8 @@ public sealed class Transaction
     public static Result<Transaction> Create(
         Guid ownerUserId, Guid accountId, TransactionType type, PaymentMethod paymentMethod,
         Guid? creditCardId, string? description, string? category, decimal amount, string? currency,
-        DateOnly occurredOn, string? notes, DateTimeOffset nowUtc, int installments = 1)
+        DateOnly occurredOn, string? notes, DateTimeOffset nowUtc, int installments = 1,
+        string? subcategory = null, Guid? personId = null)
     {
         if (ownerUserId == Guid.Empty || accountId == Guid.Empty)
         {
@@ -144,6 +154,17 @@ public sealed class Transaction
         if (categoryResult.IsFailure)
         {
             return Result.Failure<Transaction>(categoryResult.Error);
+        }
+
+        var subcategoryResult = ValidateSubcategory(subcategory);
+        if (subcategoryResult.IsFailure)
+        {
+            return Result.Failure<Transaction>(subcategoryResult.Error);
+        }
+
+        if (personId == Guid.Empty)
+        {
+            personId = null;
         }
 
         if (!string.IsNullOrEmpty(notes) && notes.Length > NotesMaxLength)
@@ -194,6 +215,8 @@ public sealed class Transaction
             nowUtc, nowUtc)
         {
             Installments = installments,
+            Subcategory = subcategoryResult.Value,
+            PersonId = personId,
         };
     }
 
@@ -205,7 +228,7 @@ public sealed class Transaction
     public static Result<Transaction> Restore(
         Guid id, Guid ownerUserId, Guid accountId, string type, string paymentMethod, Guid? creditCardId, string description,
         string category, decimal amount, string currency, DateOnly occurredOn, string? notes, int installments, int lastVersion,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc, string? subcategory = null, Guid? personId = null)
     {
         if (!Enum.TryParse<TransactionType>(type, out var parsedType) || !Enum.TryParse<PaymentMethod>(paymentMethod, out var parsedMethod))
         {
@@ -213,7 +236,7 @@ public sealed class Transaction
         }
 
         var created = Create(ownerUserId, accountId, parsedType, parsedMethod, creditCardId, description, category, amount, currency,
-            occurredOn, notes, nowUtc, installments);
+            occurredOn, notes, nowUtc, installments, subcategory, personId);
         if (created.IsFailure)
         {
             return created;
@@ -252,10 +275,11 @@ public sealed class Transaction
     /// </summary>
     public Result<bool> Edit(
         TransactionType type, PaymentMethod paymentMethod, Guid? creditCardId, string? description, string? category,
-        decimal amount, string? currency, DateOnly occurredOn, string? notes, int installments, DateTimeOffset nowUtc)
+        decimal amount, string? currency, DateOnly occurredOn, string? notes, int installments, DateTimeOffset nowUtc,
+        string? subcategory = null, Guid? personId = null)
     {
         var valid = Create(OwnerUserId, AccountId, type, paymentMethod, creditCardId, description, category,
-            amount, currency, occurredOn, notes, nowUtc, installments);
+            amount, currency, occurredOn, notes, nowUtc, installments, subcategory, personId);
         if (valid.IsFailure)
         {
             return Result.Failure<bool>(valid.Error);
@@ -265,7 +289,7 @@ public sealed class Transaction
         var changed = Type != next.Type || PaymentMethod != next.PaymentMethod || CreditCardId != next.CreditCardId
             || Description != next.Description || Category != next.Category || Amount != next.Amount
             || Currency != next.Currency || OccurredOn != next.OccurredOn || Notes != next.Notes
-            || Installments != next.Installments;
+            || Installments != next.Installments || Subcategory != next.Subcategory || PersonId != next.PersonId;
         if (!changed)
         {
             return false;
@@ -283,6 +307,8 @@ public sealed class Transaction
         OccurredOn = next.OccurredOn;
         Notes = next.Notes;
         Installments = next.Installments;
+        Subcategory = next.Subcategory;
+        PersonId = next.PersonId;
         UpdatedAtUtc = nowUtc;
         Version++;
         return true;
@@ -290,14 +316,39 @@ public sealed class Transaction
 
     /// <summary>
     /// LNC-7: troca so a categoria, com a mesma validacao e o mesmo controle de versao da edicao.
-    /// Devolve <c>true</c> quando a categoria mudou.
+    /// Devolve <c>true</c> quando a categoria mudou. CAD-4 (ADR-0030, decisao 5): para outra categoria, a subcategoria
+    /// sai (ela pertence a antiga); <paramref name="keepSubcategory"/> a mantem quando a categoria so mudou de nome
+    /// (renomear ou juntar, CAD-7).
     /// </summary>
-    public Result<bool> Recategorize(string? category, DateTimeOffset nowUtc) =>
-        Edit(Type, PaymentMethod, CreditCardId, Description, category, Amount, Currency, OccurredOn, Notes, Installments, nowUtc);
+    public Result<bool> Recategorize(string? category, DateTimeOffset nowUtc, bool keepSubcategory = false)
+    {
+        var sameCategory = Categorization.MatchKey.Of(category) == Categorization.MatchKey.Of(Category);
+        return Edit(Type, PaymentMethod, CreditCardId, Description, category, Amount, Currency, OccurredOn, Notes, Installments,
+            nowUtc, sameCategory || keepSubcategory ? Subcategory : null, PersonId);
+    }
+
+    /// <summary>CAD-7: troca so o nome da subcategoria (renomear a subcategoria no cadastro).</summary>
+    public Result<bool> RenameSubcategory(string? subcategory, DateTimeOffset nowUtc) =>
+        Edit(Type, PaymentMethod, CreditCardId, Description, Category, Amount, Currency, OccurredOn, Notes, Installments,
+            nowUtc, subcategory, PersonId);
 
     /// <summary>LNC-7: a categoria como a criacao a gravaria (aparada), ou o erro da regra.</summary>
     public static Result<string> ValidateCategory(string? category) =>
         ValidateRequiredText(category, CategoryMaxLength, "category", "A categoria");
+
+    /// <summary>CAD-4: subcategoria opcional; vazia vira nula, com o mesmo limite da categoria.</summary>
+    public static Result<string?> ValidateSubcategory(string? subcategory)
+    {
+        if (string.IsNullOrWhiteSpace(subcategory))
+        {
+            return Result.Success<string?>(null);
+        }
+
+        var trimmed = subcategory.Trim();
+        return trimmed.Length > CategoryMaxLength
+            ? Result.Failure<string?>(Error.Validation("transaction.subcategory_too_long", $"A subcategoria deve ter no maximo {CategoryMaxLength} caracteres."))
+            : Result.Success<string?>(trimmed);
+    }
 
     /// <summary>A mesma normalizacao da impressao digital da importacao (ADR-0004, decisao 3).</summary>
     public static string DescriptionKeyOf(string description) => StatementFingerprint.NormalizeDescription(description);

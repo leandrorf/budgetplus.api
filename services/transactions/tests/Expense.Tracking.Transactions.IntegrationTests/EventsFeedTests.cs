@@ -42,7 +42,8 @@ public sealed partial class EventsFeedTests(TransactionsApiFactory factory) : IC
         var events = EventsFor(await ReadAllEventsAsync(ServiceClient()), transactionId);
         var registered = Assert.Single(events);
         Assert.Equal("TransactionRegistered", registered.GetProperty("eventType").GetString());
-        Assert.Equal(2, registered.GetProperty("version").GetInt32());
+        // CAD-4 (ADR-0030): v3, com subcategoria e pessoa.
+        Assert.Equal(3, registered.GetProperty("version").GetInt32());
         Assert.Equal(owner, registered.GetProperty("ownerUserId").GetGuid());
         Assert.NotEqual(Guid.Empty, registered.GetProperty("eventId").GetGuid());
         Assert.Matches(TraceParentPattern(), registered.GetProperty("traceParent").GetString());

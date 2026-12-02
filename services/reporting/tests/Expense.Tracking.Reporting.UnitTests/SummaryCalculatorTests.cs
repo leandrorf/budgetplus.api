@@ -107,4 +107,28 @@ public sealed class SummaryCalculatorTests
         Assert.Equal("Pix", summary.ByPaymentMethod[1].Key);
         Assert.Equal(50m, summary.ByPaymentMethod[1].Total);
     }
+
+    [Fact]
+    public void Calculate_BreaksExpensesDownBySubcategoryAndByPerson()
+    {
+        var (ana, bia) = (Guid.NewGuid(), Guid.NewGuid());
+        TransactionRecord Spent(string category, string? sub, Guid? person, decimal amount) =>
+            new(PfAccount, "Expense", "Pix", category, amount, "BRL", "Personal", sub, person);
+        var records = new[]
+        {
+            Spent("Alimentação", "Mercado", ana, 100m),
+            Spent("Alimentação", "mercado", bia, 50m),
+            Spent("Alimentação", null, null, 20m),
+            Spent("Lazer", "Cinema", ana, 30m),
+            new TransactionRecord(PfAccount, "Income", "Pix", "Salário", 1000m, "BRL", "Personal", null, ana),
+        };
+
+        var summary = SummaryCalculator.Calculate(records);
+
+        Assert.Equal(
+            [new SubcategoryTotal("Alimentação", "Mercado", 150m), new SubcategoryTotal("Alimentação", null, 20m), new SubcategoryTotal("Lazer", "Cinema", 30m)],
+            summary.BySubcategory);
+        // So gastos: a receita da Ana nao entra no total dela.
+        Assert.Equal([new PersonTotal(ana, 130m), new PersonTotal(bia, 50m), new PersonTotal(null, 20m)], summary.ByPerson);
+    }
 }

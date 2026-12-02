@@ -50,7 +50,8 @@ public sealed class ListCategoryRulesHandler(ICategoryRuleRepository rules)
 /// (de outro usuario ou inexistente = 404; inativa = 400). Ate 200 regras; mesmo trecho, tipo e conta = 409.
 /// </summary>
 public sealed class SaveCategoryRuleHandler(
-    ICategoryRuleRepository rules, IAccountsClient accountsClient, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+    ICategoryRuleRepository rules, IAccountsClient accountsClient, IUnitOfWork unitOfWork, TimeProvider timeProvider,
+    Catalog.CategoryCatalog catalog)
 {
     public async Task<Result<CategoryRuleDto>> CreateAsync(SaveCategoryRuleCommand command, CancellationToken cancellationToken)
     {
@@ -75,6 +76,8 @@ public sealed class SaveCategoryRuleHandler(
         }
 
         await rules.AddAsync(created.Value, cancellationToken);
+        // CAD-2 (ADR-0030, decisao 2): a categoria da regra entra no cadastro, se faltar.
+        await catalog.EnsureAsync(command.OwnerUserId, created.Value.Category, null, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return CategoryRuleDto.From(created.Value);
     }
@@ -103,6 +106,7 @@ public sealed class SaveCategoryRuleHandler(
             return Result.Failure<CategoryRuleDto>(checkedRule.Error);
         }
 
+        await catalog.EnsureAsync(command.OwnerUserId, rule.Category, null, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return CategoryRuleDto.From(rule);
     }

@@ -100,8 +100,8 @@ public sealed class TransactionEditApiTests(TransactionsApiFactory factory) : IC
             payload.GetProperty("installments").GetInt32(), payload.GetProperty("transactionVersion").GetInt32(),
             payload.GetProperty("paymentMethod").GetString(), payload.GetProperty("occurredOn").GetString()));
         Assert.False(payload.TryGetProperty("accountScope", out _));
-        // A versao do formato do evento e outra coisa: o TransactionUpdated sai na v1.
-        Assert.Equal(1, events[1].GetProperty("version").GetInt32());
+        // A versao do formato do evento e outra coisa: o TransactionUpdated sai na v2 (CAD-4, com subcategoria e pessoa).
+        Assert.Equal(2, events[1].GetProperty("version").GetInt32());
     }
 
     [Fact]

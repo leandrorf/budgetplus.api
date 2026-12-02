@@ -36,6 +36,16 @@ public static class DependencyInjection
         services.AddScoped<Application.History.ListDeletedTransactionsHandler>();
         services.AddScoped<Application.History.RestoreTransactionHandler>();
 
+        // CAD-2 e CAD-3 (ADR-0030): cadastro de categorias e pessoas.
+        services.AddScoped<Application.Catalog.ICatalogCategoryRepository, CatalogCategoryRepository>();
+        services.AddScoped<Application.Catalog.IPersonRepository, PersonRepository>();
+        services.AddScoped<Application.Catalog.CategoryCatalog>();
+        services.AddScoped<Application.Catalog.GetCatalogHandler>();
+        services.AddScoped<Application.Catalog.CreateCatalogCategoryHandler>();
+        services.AddScoped<Application.Catalog.SetCatalogCategoryArchivedHandler>();
+        services.AddScoped<Application.Catalog.RenameSubcategoryHandler>();
+        services.AddScoped<Application.Catalog.PeopleHandler>();
+
         services.AddScoped<CreateTransactionHandler>();
         services.AddScoped<ListTransactionsHandler>();
         services.AddScoped<GetTransactionHandler>();

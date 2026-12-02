@@ -8,7 +8,8 @@ using Expense.Tracking.Reporting.Domain.Reports;
 
 namespace Expense.Tracking.Reporting.Application.Abstractions;
 
-public sealed record ReportFilter(Guid? AccountId = null, DateOnly? From = null, DateOnly? To = null);
+/// <param name="PersonId">CAD-6 (ADR-0030): so os lancamentos desta pessoa do "para quem".</param>
+public sealed record ReportFilter(Guid? AccountId = null, DateOnly? From = null, DateOnly? To = null, Guid? PersonId = null);
 
 /// <summary>
 /// EVT-3: le os lancamentos de um usuario na projecao local. O resumo nao chama o transactions

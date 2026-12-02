@@ -1,4 +1,5 @@
 using Expense.Tracking.Transactions.Application.Abstractions;
+using Expense.Tracking.Transactions.Application.Catalog;
 using Expense.Tracking.Transactions.Application.Contracts;
 using Expense.Tracking.Transactions.Application.Events;
 using Expense.Tracking.Transactions.Application.Recurrences;
@@ -19,25 +20,35 @@ public sealed record CreateTransactionCommand(
     string? Currency,
     DateOnly OccurredOn,
     string? Notes,
-    int Installments = 1);
+    int Installments = 1,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 public sealed class CreateTransactionHandler(
     ITransactionRepository transactions,
     IAccountsClient accountsClient,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    CategoryCatalog catalog,
+    IPersonRepository people)
 {
     public async Task<Result<TransactionDto>> HandleAsync(CreateTransactionCommand command, CancellationToken cancellationToken)
     {
         var result = Transaction.Create(
             command.OwnerUserId, command.AccountId, command.Type, command.PaymentMethod, command.CreditCardId,
             command.Description, command.Category, command.Amount, command.Currency, command.OccurredOn,
-            command.Notes, timeProvider.GetUtcNow(), command.Installments);
+            command.Notes, timeProvider.GetUtcNow(), command.Installments, command.Subcategory, command.PersonId);
 
         if (result.IsFailure)
         {
             return Result.Failure<TransactionDto>(result.Error);
+        }
+
+        // CAD-4 (ADR-0030, decisao 2): a pessoa precisa existir e estar ativa.
+        if (await PersonRules.CheckAsync(people, command.OwnerUserId, result.Value.PersonId, null, cancellationToken) is { } personError)
+        {
+            return Result.Failure<TransactionDto>(personError);
         }
 
         // Valida referencias no servico accounts (propriedade garantida pelo token encaminhado).
@@ -55,6 +66,8 @@ public sealed class CreateTransactionHandler(
         }
 
         await transactions.AddAsync(result.Value, cancellationToken);
+        // A categoria e a subcategoria fora do cadastro entram nele.
+        await catalog.EnsureAsync(command.OwnerUserId, result.Value.Category, result.Value.Subcategory, cancellationToken);
         outbox.Add(TransactionRegistered.From(result.Value, accountScope));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return TransactionDto.From(result.Value);
@@ -76,7 +89,9 @@ public sealed record UpdateTransactionCommand(
     DateOnly OccurredOn,
     string? Notes,
     int Installments,
-    int Version);
+    int Version,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <summary>
 /// LNC-3 (ADR-0007): corrige um lancamento com as regras da criacao e publica o
@@ -88,7 +103,9 @@ public sealed class UpdateTransactionHandler(
     IAccountsClient accountsClient,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    CategoryCatalog catalog,
+    IPersonRepository people)
 {
     public static readonly Error ConcurrencyConflict = Error.Conflict(
         "transaction.concurrency_conflict", "O lancamento mudou depois que voce o leu. Recarregue e tente de novo.");
@@ -112,10 +129,17 @@ public sealed class UpdateTransactionHandler(
             return Result.Failure<TransactionDto>(ConcurrencyConflict);
         }
 
+        // CAD-4: a pessoa que o lancamento ja tinha pode seguir, mesmo arquivada; uma nova precisa estar ativa.
+        if (await PersonRules.CheckAsync(people, command.OwnerUserId, command.PersonId, transaction.PersonId, cancellationToken) is { } personError)
+        {
+            return Result.Failure<TransactionDto>(personError);
+        }
+
         var previousCard = transaction.CreditCardId;
         var edited = transaction.Edit(
             command.Type, command.PaymentMethod, command.CreditCardId, command.Description, command.Category,
-            command.Amount, command.Currency, command.OccurredOn, command.Notes, command.Installments, timeProvider.GetUtcNow());
+            command.Amount, command.Currency, command.OccurredOn, command.Notes, command.Installments, timeProvider.GetUtcNow(),
+            command.Subcategory, command.PersonId);
         if (edited.IsFailure)
         {
             return Result.Failure<TransactionDto>(edited.Error);
@@ -132,6 +156,7 @@ public sealed class UpdateTransactionHandler(
             return Result.Failure<TransactionDto>(Error.NotFound("card.not_found", "Cartao nao encontrado para o usuario."));
         }
 
+        await catalog.EnsureAsync(command.OwnerUserId, transaction.Category, transaction.Subcategory, cancellationToken);
         outbox.Add(TransactionUpdated.From(transaction));
         try
         {
@@ -177,6 +202,7 @@ public sealed class RecategorizeTransactionsHandler(
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
+    CategoryCatalog catalog,
     History.IChangeOrigin? changeOrigin = null)
 {
     public const int MaxItems = 500;
@@ -248,6 +274,7 @@ public sealed class RecategorizeTransactionsHandler(
 
         if (updated.Count > 0)
         {
+            await catalog.EnsureAsync(command.OwnerUserId, category.Value, null, cancellationToken);
             try
             {
                 await unitOfWork.SaveChangesAsync(cancellationToken);

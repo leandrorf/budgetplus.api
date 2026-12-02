@@ -110,6 +110,16 @@ internal sealed class TransactionRepository(TransactionsDbContext dbContext) : I
             .Select(t => t.Category)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Application.Catalog.UsedCategory>> ListUsedCategoriesAsync(
+        Guid ownerUserId, CancellationToken cancellationToken) =>
+        (await dbContext.Transactions
+            .Where(t => t.OwnerUserId == ownerUserId)
+            .Select(t => new { t.Category, t.Subcategory })
+            .Distinct()
+            .ToListAsync(cancellationToken))
+        .Select(t => new Application.Catalog.UsedCategory(t.Category, t.Subcategory))
+        .ToList();
+
     public async Task<IReadOnlyList<Domain.Imports.InstallmentPurchase>> ListInstallmentPurchasesAsync(
         Guid ownerUserId, Guid accountId, Guid creditCardId, DateOnly since, CancellationToken cancellationToken) =>
         await dbContext.Transactions

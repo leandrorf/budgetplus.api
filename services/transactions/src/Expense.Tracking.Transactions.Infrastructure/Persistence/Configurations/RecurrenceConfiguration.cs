@@ -21,6 +21,9 @@ internal sealed class RecurrenceConfiguration : IEntityTypeConfiguration<Recurre
         builder.Property(r => r.CreditCardId).HasColumnName("credit_card_id");
         builder.Property(r => r.Description).HasColumnName("description").HasMaxLength(Transaction.DescriptionMaxLength).IsRequired();
         builder.Property(r => r.Category).HasColumnName("category").HasMaxLength(Transaction.CategoryMaxLength).IsRequired();
+        // CAD-5 (ADR-0030): subcategoria e pessoa, opcionais.
+        builder.Property(r => r.Subcategory).HasColumnName("subcategory").HasMaxLength(Transaction.CategoryMaxLength);
+        builder.Property(r => r.PersonId).HasColumnName("person_id");
         builder.Property(r => r.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
         builder.Property(r => r.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
         builder.Property(r => r.Notes).HasColumnName("notes").HasMaxLength(Transaction.NotesMaxLength);

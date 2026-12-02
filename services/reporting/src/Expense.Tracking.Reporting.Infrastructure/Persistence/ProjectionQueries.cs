@@ -34,9 +34,15 @@ internal sealed class ProjectionQueries(ReportingDbContext dbContext) : IProject
             query = query.Where(t => t.OccurredOn <= to);
         }
 
+        if (filter.PersonId is { } personId)
+        {
+            query = query.Where(t => t.PersonId == personId);
+        }
+
         return await query
             .Select(t => new TransactionRecord(
-                t.AccountId, t.TransactionType, t.PaymentMethod, t.Category, t.Amount, t.Currency, t.AccountScope))
+                t.AccountId, t.TransactionType, t.PaymentMethod, t.Category, t.Amount, t.Currency, t.AccountScope,
+                t.Subcategory, t.PersonId))
             .ToListAsync(cancellationToken);
     }
 

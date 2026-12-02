@@ -36,8 +36,26 @@ public static class SummaryCalculator
             ByCategory: GroupTotals(expenses, r => r.Category),
             ByScope: GroupTotals(expenses, r => r.AccountScope ?? UnknownScope),
             ByPaymentMethod: GroupTotals(expenses, r => r.PaymentMethod),
-            ScopeTransfers: ScopeTransfersOf(transfers ?? [], accountId));
+            ScopeTransfers: ScopeTransfersOf(transfers ?? [], accountId),
+            BySubcategory: SubcategoriesOf(expenses),
+            ByPerson: expenses
+                .GroupBy(r => r.PersonId)
+                .Select(g => new PersonTotal(g.Key, g.Sum(r => r.Amount)))
+                .OrderByDescending(t => t.Total)
+                .ToArray());
     }
+
+    /// <summary>
+    /// CAD-6 (ADR-0030, decisao 6): os gastos de cada categoria por subcategoria. A categoria e a do <c>ByCategory</c> (a
+    /// grafia do lancamento); a subcategoria e agrupada sem diferenca de maiusculas, ficando a primeira grafia.
+    /// </summary>
+    private static IReadOnlyList<SubcategoryTotal> SubcategoriesOf(IEnumerable<TransactionRecord> expenses) =>
+        expenses
+            .GroupBy(r => (r.Category, Sub: r.Subcategory?.ToUpperInvariant()))
+            .Select(g => new SubcategoryTotal(g.Key.Category, g.First().Subcategory, g.Sum(r => r.Amount)))
+            .OrderBy(t => t.Category, StringComparer.Ordinal)
+            .ThenByDescending(t => t.Total)
+            .ToArray();
 
     private static IReadOnlyList<ScopeTransferTotal> ScopeTransfersOf(IEnumerable<SummaryTransfer> transfers, Guid? accountId)
     {
