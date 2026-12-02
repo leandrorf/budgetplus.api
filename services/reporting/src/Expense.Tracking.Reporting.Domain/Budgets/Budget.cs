@@ -240,6 +240,33 @@ public sealed class Budget
     }
 
     /// <summary>
+    /// CTG-3 (ADR-0021, decisao 3): o orcamento passa a ser da categoria renomeada (a chave muda junto, inclusive a do
+    /// indice de orcamento aberto).
+    /// </summary>
+    public Result RenameCategory(string? category)
+    {
+        var trimmed = category?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0 || trimmed.Length > CategoryMaxLength)
+        {
+            return Result.Failure(Error.Validation(
+                "budget.category_invalid", $"Categoria obrigatoria, com no maximo {CategoryMaxLength} caracteres."));
+        }
+
+        Category = trimmed;
+        CategoryKey = Budgets.CategoryKey.Normalize(trimmed);
+        if (ClosedFromMonth is null)
+        {
+            OpenCategoryKey = CategoryKey;
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>CTG-3: se este orcamento e <paramref name="other"/> valem em algum mes em comum.</summary>
+    public bool OverlapsWith(Budget other) =>
+        StartMonth < (other.ClosedFromMonth ?? DateOnly.MaxValue) && other.StartMonth < (ClosedFromMonth ?? DateOnly.MaxValue);
+
+    /// <summary>
     /// Se este orcamento vale em algum mes a partir de <paramref name="startMonth"/> (um orcamento
     /// novo com a mesma categoria e escopo, comecando nesse mes, se sobreporia a ele).
     /// </summary>

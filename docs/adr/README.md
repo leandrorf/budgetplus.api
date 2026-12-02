@@ -26,3 +26,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0018](0018-aviso-ativo-de-orcamento-estourado.md) | Aviso ativo de orçamento estourado, antes de salvar e por e-mail na hora (épico ALR) | Aceito | 2026-12-01 |
 | [0019](0019-historico-de-edicao-dos-lancamentos.md) | Histórico de edição dos lançamentos numa tabela própria do transactions, gravado pela unidade de trabalho (épico HST) | Aceito | 2026-12-01 |
 | [0020](0020-exportacao-pf-para-o-imposto-de-renda.md) | Relatório PF de apoio ao imposto de renda no reporting, com associação de categorias e ZIP de CSVs (épico IRF) | Aceito | 2026-12-01 |
+| [0021](0021-renomear-ou-juntar-categorias.md) | Renomear ou juntar categorias em cada serviço, com prévia e chamado pela SPA (épico CTG) | Aceito | 2026-12-02 |

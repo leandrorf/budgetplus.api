@@ -135,6 +135,10 @@ public sealed class TaxMapping
         return applied.IsFailure ? Result.Failure<TaxMapping>(applied.Error) : mapping;
     }
 
+    /// <summary>CTG-3 (ADR-0021, decisao 3): a associacao passa a valer para a categoria renomeada.</summary>
+    public Result RenameCategory(string? category, DateTimeOffset nowUtc) =>
+        Apply(category, Kind, Code, PartyName, PartyTaxId, nowUtc);
+
     public Result Update(string? category, TaxItemKind kind, string? code, string? partyName, string? partyTaxId, DateTimeOffset nowUtc) =>
         Apply(category, kind, code, partyName, partyTaxId, nowUtc);
 

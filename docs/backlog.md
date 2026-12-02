@@ -4241,6 +4241,56 @@ cálculo do imposto, investimentos, dependentes, CPF/CNPJ por lançamento.
 - **Leitura como documento oficial:** o aviso na tela, no leia-me e no nome ("relatório de apoio").
 - **Beneficiário por categoria:** dois médicos na mesma categoria saem juntos; separar as categorias resolve.
 
+## 🟢 EPIC CTG — Renomear ou juntar categorias  · *Done*
+**Problema:** categoria é texto livre; com o tempo aparecem "Mercado" e "Supermercado" para a mesma coisa, ou
+"alimentacao" sem acento. Juntar exige recategorizar lançamento por lançamento, e orçamento, regra, conta contábil e
+associação do IR continuam presos ao nome antigo.
+**Objetivo (outcome):** numa ação, com prévia, o usuário renomeia uma categoria ou a junta com outra, e tudo o que
+usava a antiga (lançamentos, recorrências, regras, orçamentos, plano de contas e IR) passa a usar a nova.
+**Métricas de sucesso:** (1) depois do rename, nenhum lançamento, recorrência, regra ou orçamento aberto fica com a
+categoria antiga; (2) repetir o rename não muda nada; (3) o histórico de cada lançamento mostra "ao renomear a
+categoria"; (4) a jornada "juntar duas categorias e conferir lançamentos, histórico e orçamento" passa no E2E do CI.
+**Rastreabilidade:** ADR-0002 (decisão 4: "um catálogo gerenciado de categorias, com renomear/mesclar, fica fora do
+MVP"); ideia registrada no épico CAT. Escolhido como próximo épico pelo dono do produto (2026-12-02).
+
+**Decisões (aceitas na [ADR-0021](adr/0021-renomear-ou-juntar-categorias.md), CTG-1, todas pela recomendação):**
+1. Uma operação: renomear, juntar ou corrigir a grafia. 2. No `transactions`: lançamentos, recorrências, regras e
+plano de contas. 3. No `reporting`: orçamentos (encerra o da antiga onde a nova já tem) e IR. 4. A SPA chama os dois,
+com "tentar de novo". 5. Meses passados mudam. 6. "Categorias em uso" na aba Categorias. 7. Fora: desfazer, dividir,
+cadastro de categorias.
+
+- ✅ **CTG-1** ADR: renomear ou juntar categorias. → [ADR-0021](adr/0021-renomear-ou-juntar-categorias.md), Aceita.
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **CTG-2** Renomear no `transactions`. → `POST /transactions/categories/rename[/preview]`.
+  - Feito assim: `RenameCategoryHandler` compara pela `MatchKey`; lançamentos pelo `Recategorize` (versão, evento,
+    histórico), recorrências por `Recurrence.RenameCategory` (versão e `RecurrenceSaved` com o escopo da conta), regras
+    por `CategoryRule.RetargetCategory` e plano de contas por `LedgerAccount.RenameCategory` (ou sai, se a nova já tem
+    conta contábil). Modo `Rename`, `Merge` ou `Respell`; até 5.000 lançamentos.
+  - Estimativa: 5 · **Must** · Dependências: CTG-1
+- ✅ **CTG-3** Renomear no `reporting`. → `POST /reports/categories/rename[/preview]`.
+  - Feito assim: `RenameReportingCategoryHandler`: orçamento sem conflito no escopo passa para a nova
+    (`Budget.RenameCategory`, com a chave do índice de aberto); aberto em conflito é encerrado a partir do mês atual e,
+    se encerrado não se sobrepõe mais, também passa; encerrado em conflito fica. Associação do IR passa ou sai.
+  - Estimativa: 3 · **Must** · Dependências: CTG-1
+- ✅ **CTG-4** "Categorias em uso" na SPA. → `GET /reports/categories`, `views/CategoriesInUse.tsx`.
+  - Feito assim: a lista agrupa grafias pela chave (a mais usada), com lançamentos e orçamentos; "renomear / juntar"
+    pede o nome novo (com as categorias existentes sugeridas), mostra a prévia dos dois serviços em frases e confirma
+    chamando o `transactions` e depois o `reporting`; se o segundo falha, "tentar de novo".
+  - Estimativa: 5 · **Must** · Dependências: CTG-2, CTG-3
+- ✅ **CTG-5** Origem no histórico. → `TransactionChangeSource.CategoryRename`.
+  - Feito assim: "ao renomear a categoria (A → B)" no histórico do lançamento.
+  - Estimativa: 1 · **Should** · Dependências: CTG-2
+- ✅ **CTG-6** Jornada ponta a ponta. → E2E `category-rename.cy.ts`.
+  - Feito assim: duas categorias com lançamentos e um orçamento; junta pela prévia; confere lançamentos, histórico e
+    orçamento na categoria nova.
+  - Estimativa: 2 · **Must** · Dependências: CTG-4
+
+**Priorização (MoSCoW):** Must = CTG-1 a CTG-4 e CTG-6 (17 pts). Should = CTG-5 (1 pt). Total: 18 pts.
+
+**Riscos:**
+- **Duas chamadas não atômicas:** idempotentes, e a tela oferece "tentar de novo".
+- **Muitos eventos de uma vez:** limite de 5.000 lançamentos por rename.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

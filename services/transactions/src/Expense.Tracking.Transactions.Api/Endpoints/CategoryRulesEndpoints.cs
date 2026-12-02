@@ -8,6 +8,9 @@ namespace Expense.Tracking.Transactions.Api.Endpoints;
 /// <summary>CAT-2: corpo da criacao e da edicao de uma regra. <c>type</c>: <c>Expense</c>, <c>Income</c> ou vazio.</summary>
 public sealed record SaveCategoryRuleRequest(string? Pattern, string? Category, string? Type, Guid? AccountId);
 
+/// <summary>CTG-2: a categoria atual e a nova.</summary>
+public sealed record RenameCategoryRequest(string? From, string? To);
+
 public static class CategoryRulesEndpoints
 {
     private static readonly Error TypeInvalid = Error.Validation(
@@ -99,6 +102,34 @@ public static class CategoryRulesEndpoints
             var result = await handler.ApplyAsync(id, owner.Value, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
         }).RequireAuthorization(AuthenticationSetup.WritePolicy);
+
+        // CTG-2 (ADR-0021, decisao 2): renomear (ou juntar) uma categoria em lancamentos, recorrencias, regras e plano
+        // de contas; a previa so conta.
+        app.MapPost("/transactions/categories/rename/preview", async (
+            RenameCategoryRequest request, HttpContext http, RenameCategoryHandler handler, CancellationToken ct) =>
+        {
+            var owner = http.User.GetUserId();
+            if (owner is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.PreviewAsync(new RenameCategoryCommand(owner.Value, request.From, request.To), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).WithTags("Categories").RequireAuthorization(AuthenticationSetup.ReadPolicy);
+
+        app.MapPost("/transactions/categories/rename", async (
+            RenameCategoryRequest request, HttpContext http, RenameCategoryHandler handler, CancellationToken ct) =>
+        {
+            var owner = http.User.GetUserId();
+            if (owner is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.ApplyAsync(new RenameCategoryCommand(owner.Value, request.From, request.To), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).WithTags("Categories").RequireAuthorization(AuthenticationSetup.WritePolicy);
 
         // CAT-4 (ADR-0017, decisao 5): categoria sugerida para o lancamento manual (regra ou historico).
         app.MapGet("/transactions/category-suggestion", async (

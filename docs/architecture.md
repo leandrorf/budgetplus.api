@@ -212,6 +212,12 @@ histórico (IMP-6) e guarda o trecho na linha (`category_rule_pattern`). Aplicar
 categoria com versão e `TransactionUpdated` por lançamento (até 5.000), sem evento novo: o `reporting` não
 muda.
 
+**Renomear categorias (CTG, [ADR-0021](adr/0021-renomear-ou-juntar-categorias.md))**:
+`POST /transactions/categories/rename[/preview]` troca a categoria (pela `MatchKey`) em lançamentos (versão,
+`TransactionUpdated` e histórico `CategoryRename`), recorrências (`RecurrenceSaved`), regras e plano de contas; o
+`reporting` faz o mesmo nos orçamentos e nas associações do IR (`/reports/categories/rename`). A SPA chama os dois, em
+ordem; ambos idempotentes.
+
 **Índices oficiais (RJT-6, [ADR-0010](adr/0010-reajuste-das-recorrencias.md), decisão 6)**: o
 `IndexFetchWorker` busca uma vez por dia (primeira rodada 30 s depois da subida) as variações mensais
 do IPCA, INPC e IGP-M na API SGS do Banco Central (séries 433, 188 e 189; porta `IEconomicIndexSource`,

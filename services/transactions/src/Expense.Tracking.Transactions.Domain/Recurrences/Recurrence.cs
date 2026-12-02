@@ -354,6 +354,29 @@ public sealed class Recurrence
         return Result.Success();
     }
 
+    /// <summary>
+    /// CTG-2 (ADR-0021, decisao 2): troca so a categoria (renomear ou juntar), com a validacao do lancamento e versao nova.
+    /// Devolve <c>true</c> quando mudou.
+    /// </summary>
+    public Result<bool> RenameCategory(string? category, DateTimeOffset nowUtc)
+    {
+        var valid = Transaction.ValidateCategory(category);
+        if (valid.IsFailure)
+        {
+            return Result.Failure<bool>(valid.Error);
+        }
+
+        if (Category == valid.Value)
+        {
+            return false;
+        }
+
+        Category = valid.Value;
+        UpdatedAtUtc = nowUtc;
+        Version++;
+        return true;
+    }
+
     private Result<bool> Apply(
         TransactionType type, PaymentMethod paymentMethod, Guid? creditCardId, string? description, string? category,
         decimal amount, string? currency, string? notes, RecurrenceFrequency frequency, DateOnly startsOn,

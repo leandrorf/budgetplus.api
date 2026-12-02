@@ -119,6 +119,10 @@ public sealed class CategoryRule
     public Result Update(string? pattern, string? category, TransactionType? type, Guid? accountId, DateTimeOffset nowUtc) =>
         Apply(pattern, category, type, accountId, nowUtc);
 
+    /// <summary>CTG-2 (ADR-0021, decisao 2): a regra passa a dar a categoria renomeada (o trecho, o tipo e a conta ficam).</summary>
+    public Result RetargetCategory(string? category, DateTimeOffset nowUtc) =>
+        Apply(Pattern, category, Type, AccountId, nowUtc);
+
     /// <summary>Casa quando a descricao contem o trecho e, se houver, o tipo e a conta sao os do lancamento.</summary>
     public bool Matches(string descriptionKey, TransactionType type, Guid accountId) =>
         (Type is null || Type == type)

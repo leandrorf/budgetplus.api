@@ -91,6 +91,8 @@ public static class DependencyInjection
         services.AddScoped<Application.Categorization.DeleteCategoryRuleHandler>();
         services.AddScoped<Application.Categorization.SuggestCategoryHandler>();
         services.AddScoped<Application.Categorization.ApplyCategoryRuleHandler>();
+        // CTG (ADR-0021): renomear ou juntar categorias.
+        services.AddScoped<Application.Categorization.RenameCategoryHandler>();
         services.AddScoped<ExportAccountingHandler>();
         services.AddScoped<ILedgerAccountRepository, LedgerAccountRepository>();
         services.AddScoped<IAccountingExportRepository, AccountingExportRepository>();

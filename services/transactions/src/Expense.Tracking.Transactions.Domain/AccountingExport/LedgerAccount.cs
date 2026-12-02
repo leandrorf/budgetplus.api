@@ -52,6 +52,20 @@ public sealed class LedgerAccount
         return changed.IsFailure ? Result.Failure<LedgerAccount>(changed.Error) : account;
     }
 
+    /// <summary>CTG-2 (ADR-0021, decisao 2): a conta contabil passa a valer para a categoria renomeada.</summary>
+    public Result RenameCategory(string? category, DateTimeOffset nowUtc)
+    {
+        var valid = NormalizeCategory(category);
+        if (valid.IsFailure)
+        {
+            return Result.Failure(valid.Error);
+        }
+
+        Category = valid.Value;
+        UpdatedAtUtc = nowUtc;
+        return Result.Success();
+    }
+
     /// <summary>Associar de novo a mesma categoria troca codigo e nome.</summary>
     public Result Change(string? code, string? name, DateTimeOffset nowUtc)
     {

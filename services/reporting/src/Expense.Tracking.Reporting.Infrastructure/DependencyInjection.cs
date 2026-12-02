@@ -75,6 +75,9 @@ public static class DependencyInjection
         services.AddScoped<Application.Tax.TaxMappingHandler>();
         services.AddScoped<Application.Tax.GetTaxReportHandler>();
         services.AddScoped<Application.Tax.ExportTaxReportHandler>();
+        // CTG (ADR-0021): categorias em uso e rename do que o reporting guarda.
+        services.AddScoped<Application.Categories.ListCategoriesInUseHandler>();
+        services.AddScoped<Application.Categories.RenameReportingCategoryHandler>();
         services.AddScoped<SendBudgetAlertsJob>();
         services.AddSingleton(new AppLinks(ToBaseUri(configuration["App:PublicUrl"] ?? "http://localhost:5173/")));
         var smtp = new SmtpOptions(

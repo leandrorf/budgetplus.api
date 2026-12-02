@@ -38,6 +38,9 @@ public enum TransactionChangeSource
 
     /// <summary>HST-5: mudanca anterior ao historico, reconstruida do outbox (sem origem e sem observacoes).</summary>
     BeforeHistory = 7,
+
+    /// <summary>CTG-5 (ADR-0021): categoria renomeada ou juntada com outra (detalhe: "de → para").</summary>
+    CategoryRename = 8,
 }
 
 /// <summary>Um campo que mudou, com os valores como texto invariante (data <c>yyyy-MM-dd</c>, valor <c>0.00</c>).</summary>
