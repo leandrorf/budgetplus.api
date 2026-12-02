@@ -101,6 +101,39 @@ async function main() {
     `resumo reflete o gasto da conta nova (totalExpense=${summary.totalExpense}, em ${((Date.now() - started) / 1000).toFixed(1)} s)`);
   console.log('  → byCategory:', JSON.stringify(summary.byCategory));
 
+  // 7b) CAD (ADR-0030): cadastro de categorias e pessoas; lançamento com subcategoria e pessoa no Resumo.
+  const catalogRes = await fetch(`${GATEWAY}/api/transactions/catalog`, { headers: auth });
+  const catalog = await catalogRes.json();
+  ok(catalogRes.status === 200 && catalog.categories.length > 0,
+    `GET /api/transactions/catalog traz o cadastro (${catalog.categories?.length} categorias)`);
+  const personName = `Smoke ${Date.now()}`;
+  const personRes = await fetch(`${GATEWAY}/api/transactions/catalog/people`, {
+    method: 'POST', headers: auth, body: JSON.stringify({ name: personName }),
+  });
+  const person = await personRes.json();
+  ok(personRes.status === 201 && !!person.id, `POST /api/transactions/catalog/people criou a pessoa (status ${personRes.status})`);
+  const subTxRes = await fetch(`${GATEWAY}/api/transactions`, {
+    method: 'POST', headers: auth,
+    body: JSON.stringify({
+      accountId: account.id, type: 'Expense', paymentMethod: 'Pix', description: 'Feira E2E', category: 'Alimentacao',
+      subcategory: 'Feira', personId: person.id, amount: 7.5, currency: 'BRL', occurredOn: appDay(),
+    }),
+  });
+  const subTx = await subTxRes.json();
+  ok(subTxRes.status === 201 && subTx.subcategory === 'Feira' && subTx.personId === person.id,
+    `POST /api/transactions com subcategoria e pessoa (status ${subTxRes.status})`);
+  let byPerson;
+  for (let i = 0; i < 30; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+    const s = await (await fetch(`${GATEWAY}/api/reports/summary?accountId=${account.id}&personId=${person.id}`, { headers: auth })).json();
+    byPerson = s;
+    if (s.totalExpense === 7.5) break;
+  }
+  ok(byPerson.totalExpense === 7.5 && byPerson.bySubcategory?.some((x) => x.subcategory === 'Feira' && x.total === 7.5),
+    `GET /api/reports/summary?personId filtra pela pessoa e detalha a subcategoria (totalExpense=${byPerson.totalExpense})`);
+  // Sai de novo: os passos seguintes contam os totais desta conta.
+  if (subTx.id) await fetch(`${GATEWAY}/api/transactions/${subTx.id}`, { method: 'DELETE', headers: auth });
+
   // 8) Orçamento (BDG-2). Categoria única por execução: o demo é persistente e a categoria é
   // única por dono + escopo.
   const budgetCategory = `Smoke ${Date.now()}`;

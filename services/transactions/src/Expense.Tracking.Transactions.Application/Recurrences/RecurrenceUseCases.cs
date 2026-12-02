@@ -1,4 +1,5 @@
 using Expense.Tracking.Transactions.Application.Abstractions;
+using Expense.Tracking.Transactions.Application.Catalog;
 using Expense.Tracking.Transactions.Application.Events;
 using Expense.Tracking.Transactions.Domain.Common;
 using Expense.Tracking.Transactions.Domain.Recurrences;
@@ -102,7 +103,9 @@ public sealed record RecurrenceDto(
     DateTimeOffset CreatedAtUtc,
     IReadOnlyList<RecurrenceAmountDto> Amounts,
     RecurrenceAdjustmentDto? Adjustment,
-    PendingAdjustmentDto? PendingAdjustment)
+    PendingAdjustmentDto? PendingAdjustment,
+    string? Subcategory = null,
+    Guid? PersonId = null)
 {
     /// <summary>Quantas datas a frente procurar a proxima em aberto (cobre 50 anos da anual).</summary>
     private const int MaxLookAheadYears = 50;
@@ -120,7 +123,8 @@ public sealed record RecurrenceDto(
             RecurrenceAdjustmentDto.From(r.Adjustment),
             r.PendingAdjustment(today, indexRates) is { } p
                 ? new PendingAdjustmentDto(p.Year, p.Period, p.CurrentAmount, p.Rate, p.SuggestedAmount, p.WaitingFor)
-                : null);
+                : null,
+            r.Subcategory, r.PersonId);
     }
 }
 
@@ -137,7 +141,9 @@ public sealed record RecurrenceFields(
     RecurrenceFrequency Frequency,
     DateOnly StartsOn,
     DateOnly? EndsOn,
-    RecurrenceAdjustmentSpec? Adjustment = null);
+    RecurrenceAdjustmentSpec? Adjustment = null,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <param name="FromTransactionId">REC-10: lancamento que vira a ocorrencia do proprio periodo ("repetir todo mes").</param>
 public sealed record CreateRecurrenceCommand(Guid OwnerUserId, Guid AccountId, RecurrenceFields Fields, Guid? FromTransactionId = null);
@@ -165,17 +171,25 @@ public sealed class CreateRecurrenceHandler(
     IUnitOfWork unitOfWork,
     AdjustmentRates adjustmentRates,
     LocalCalendar calendar,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    CategoryCatalog catalog,
+    IPersonRepository people)
 {
     public async Task<Result<RecurrenceDto>> HandleAsync(CreateRecurrenceCommand command, CancellationToken cancellationToken)
     {
         var f = command.Fields;
         var created = Recurrence.Create(command.OwnerUserId, command.AccountId, f.Type, f.PaymentMethod, f.CreditCardId,
             f.Description, f.Category, f.Amount, f.Currency, f.Notes, f.Frequency, f.StartsOn, f.EndsOn, timeProvider.GetUtcNow(),
-            f.Adjustment);
+            f.Adjustment, f.Subcategory, f.PersonId);
         if (created.IsFailure)
         {
             return Result.Failure<RecurrenceDto>(created.Error);
+        }
+
+        // CAD-5 (ADR-0030): a pessoa precisa existir e estar ativa.
+        if (await PersonRules.CheckAsync(people, command.OwnerUserId, created.Value.PersonId, null, cancellationToken) is { } personError)
+        {
+            return Result.Failure<RecurrenceDto>(personError);
         }
 
         var accountScope = await accountsClient.FindAccountScopeAsync(command.AccountId, cancellationToken);
@@ -213,6 +227,7 @@ public sealed class CreateRecurrenceHandler(
         }
 
         await recurrences.AddAsync(created.Value, cancellationToken);
+        await catalog.EnsureAsync(command.OwnerUserId, created.Value.Category, created.Value.Subcategory, cancellationToken);
         outbox.Add(RecurrenceSaved.From(created.Value, accountScope, created.Value.PeriodOf(calendar.Today(timeProvider)),
             await adjustmentRates.EstimatedRateAsync(created.Value, cancellationToken)));
         if (command.FromTransactionId is { } linked)
@@ -272,7 +287,9 @@ public sealed class UpdateRecurrenceHandler(
     IUnitOfWork unitOfWork,
     AdjustmentRates adjustmentRates,
     LocalCalendar calendar,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    CategoryCatalog catalog,
+    IPersonRepository people)
 {
     public async Task<Result<RecurrenceDto>> HandleAsync(UpdateRecurrenceCommand command, CancellationToken cancellationToken)
     {
@@ -294,11 +311,17 @@ public sealed class UpdateRecurrenceHandler(
         }
 
         var f = command.Fields;
+        if (await PersonRules.CheckAsync(people, command.OwnerUserId, f.PersonId, recurrence.PersonId, cancellationToken) is { } personError)
+        {
+            return Result.Failure<RecurrenceDto>(personError);
+        }
+
         var previousCard = recurrence.CreditCardId;
         // RJT-2 (ADR-0010, decisao 2): o valor do PUT corrige a vigencia de hoje.
         var currentPeriod = recurrence.PeriodOf(calendar.Today(timeProvider));
         var edited = recurrence.Edit(f.Type, f.PaymentMethod, f.CreditCardId, f.Description, f.Category, f.Amount,
-            f.Currency, f.Notes, f.Frequency, f.StartsOn, f.EndsOn, timeProvider.GetUtcNow(), currentPeriod, f.Adjustment);
+            f.Currency, f.Notes, f.Frequency, f.StartsOn, f.EndsOn, timeProvider.GetUtcNow(), currentPeriod, f.Adjustment,
+            f.Subcategory, f.PersonId);
         if (edited.IsFailure)
         {
             return Result.Failure<RecurrenceDto>(edited.Error);
@@ -319,6 +342,7 @@ public sealed class UpdateRecurrenceHandler(
             return Result.Failure<RecurrenceDto>(Error.NotFound("card.not_found", "Cartao nao encontrado para o usuario."));
         }
 
+        await catalog.EnsureAsync(command.OwnerUserId, recurrence.Category, recurrence.Subcategory, cancellationToken);
         // O escopo e o da conta, que nao muda; a consulta so o traz de novo para o evento.
         var accountScope = await accountsClient.FindAccountScopeAsync(recurrence.AccountId, cancellationToken);
         outbox.Add(RecurrenceSaved.From(recurrence, accountScope, recurrence.PeriodOf(calendar.Today(timeProvider)),

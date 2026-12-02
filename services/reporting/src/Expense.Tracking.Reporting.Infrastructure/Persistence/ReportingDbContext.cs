@@ -60,6 +60,9 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
             b.Property(t => t.TransactionType).HasColumnName("transaction_type").HasMaxLength(16).IsRequired();
             b.Property(t => t.PaymentMethod).HasColumnName("payment_method").HasMaxLength(20).IsRequired();
             b.Property(t => t.Category).HasColumnName("category").HasMaxLength(60).IsRequired();
+            // CAD-6 (ADR-0030): subcategoria e pessoa, opcionais.
+            b.Property(t => t.Subcategory).HasColumnName("subcategory").HasMaxLength(60);
+            b.Property(t => t.PersonId).HasColumnName("person_id");
             b.Property(t => t.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
             b.Property(t => t.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
             b.Property(t => t.OccurredOn).HasColumnName("occurred_on").IsRequired();

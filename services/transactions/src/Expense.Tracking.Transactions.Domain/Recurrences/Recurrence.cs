@@ -48,6 +48,12 @@ public sealed class Recurrence
 
     public string Category { get; private set; }
 
+    /// <summary>CAD-5 (ADR-0030): subcategoria (nome), opcional; a ocorrencia lancada a leva.</summary>
+    public string? Subcategory { get; private set; }
+
+    /// <summary>CAD-5 (ADR-0030): para quem (pessoa do cadastro), opcional; a ocorrencia lancada a leva.</summary>
+    public Guid? PersonId { get; private set; }
+
     /// <summary>
     /// Valor estimado da <b>primeira vigencia</b> (do periodo do inicio). O valor de um periodo e o de
     /// <see cref="AmountFor"/>: a ultima vigencia que comecou ate ele (RJT-2, ADR-0010, decisao 1).
@@ -121,7 +127,7 @@ public sealed class Recurrence
         Guid ownerUserId, Guid accountId, TransactionType type, PaymentMethod paymentMethod, Guid? creditCardId,
         string? description, string? category, decimal amount, string? currency, string? notes,
         RecurrenceFrequency frequency, DateOnly startsOn, DateOnly? endsOn, DateTimeOffset nowUtc,
-        RecurrenceAdjustmentSpec? adjustment = null)
+        RecurrenceAdjustmentSpec? adjustment = null, string? subcategory = null, Guid? personId = null)
     {
         var normalized = RecurrenceAdjustment.Normalize(adjustment, frequency, startsOn);
         if (normalized.IsFailure)
@@ -140,7 +146,7 @@ public sealed class Recurrence
         };
 
         var applied = recurrence.Apply(type, paymentMethod, creditCardId, description, category, amount, currency, notes,
-            frequency, startsOn, endsOn, nowUtc, dryRun: false);
+            frequency, startsOn, endsOn, nowUtc, dryRun: false, subcategory: subcategory, personId: personId);
         return applied.IsFailure ? Result.Failure<Recurrence>(applied.Error) : recurrence;
     }
 
@@ -155,7 +161,8 @@ public sealed class Recurrence
     public Result<bool> Edit(
         TransactionType type, PaymentMethod paymentMethod, Guid? creditCardId, string? description, string? category,
         decimal amount, string? currency, string? notes, RecurrenceFrequency frequency, DateOnly startsOn,
-        DateOnly? endsOn, DateTimeOffset nowUtc, string? currentPeriod = null, RecurrenceAdjustmentSpec? adjustment = null)
+        DateOnly? endsOn, DateTimeOffset nowUtc, string? currentPeriod = null, RecurrenceAdjustmentSpec? adjustment = null,
+        string? subcategory = null, Guid? personId = null)
     {
         var normalized = RecurrenceAdjustment.Normalize(adjustment, frequency, startsOn);
         if (normalized.IsFailure)
@@ -178,7 +185,8 @@ public sealed class Recurrence
         }
 
         var applied = Apply(type, paymentMethod, creditCardId, description, category, baseAmount, currency, notes, frequency,
-            startsOn, endsOn, nowUtc, dryRun: true, forceChanged: amountChanged || adjustmentChanged);
+            startsOn, endsOn, nowUtc, dryRun: true, forceChanged: amountChanged || adjustmentChanged,
+            subcategory: subcategory, personId: personId);
         if (applied.IsFailure || !applied.Value)
         {
             return applied;
@@ -377,10 +385,26 @@ public sealed class Recurrence
         return true;
     }
 
+    /// <summary>CAD-7: troca so o nome da subcategoria, com versao nova. Devolve <c>true</c> quando mudou.</summary>
+    public bool RenameSubcategory(string subcategory, DateTimeOffset nowUtc)
+    {
+        var valid = Transaction.ValidateSubcategory(subcategory);
+        if (valid.IsFailure || valid.Value == Subcategory)
+        {
+            return false;
+        }
+
+        Subcategory = valid.Value;
+        UpdatedAtUtc = nowUtc;
+        Version++;
+        return true;
+    }
+
     private Result<bool> Apply(
         TransactionType type, PaymentMethod paymentMethod, Guid? creditCardId, string? description, string? category,
         decimal amount, string? currency, string? notes, RecurrenceFrequency frequency, DateOnly startsOn,
-        DateOnly? endsOn, DateTimeOffset nowUtc, bool dryRun, bool forceChanged = false)
+        DateOnly? endsOn, DateTimeOffset nowUtc, bool dryRun, bool forceChanged = false,
+        string? subcategory = null, Guid? personId = null)
     {
         if (!Enum.IsDefined(frequency))
         {
@@ -394,7 +418,7 @@ public sealed class Recurrence
 
         // Mesmas regras e codigos do lancamento (ADR-0008, decisao 5); a regra nao tem parcelas.
         var valid = Transaction.Create(OwnerUserId, AccountId, type, paymentMethod, creditCardId, description, category,
-            amount, currency, startsOn, notes, nowUtc, installments: 1);
+            amount, currency, startsOn, notes, nowUtc, installments: 1, subcategory, personId);
         if (valid.IsFailure)
         {
             return Result.Failure<bool>(valid.Error);
@@ -404,7 +428,7 @@ public sealed class Recurrence
         var changed = Type != next.Type || PaymentMethod != next.PaymentMethod || CreditCardId != next.CreditCardId
             || Description != next.Description || Category != next.Category || Amount != next.Amount
             || Currency != next.Currency || Notes != next.Notes || Frequency != frequency || StartsOn != startsOn
-            || EndsOn != endsOn || forceChanged;
+            || EndsOn != endsOn || Subcategory != next.Subcategory || PersonId != next.PersonId || forceChanged;
         if (dryRun && !changed)
         {
             return false;
@@ -415,6 +439,8 @@ public sealed class Recurrence
         CreditCardId = next.CreditCardId;
         Description = next.Description;
         Category = next.Category;
+        Subcategory = next.Subcategory;
+        PersonId = next.PersonId;
         Amount = next.Amount;
         Currency = next.Currency;
         Notes = next.Notes;

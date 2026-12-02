@@ -470,6 +470,15 @@ namespace Expense.Tracking.Reporting.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(20)")
                         .HasColumnName("payment_method");
 
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("person_id");
+
+                    b.Property<string>("Subcategory")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("subcategory");
+
                     b.Property<string>("TransactionType")
                         .IsRequired()
                         .HasMaxLength(16)

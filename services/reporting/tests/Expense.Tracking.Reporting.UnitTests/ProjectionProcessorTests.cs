@@ -126,7 +126,7 @@ public sealed class ProjectionProcessorTests
         var feed = new Feed();
         var store = new Store();
         feed.Registered(Guid.NewGuid());
-        feed.Raw(FeedEventTypes.TransactionRegistered, version: 3, new { transactionId = Guid.NewGuid() });
+        feed.Raw(FeedEventTypes.TransactionRegistered, version: 4, new { transactionId = Guid.NewGuid() });
 
         await Assert.ThrowsAsync<UnsupportedEventVersionException>(
             () => Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None));
@@ -150,6 +150,39 @@ public sealed class ProjectionProcessorTests
 
         var row = Assert.Single(store.Rows.Values);
         Assert.Equal(("Notebook", card, 3, "CreditCard"), (row.Description, row.CreditCardId, row.Installments, row.PaymentMethod));
+    }
+
+    [Fact]
+    public async Task RegisteredV3_AndUpdatedV2_StoreSubcategoryAndPerson()
+    {
+        var feed = new Feed();
+        var store = new Store();
+        var (tx, person) = (Guid.NewGuid(), Guid.NewGuid());
+        var common = new
+        {
+            transactionId = tx, ownerUserId = Guid.Empty, accountId = Guid.Empty, transactionType = "Expense", paymentMethod = "Pix",
+            category = "Alimentação", amount = 30m, currency = "BRL", occurredOn = "2026-11-19", description = "Feira",
+            creditCardId = (Guid?)null, installments = 1,
+        };
+        feed.Raw(FeedEventTypes.TransactionRegistered, 3, new
+        {
+            common.transactionId, common.ownerUserId, common.accountId, accountScope = "Personal", common.transactionType,
+            common.paymentMethod, common.category, common.amount, common.currency, common.occurredOn, common.description,
+            common.creditCardId, common.installments, subcategory = "Mercado", personId = person,
+        });
+
+        await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+        Assert.Equal(("Mercado", (Guid?)person), (store.Rows[tx].Subcategory, store.Rows[tx].PersonId));
+
+        feed.Raw(FeedEventTypes.TransactionUpdated, 2, new
+        {
+            common.transactionId, common.ownerUserId, common.accountId, common.transactionType, common.paymentMethod,
+            common.category, common.amount, common.currency, common.occurredOn, common.description, common.creditCardId,
+            common.installments, transactionVersion = 2, subcategory = (string?)null, personId = (Guid?)null,
+        });
+
+        await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+        Assert.Equal((null, null), (store.Rows[tx].Subcategory, store.Rows[tx].PersonId));
     }
 
     [Fact]
@@ -508,7 +541,7 @@ public sealed class ProjectionProcessorTests
     {
         var feed = new Feed();
         var store = new Store();
-        feed.Raw(FeedEventTypes.TransactionUpdated, 2, new { transactionId = Guid.NewGuid() });
+        feed.Raw(FeedEventTypes.TransactionUpdated, 3, new { transactionId = Guid.NewGuid() });
 
         await Assert.ThrowsAsync<UnsupportedEventVersionException>(
             () => Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None));

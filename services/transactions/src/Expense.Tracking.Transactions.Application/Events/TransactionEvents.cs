@@ -46,12 +46,15 @@ public sealed record TransactionRegistered(
     DateOnly OccurredOn,
     string Description,
     Guid? CreditCardId,
-    int Installments)
+    int Installments,
+    string? Subcategory = null,
+    Guid? PersonId = null)
     : TransactionEvent(TransactionId, OwnerUserId)
 {
     public const string Name = "TransactionRegistered";
 
-    public const int CurrentVersion = 2;
+    /// <summary>Versao 3 (CAD-4, ADR-0030, decisao 5): acrescenta <see cref="Subcategory"/> e <see cref="PersonId"/>, opcionais.</summary>
+    public const int CurrentVersion = 3;
 
     [JsonIgnore]
     public override string EventType => Name;
@@ -72,7 +75,9 @@ public sealed record TransactionRegistered(
         transaction.OccurredOn,
         transaction.Description,
         transaction.CreditCardId,
-        transaction.Installments);
+        transaction.Installments,
+        transaction.Subcategory,
+        transaction.PersonId);
 }
 
 /// <summary>
@@ -133,13 +138,21 @@ public sealed record TransactionUpdated(
     string Description,
     Guid? CreditCardId,
     int Installments,
-    int TransactionVersion)
+    int TransactionVersion,
+    string? Subcategory = null,
+    Guid? PersonId = null)
     : TransactionEvent(TransactionId, OwnerUserId)
 {
     public const string Name = "TransactionUpdated";
 
+    /// <summary>Versao 2 (CAD-4, ADR-0030, decisao 5): acrescenta <see cref="Subcategory"/> e <see cref="PersonId"/>, opcionais.</summary>
+    public const int CurrentVersion = 2;
+
     [JsonIgnore]
     public override string EventType => Name;
+
+    [JsonIgnore]
+    public override int Version => CurrentVersion;
 
     public static TransactionUpdated From(Transaction transaction) => new(
         transaction.Id,
@@ -154,7 +167,9 @@ public sealed record TransactionUpdated(
         transaction.Description,
         transaction.CreditCardId,
         transaction.Installments,
-        transaction.Version);
+        transaction.Version,
+        transaction.Subcategory,
+        transaction.PersonId);
 }
 
 /// <summary>Um lancamento foi excluido (a exclusao e fisica; este evento e o unico registro dela).</summary>

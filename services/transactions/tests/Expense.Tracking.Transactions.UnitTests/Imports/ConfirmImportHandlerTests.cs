@@ -81,7 +81,7 @@ public sealed class ConfirmImportHandlerTests
     private static ConfirmImportHandler Handler(
         IImportBatchRepository batches, RecordingTransactions transactions, RecordingOutbox outbox, IUnitOfWork unitOfWork) =>
         new(batches, transactions, new CardPaymentTests.InMemoryPayments(), new NoTransfers(), new NoRecurrences(), new AllAccountsExist(), outbox, unitOfWork,
-            new ImportMetrics(new TestMeterFactory()), new FixedTime());
+            new ImportMetrics(new TestMeterFactory()), new FixedTime(), TestCatalog.For(transactions));
 
     /// <summary>TRF-8: nenhuma transferencia guarda chave de extrato.</summary>
     internal sealed class NoTransfers : ITransferRepository
@@ -157,6 +157,10 @@ public sealed class ConfirmImportHandlerTests
         public Task<IReadOnlyList<string>> ListCategoriesAsync(
             Guid ownerUserId, IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<Expense.Tracking.Transactions.Application.Catalog.UsedCategory>> ListUsedCategoriesAsync(
+            Guid ownerUserId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Expense.Tracking.Transactions.Application.Catalog.UsedCategory>>([]);
 
         public Task<IReadOnlyList<Domain.Imports.InstallmentPurchase>> ListInstallmentPurchasesAsync(
             Guid ownerUserId, Guid accountId, Guid creditCardId, DateOnly since, CancellationToken cancellationToken) =>

@@ -70,6 +70,7 @@ app.MapImportsEndpoints();
 app.MapCardPaymentsEndpoints();
 app.MapTransfersEndpoints();
 app.MapCategoryRulesEndpoints();
+app.MapCatalogEndpoints();
 app.MapRecurrencesEndpoints();
 app.MapAccountingExportEndpoints();
 

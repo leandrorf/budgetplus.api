@@ -129,7 +129,8 @@ public sealed class EventHandlersTests
         public CreateTransactionHandler CreateHandler()
         {
             UnitOfWork = new CountingUnitOfWork(Outbox);
-            return new CreateTransactionHandler(Repository, new StubAccounts(accountScope), Outbox, UnitOfWork, new FixedTime(Now));
+            return new CreateTransactionHandler(Repository, new StubAccounts(accountScope), Outbox, UnitOfWork, new FixedTime(Now),
+                TestCatalog.For(Repository), new InMemoryPeople());
         }
     }
 
@@ -170,6 +171,10 @@ public sealed class EventHandlersTests
         public Task<IReadOnlyList<string>> ListCategoriesAsync(
             Guid ownerUserId, IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<Expense.Tracking.Transactions.Application.Catalog.UsedCategory>> ListUsedCategoriesAsync(
+            Guid ownerUserId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Expense.Tracking.Transactions.Application.Catalog.UsedCategory>>([]);
 
         public Task<IReadOnlyList<Domain.Imports.InstallmentPurchase>> ListInstallmentPurchasesAsync(
             Guid ownerUserId, Guid accountId, Guid creditCardId, DateOnly since, CancellationToken cancellationToken) =>

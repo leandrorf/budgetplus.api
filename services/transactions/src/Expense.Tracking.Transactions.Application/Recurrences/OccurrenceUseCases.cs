@@ -59,7 +59,8 @@ public sealed class LaunchOccurrenceHandler(
         var created = Transaction.Create(
             recurrence.OwnerUserId, recurrence.AccountId, recurrence.Type, recurrence.PaymentMethod, recurrence.CreditCardId,
             recurrence.Description, recurrence.Category, command.Amount ?? recurrence.AmountFor(command.Period), recurrence.Currency,
-            command.OccurredOn ?? scheduledOn, command.Notes ?? recurrence.Notes, now);
+            command.OccurredOn ?? scheduledOn, command.Notes ?? recurrence.Notes, now,
+            installments: 1, recurrence.Subcategory, recurrence.PersonId);
         if (created.IsFailure)
         {
             return Result.Failure<TransactionDto>(created.Error);

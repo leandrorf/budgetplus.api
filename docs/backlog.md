@@ -4516,6 +4516,73 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
 subdomínios (sugestão: `app.` para a SPA e a API, `auth.` para o provedor), o provedor de SMTP com o remetente e a
 lista de e-mails dos testadores (vai para a configuração do servidor, nunca para o repositório).
 
+## 🟡 EPIC CAD — Cadastro de categorias, subcategorias e "para quem"  · *In Progress*
+**Problema:** a categoria é texto livre digitado em cada lançamento. Não há uma lista para escolher nem um jeito de
+detalhar (Alimentação > Mercado), e não dá para saber quanto foi gasto com cada pessoa da casa.
+**Objetivo (outcome):** o usuário escolhe a categoria e, se quiser, a subcategoria e para quem foi o gasto, a partir
+de listas que ele mantém. Quem começa do zero já recebe categorias sugeridas de PF e de PJ. O Resumo mostra as
+subcategorias e o total por pessoa.
+**Métricas de sucesso:**
+1. um usuário novo vê as categorias sugeridas antes do primeiro lançamento;
+2. um lançamento com subcategoria e pessoa aparece no Resumo, no detalhe da categoria e no total da pessoa;
+3. o orçamento da categoria soma as subcategorias;
+4. importação e regras continuam funcionando sem mudança;
+5. a jornada "cadastrar subcategoria e pessoa, lançar e conferir no Resumo" passa no E2E.
+**Rastreabilidade:** pedido do dono do produto (2026-12-02): "preciso ter uma categoria de gastos, e até uma
+subcategoria, e para quem como opcional".
+
+**Decisões (aceitas na [ADR-0030](adr/0030-cadastro-de-categorias-e-pessoas.md), as do dono do produto pela
+recomendação):**
+1. Cadastro de categorias no `transactions`, com criação na hora pelo lançamento.
+2. Subcategoria em um nível, opcional; o orçamento continua pela categoria.
+3. "Para quem" numa lista de pessoas cadastradas.
+4. Sugestões iniciais de PF e de PJ.
+5. O lançamento guarda o nome da categoria e da subcategoria e o id da pessoa; nome fora do cadastro entra nele.
+6. Arquivar no lugar de excluir; renomear e juntar pelo CTG.
+7. Eventos com subcategoria e pessoa (`TransactionRegistered` v3, `TransactionUpdated` v2); o Resumo detalha por subcategoria e por pessoa.
+
+- ✅ **CAD-1** ADR: cadastro de categorias e pessoas. → [ADR-0030](adr/0030-cadastro-de-categorias-e-pessoas.md).
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **CAD-2** Cadastro de categorias e subcategorias no `transactions`.
+  - Aceite:
+    - listar (com as arquivadas, se pedido), criar, renomear a subcategoria, arquivar e desarquivar;
+    - começa sozinho no primeiro uso: as categorias já usadas ou as sugestões de PF e de PJ;
+    - nomes únicos pela `MatchKey`.
+  - Estimativa: 5 · **Must** · Dependências: CAD-1
+- ✅ **CAD-3** Cadastro de pessoas ("para quem").
+  - Aceite: listar, criar, renomear, arquivar e desarquivar; nomes únicos pela `MatchKey`.
+  - Estimativa: 2 · **Must** · Dependências: CAD-1
+- ✅ **CAD-4** Lançamento com subcategoria e pessoa.
+  - Aceite:
+    - criar e editar com subcategoria e pessoa, ambas opcionais;
+    - categoria ou subcategoria fora do cadastro entra nele; a pessoa precisa existir e estar ativa;
+    - eventos com os dois campos (`TransactionRegistered` v3, `TransactionUpdated` v2); histórico e restauração com eles;
+    - recategorizar para outra categoria limpa a subcategoria.
+  - Estimativa: 5 · **Must** · Dependências: CAD-2, CAD-3
+- ✅ **CAD-5** Recorrência com subcategoria e pessoa.
+  - Aceite: a regra guarda os dois campos, e a ocorrência lançada leva.
+  - Estimativa: 3 · **Should** · Dependências: CAD-4
+- ✅ **CAD-6** Resumo por subcategoria e por pessoa no `reporting`.
+  - Aceite: a projeção guarda os dois campos; o Resumo traz o detalhe das subcategorias por categoria, o total por
+    pessoa (e "sem pessoa") e o filtro `personId`.
+  - Estimativa: 3 · **Must** · Dependências: CAD-4
+- ✅ **CAD-7** Renomear e juntar (CTG) atualizam o cadastro.
+  - Aceite: renomear move a categoria no cadastro; juntar move as subcategorias para a de destino.
+  - Estimativa: 2 · **Must** · Dependências: CAD-2
+- 🔵 **CAD-8** SPA: cadastro, formulário e Resumo.
+  - Aceite:
+    - a aba Categorias mostra o cadastro (categorias, subcategorias e pessoas);
+    - o lançamento e a recorrência escolhem da lista, com "criar" na hora;
+    - o Resumo mostra as subcategorias, o total por pessoa e o filtro por pessoa.
+  - Estimativa: 8 · **Must** · Dependências: CAD-2 a CAD-7
+- 🔵 **CAD-9** Jornada ponta a ponta.
+  - Aceite: no E2E, cadastrar a subcategoria e a pessoa, lançar e conferir no Resumo.
+  - Estimativa: 2 · **Must** · Dependências: CAD-8
+
+**Priorização (MoSCoW):** Must = CAD-1 a CAD-4 e CAD-6 a CAD-9 (29 pts); Should = CAD-5 (3 pts).
+**Fora (candidatos a épico):** a regra definir subcategoria ou pessoa; a revisão da importação escolher subcategoria
+ou pessoa; orçamento por subcategoria ou por pessoa.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

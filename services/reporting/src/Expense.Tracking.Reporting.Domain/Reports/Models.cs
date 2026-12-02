@@ -11,7 +11,15 @@ public sealed record TransactionRecord(
     string Category,
     decimal Amount,
     string Currency,
-    string? AccountScope = null);
+    string? AccountScope = null,
+    string? Subcategory = null,
+    Guid? PersonId = null);
+
+/// <summary>CAD-6 (ADR-0030, decisao 6): gasto de uma subcategoria dentro da categoria (nula = sem subcategoria).</summary>
+public sealed record SubcategoryTotal(string Category, string? Subcategory, decimal Total);
+
+/// <summary>CAD-6: gasto de uma pessoa do "para quem" (nula = sem pessoa).</summary>
+public sealed record PersonTotal(Guid? PersonId, decimal Total);
 
 /// <summary>Total agrupado por uma chave (categoria, escopo, meio de pagamento...).</summary>
 public sealed record TotalByKey(string Key, decimal Total);
@@ -38,4 +46,6 @@ public sealed record ReportSummary(
     IReadOnlyList<TotalByKey> ByCategory,
     IReadOnlyList<TotalByKey> ByScope,
     IReadOnlyList<TotalByKey> ByPaymentMethod,
-    IReadOnlyList<ScopeTransferTotal> ScopeTransfers);
+    IReadOnlyList<ScopeTransferTotal> ScopeTransfers,
+    IReadOnlyList<SubcategoryTotal> BySubcategory,
+    IReadOnlyList<PersonTotal> ByPerson);

@@ -16,7 +16,9 @@ public sealed record CreateTransactionRequest(
     string? Currency,
     DateOnly OccurredOn,
     string? Notes,
-    int? Installments = null);
+    int? Installments = null,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <summary>
 /// LNC-3: corpo da edicao. O mesmo da criacao (a conta so e conferida: nao muda) mais a versao lida.
@@ -33,7 +35,9 @@ public sealed record UpdateTransactionRequest(
     DateOnly OccurredOn,
     string? Notes,
     int? Installments,
-    int? Version);
+    int? Version,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <summary>LNC-7: a categoria nova e os lancamentos selecionados, cada um com a versao lida.</summary>
 public sealed record RecategorizeTransactionsRequest(string? Category, IReadOnlyList<RecategorizeItemRequest>? Items);
@@ -145,7 +149,7 @@ public static class TransactionsEndpoints
                 new CreateTransactionCommand(
                     owner.Value, request.AccountId, type, paymentMethod, request.CreditCardId,
                     request.Description, request.Category, request.Amount, request.Currency,
-                    request.OccurredOn, request.Notes, request.Installments ?? 1),
+                    request.OccurredOn, request.Notes, request.Installments ?? 1, request.Subcategory, request.PersonId),
                 ct);
 
             return result.IsSuccess
@@ -183,7 +187,7 @@ public static class TransactionsEndpoints
                 new UpdateTransactionCommand(
                     id, owner.Value, request.AccountId, type, paymentMethod, request.CreditCardId,
                     request.Description, request.Category, request.Amount, request.Currency,
-                    request.OccurredOn, request.Notes, request.Installments ?? 1, version),
+                    request.OccurredOn, request.Notes, request.Installments ?? 1, version, request.Subcategory, request.PersonId),
                 ct);
 
             return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);

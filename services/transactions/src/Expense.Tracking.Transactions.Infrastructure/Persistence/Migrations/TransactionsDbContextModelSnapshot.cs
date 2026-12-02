@@ -174,6 +174,93 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                     b.ToTable("card_payments", (string)null);
                 });
 
+            modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Catalog.CatalogCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_archived");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("name_key");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("parent_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("catalog_categories", (string)null);
+                });
+
+            modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Catalog.Person", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_archived");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("name_key");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("people", (string)null);
+                });
+
             modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Categorization.CategoryRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -671,9 +758,18 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(32)")
                         .HasColumnName("payment_method");
 
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("person_id");
+
                     b.Property<DateTime>("StartsOn")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("starts_on");
+
+                    b.Property<string>("Subcategory")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("subcategory");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -821,6 +917,10 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(20)")
                         .HasColumnName("payment_method");
 
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("person_id");
+
                     b.Property<Guid?>("RecurrenceId")
                         .HasColumnType("char(36)")
                         .HasColumnName("recurrence_id");
@@ -829,6 +929,11 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasMaxLength(7)
                         .HasColumnType("varchar(7)")
                         .HasColumnName("recurrence_period");
+
+                    b.Property<string>("Subcategory")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("subcategory");
 
                     b.Property<string>("Type")
                         .IsRequired()

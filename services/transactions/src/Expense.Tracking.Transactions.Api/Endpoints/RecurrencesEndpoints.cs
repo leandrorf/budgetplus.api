@@ -25,7 +25,9 @@ public sealed record RecurrenceRequest(
     DateOnly? EndsOn,
     int? Version = null,
     Guid? FromTransactionId = null,
-    RecurrenceAdjustmentRequest? Adjustment = null);
+    RecurrenceAdjustmentRequest? Adjustment = null,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <summary>
 /// RJT-4 (ADR-0010, decisao 3): reajuste anual. <c>kind</c> = <c>Index</c> (com <c>index</c> IPCA, INPC ou
@@ -273,7 +275,8 @@ public static class RecurrencesEndpoints
         }
 
         return new RecurrenceFields(type, paymentMethod, request.CreditCardId, request.Description, request.Category,
-            request.Amount, request.Currency, request.Notes, frequency, startsOn, request.EndsOn, adjustment.Value);
+            request.Amount, request.Currency, request.Notes, frequency, startsOn, request.EndsOn, adjustment.Value,
+            request.Subcategory, request.PersonId);
     }
 
     private static Result<RecurrenceAdjustmentSpec?> ParseAdjustment(RecurrenceAdjustmentRequest? request)

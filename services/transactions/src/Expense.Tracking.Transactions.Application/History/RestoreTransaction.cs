@@ -50,7 +50,8 @@ public sealed class RestoreTransactionHandler(
         var s = latest.Snapshot;
         var restored = Transaction.Restore(
             transactionId, ownerUserId, s.AccountId, s.Type, s.PaymentMethod, s.CreditCardId, s.Description, s.Category, s.Amount,
-            s.Currency, s.OccurredOn, s.Notes, s.Installments, latest.TransactionVersion, timeProvider.GetUtcNow());
+            s.Currency, s.OccurredOn, s.Notes, s.Installments, latest.TransactionVersion, timeProvider.GetUtcNow(),
+            s.Subcategory, s.PersonId);
         if (restored.IsFailure)
         {
             return Result.Failure<TransactionDto>(restored.Error);

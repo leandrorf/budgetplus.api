@@ -64,20 +64,25 @@ public sealed record TransactionSnapshot(
     string Currency,
     DateOnly OccurredOn,
     string? Notes,
-    int Installments)
+    int Installments,
+    string? Subcategory = null,
+    Guid? PersonId = null)
 {
-    /// <summary>Os campos acompanhados, na ordem em que a tela os mostra.</summary>
+    /// <summary>Os campos acompanhados, na ordem em que a tela os mostra. CAD-4: subcategoria e pessoa (ADR-0030).</summary>
     public static readonly IReadOnlyList<string> TrackedFields =
-        ["description", "category", "amount", "occurredOn", "type", "paymentMethod", "creditCardId", "installments", "currency", "notes"];
+        ["description", "category", "subcategory", "personId", "amount", "occurredOn", "type", "paymentMethod", "creditCardId",
+         "installments", "currency", "notes"];
 
     public static TransactionSnapshot Of(Transaction t) => new(
         t.AccountId, t.Type.ToString(), t.PaymentMethod.ToString(), t.CreditCardId, t.Description, t.Category, t.Amount,
-        t.Currency, t.OccurredOn, t.Notes, t.Installments);
+        t.Currency, t.OccurredOn, t.Notes, t.Installments, t.Subcategory, t.PersonId);
 
     public string? ValueOf(string field) => field switch
     {
         "description" => Description,
         "category" => Category,
+        "subcategory" => Subcategory,
+        "personId" => PersonId?.ToString(),
         "amount" => Amount.ToString("0.00", CultureInfo.InvariantCulture),
         "occurredOn" => OccurredOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         "type" => Type,

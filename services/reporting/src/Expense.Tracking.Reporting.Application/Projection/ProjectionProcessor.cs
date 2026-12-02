@@ -195,6 +195,8 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
         row.Description = e.Description;
         row.CreditCardId = e.CreditCardId;
         row.Installments = e.Installments;
+        row.Subcategory = e.Subcategory;
+        row.PersonId = e.PersonId;
         row.LastEventSequence = feedEvent.Sequence;
     }
 
@@ -217,6 +219,8 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
         row.Description = e.Description;
         row.CreditCardId = e.CreditCardId;
         row.Installments = e.Installments;
+        row.Subcategory = e.Subcategory;
+        row.PersonId = e.PersonId;
         row.LastEventSequence = feedEvent.Sequence;
     }
 

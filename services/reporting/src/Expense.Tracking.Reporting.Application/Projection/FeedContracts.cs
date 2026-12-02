@@ -43,7 +43,13 @@ public static class FeedEventTypes
     public const string TransferUpdated = "TransferUpdated";
 
     /// <summary>Versao mais nova que o reporting le de cada tipo; as anteriores continuam valendo.</summary>
-    public static int SupportedVersionOf(string eventType) => eventType is TransactionRegistered or RecurrenceSaved ? 2 : 1;
+    public static int SupportedVersionOf(string eventType) => eventType switch
+    {
+        // CAD-6 (ADR-0030, decisao 5): v3 do registro e v2 da edicao trazem subcategoria e pessoa.
+        TransactionRegistered => 3,
+        TransactionUpdated or RecurrenceSaved => 2,
+        _ => 1,
+    };
 }
 
 /// <summary>Payload v1 do <c>TransactionRegistered</c>.</summary>
@@ -76,7 +82,9 @@ public sealed record TransactionRegisteredV2(
     DateOnly OccurredOn,
     string? Description,
     Guid? CreditCardId,
-    int Installments);
+    int Installments,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <summary>
 /// Payload v1 do <c>TransactionCardDetailsResolved</c> (INV-2): descricao, cartao e parcelas de uma
@@ -162,7 +170,9 @@ public sealed record TransactionUpdatedV1(
     string Description,
     Guid? CreditCardId,
     int Installments,
-    int TransactionVersion);
+    int TransactionVersion,
+    string? Subcategory = null,
+    Guid? PersonId = null);
 
 /// <summary>
 /// Payload v1 do <c>RecurrenceSaved</c> (REC-2, ADR-0008): estado completo da regra, com o escopo da

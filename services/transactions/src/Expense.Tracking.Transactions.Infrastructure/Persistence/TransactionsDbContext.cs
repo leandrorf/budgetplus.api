@@ -32,6 +32,12 @@ public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext
 
     public DbSet<LedgerAccount> LedgerAccounts => Set<LedgerAccount>();
 
+    /// <summary>CAD-2 (ADR-0030): cadastro de categorias e subcategorias.</summary>
+    public DbSet<Domain.Catalog.CatalogCategory> CatalogCategories => Set<Domain.Catalog.CatalogCategory>();
+
+    /// <summary>CAD-3 (ADR-0030): pessoas do "para quem".</summary>
+    public DbSet<Domain.Catalog.Person> People => Set<Domain.Catalog.Person>();
+
     public DbSet<AccountingExportRecord> AccountingExports => Set<AccountingExportRecord>();
 
     public DbSet<Recurrence> Recurrences => Set<Recurrence>();

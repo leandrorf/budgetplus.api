@@ -157,6 +157,10 @@ public sealed class UndoImportHandlerTests
             Guid ownerUserId, IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>>([]);
 
+        public Task<IReadOnlyList<Expense.Tracking.Transactions.Application.Catalog.UsedCategory>> ListUsedCategoriesAsync(
+            Guid ownerUserId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Expense.Tracking.Transactions.Application.Catalog.UsedCategory>>([]);
+
         public Task<IReadOnlyList<Domain.Imports.InstallmentPurchase>> ListInstallmentPurchasesAsync(
             Guid ownerUserId, Guid accountId, Guid creditCardId, DateOnly since, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Domain.Imports.InstallmentPurchase>>([]);

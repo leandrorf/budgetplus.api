@@ -39,6 +39,8 @@ public sealed class RenameCategoryHandler(
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
+    Catalog.CategoryCatalog catalog,
+    Catalog.ICatalogCategoryRepository catalogCategories,
     IChangeOrigin? changeOrigin = null)
 {
     public const int MaxTransactions = 5000;
@@ -118,7 +120,8 @@ public sealed class RenameCategoryHandler(
 
         foreach (var transaction in txs)
         {
-            if (transaction.Recategorize(to.Value, now) is { IsSuccess: true, Value: true })
+            // CAD-7 (ADR-0030, decisao 4): a categoria so muda de nome; a subcategoria fica.
+            if (transaction.Recategorize(to.Value, now, keepSubcategory: true) is { IsSuccess: true, Value: true })
             {
                 outbox.Add(TransactionUpdated.From(transaction));
             }
@@ -158,6 +161,8 @@ public sealed class RenameCategoryHandler(
             ledgerAccounts.Remove(ledger);
         }
 
+        await RenameInCatalogAsync(command.OwnerUserId, fromKey, to.Value, now, cancellationToken);
+
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -168,5 +173,43 @@ public sealed class RenameCategoryHandler(
         }
 
         return summary;
+    }
+
+    /// <summary>
+    /// CAD-7 (ADR-0030, decisao 4): no cadastro, a categoria antiga passa a ter o nome novo; se a nova ja existe, as
+    /// subcategorias da antiga vao para ela (juntando as de mesmo nome) e a antiga sai.
+    /// </summary>
+    private async Task RenameInCatalogAsync(Guid ownerUserId, string fromKey, string to, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var list = await catalog.LoadAsync(ownerUserId, cancellationToken);
+        var source = list.FirstOrDefault(c => c.ParentId is null && c.NameKey == fromKey);
+        var toKey = MatchKey.Of(to);
+        var target = list.FirstOrDefault(c => c.ParentId is null && c.NameKey == toKey && c != source);
+        if (source is null)
+        {
+            await catalog.EnsureAsync(ownerUserId, to, null, cancellationToken);
+            return;
+        }
+
+        if (target is null)
+        {
+            source.Rename(to, now);
+            return;
+        }
+
+        foreach (var sub in list.Where(c => c.ParentId == source.Id).ToList())
+        {
+            if (list.Any(c => c.ParentId == target.Id && c.NameKey == sub.NameKey))
+            {
+                catalogCategories.Remove(sub);
+            }
+            else
+            {
+                sub.MoveTo(target.Id, now);
+            }
+        }
+
+        target.SetArchived(target.IsArchived && source.IsArchived, now);
+        catalogCategories.Remove(source);
     }
 }

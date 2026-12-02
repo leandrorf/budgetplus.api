@@ -29,6 +29,9 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         // HNM-2 (ADR-0025): nulo ate o backfill da subida preencher os lancamentos antigos.
         builder.Property(t => t.DescriptionPattern).HasColumnName("description_pattern").HasMaxLength(Transaction.DescriptionMaxLength);
         builder.Property(t => t.Category).HasColumnName("category").HasMaxLength(Transaction.CategoryMaxLength).IsRequired();
+        // CAD-4 (ADR-0030): subcategoria (nome) e pessoa do "para quem", ambas opcionais.
+        builder.Property(t => t.Subcategory).HasColumnName("subcategory").HasMaxLength(Transaction.CategoryMaxLength);
+        builder.Property(t => t.PersonId).HasColumnName("person_id");
         builder.Property(t => t.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
         builder.Property(t => t.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
         builder.Property(t => t.OccurredOn).HasColumnName("occurred_on").IsRequired();

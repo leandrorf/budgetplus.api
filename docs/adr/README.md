@@ -35,3 +35,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0027](0027-backup-dos-bancos.md) | Backup diário dos bancos com restauração ensaiada no CI (BETA-1) | Aceito | 2026-12-02 |
 | [0028](0028-producao-do-beta.md) | Produção do beta num servidor com Caddy e um compose próprio (BETA-3) | Aceito | 2026-12-02 |
 | [0029](0029-separacao-api-e-web.md) | Separação do monorepo em budgetplus.api e budgetplus.web | Aceito | 2026-12-02 |
+| [0030](0030-cadastro-de-categorias-e-pessoas.md) | Cadastro de categorias com subcategoria e "para quem" no transactions, com o nome no lançamento (épico CAD) | Aceito | 2026-12-02 |

@@ -19,14 +19,15 @@ public static class ReportsEndpoints
             CancellationToken ct,
             Guid? accountId,
             DateOnly? from,
-            DateOnly? to) =>
+            DateOnly? to,
+            Guid? personId) =>
         {
             if (!Guid.TryParse(user.FindFirstValue("sub"), out var ownerUserId))
             {
                 return Results.Unauthorized();
             }
 
-            var summary = await handler.HandleAsync(ownerUserId, new ReportFilter(accountId, from, to), ct);
+            var summary = await handler.HandleAsync(ownerUserId, new ReportFilter(accountId, from, to, personId), ct);
             return Results.Ok(summary);
         }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
 
