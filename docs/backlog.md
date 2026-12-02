@@ -4442,6 +4442,63 @@ segurança pedindo a senha de novo; login sem e-mail; `amr` com `mfa`; origem, R
 
 **Priorização (MoSCoW):** Must = PKY-1, PKY-2 e PKY-3 (10 pts).
 
+## 🔵 EPIC BETA — Beta fechado: primeiros testadores com dados reais  · *To Do*
+**Problema:** o sistema só roda local, com configuração de desenvolvimento: provedor em `Development` e HTTP, usuário
+demo, bancos com senha padrão e porta aberta, cadastro aberto, e-mail capturado pelo Mailpit e nenhum backup. Não dá
+para entregar a outras pessoas, e menos ainda com o dinheiro real delas.
+**Objetivo (outcome):** de 2 a 10 testadores convidados usam o sistema num servidor com domínio e HTTPS, com os
+próprios extratos e faturas, sem risco de perder os dados ou de outra pessoa entrar, e mandam feedback com a versão.
+**Rastreabilidade:** pedido do dono do produto (2026-12-02): "fechar um escopo para o usuário começar a testar".
+Decisões dele: servidor acessível, dados reais, poucas pessoas (2 a 10).
+
+**Escopo:** nenhuma funcionalidade nova; só o que falta para operar com dados reais de terceiros.
+**Fora:** funcionalidades novas, app de celular, cadastro aberto e integração direta com banco (Open Finance).
+
+**Pronto para começar o beta quando:** os itens Must estão Done, um backup foi restaurado com sucesso a partir do
+servidor e um testador fez de ponta a ponta login, importação de um extrato real e a consulta do orçamento.
+
+- 🔵 **BETA-1** Backup diário dos quatro bancos e restauração testada.
+  - Aceite: um dump diário compactado de cada banco (identidade, accounts, transactions, reporting) feito por um
+    container do compose; retenção de 7 diários e 4 semanais; script de restauração (tudo ou um banco) documentado;
+    teste no CI que restaura um dump num banco vazio e confere que os serviços sobem com os dados; orientação para
+    copiar os backups para fora do servidor.
+  - Estimativa: 5 · **Must** · Dependências: —
+- 🔵 **BETA-2** Cadastro só por convite (`lrf.auth.api` 1.5.0).
+  - Aceite: uma lista de e-mails permitidos na configuração; com a lista definida, o cadastro de e-mail fora dela é
+    recusado (tela e JSON), sem revelar quem está na lista; sem a lista, o comportamento atual continua; testes e
+    README; tag `v1.5.0` e a imagem nova no compose.
+  - Estimativa: 3 · **Must** · Dependências: —
+- 🔵 **BETA-3** Deploy de produção num servidor com domínio e HTTPS.
+  - Aceite: `docker-compose.prod.yml` com proxy reverso e certificado automático (Let's Encrypt); provedor em
+    `Production` com chaves próprias, issuer do domínio e HTTPS obrigatório; CORS, redirect do OAuth e build da SPA
+    com o domínio; segredos só no `.env`, sem valor padrão; bancos, Jaeger, Prometheus e Mailpit sem porta para fora;
+    sem o usuário demo; roteiro de instalação e de atualização de versão no README.
+  - Estimativa: 8 · **Must** · Dependências: BETA-1, BETA-2
+- 🔵 **BETA-4** E-mail de verdade (SMTP).
+  - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
+    alertas de orçamento e lembretes); remetente do domínio; um envio de verdade conferido no servidor.
+  - Estimativa: 2 · **Must** · Dependências: BETA-3
+- 🔵 **BETA-5** Guia do testador e versão visível.
+  - Aceite: guia curto com o que testar (importar extrato e fatura, regras, faturas, orçamentos, metas), as
+    limitações conhecidas e como mandar feedback; a SPA mostra a versão (no rodapé ou no menu) para cada relato
+    dizer em qual versão aconteceu.
+  - Estimativa: 2 · **Must** · Dependências: BETA-3
+- 🔵 **BETA-6** Excluir minha conta e meus dados.
+  - Aceite: a pessoa pede a exclusão confirmando a senha; somem a conta no provedor e os dados dela em accounts,
+    transactions e reporting; um e-mail confirma. Com dados financeiros reais de terceiros, é o caminho de saída que
+    a LGPD pede.
+  - Estimativa: 5 · **Should** · Dependências: BETA-3
+- 🔵 **BETA-7** Monitoramento mínimo do servidor.
+  - Aceite: aviso por e-mail quando um serviço deixa de responder à saúde ou o disco passa de 80%.
+  - Estimativa: 3 · **Should** · Dependências: BETA-3, BETA-4
+
+**Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.
+**Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (8 pts).
+
+**Precisa do dono do produto (para BETA-3 e BETA-4):** o servidor (sugestão: 2 vCPU e 4 GB de RAM), o domínio e os
+subdomínios (sugestão: `app.` para a SPA e a API, `auth.` para o provedor), o provedor de SMTP com o remetente e a
+lista de e-mails dos testadores (vai para a configuração do servidor, nunca para o repositório).
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
