@@ -61,7 +61,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 - Frontend `apps/web`: **completo** (login OAuth + abas Resumo / Lançamentos / Contas / Cartões).
 - Testes E2E (Cypress): **completos** (jornadas PF/Pix e PJ/cartão).
 - Contrato de meios de pagamento: **unificado** (code canônico = nome do enum).
-- **CI**: GitHub Actions com build + unitários + integração por serviço e o ensaio de backup e restauração; o `main` exige os 6 checks verdes. O Cypress E2E roda só sob demanda até o fim do projeto (decisão de 2026-12-02).
+- **CI**: GitHub Actions com build + unitários + integração por serviço e typecheck/build da SPA; o `main` exige os 5 checks verdes. O Cypress E2E e o ensaio de backup e restauração rodam só sob demanda até o produto ser validado (decisão de 2026-12-02).
 - **Observabilidade**: logs JSON com correlation id, tracing OpenTelemetry → Jaeger, métricas via OpenTelemetry Collector → Prometheus, health `/health/live` e `/health/ready`.
 - **Orçamentos** ([ADR-0002](adr/0002-orcamentos-no-reporting.md), épico BDG): limite mensal por categoria e escopo PF/PJ, com vigência, acompanhamento do mês (Dentro/Atenção/Estourado, limiar configurável), gastos sem orçamento e sugestão de categorias; mora no `reporting`, ao lado da projeção.
 - **Reporting por eventos** ([ADR-0001](adr/0001-transporte-de-eventos-transactions-reporting.md)): outbox do `transactions` exposto como feed HTTP; o `reporting` mantém uma projeção em banco próprio e o Resumo lê só dela (métrica de atraso no Prometheus). Lançamentos anteriores ao outbox ganharam o escopo PF/PJ por evento.

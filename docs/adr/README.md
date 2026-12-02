@@ -33,3 +33,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0025](0025-historico-ignora-numeros-na-descricao.md) | O histórico de categorias ignora os números da descrição (épico HNM) | Aceito | 2026-12-02 |
 | [0026](0026-passkeys-no-provedor.md) | Passkeys (WebAuthn) no provedor de identidade, valendo como MFA (épico PKY) | Aceito | 2026-12-02 |
 | [0027](0027-backup-dos-bancos.md) | Backup diário dos bancos com restauração ensaiada no CI (BETA-1) | Aceito | 2026-12-02 |
+| [0028](0028-producao-do-beta.md) | Produção do beta num servidor com Caddy e um compose próprio (BETA-3) | Aceito | 2026-12-02 |

@@ -1,0 +1,379 @@
+# BETA-3 (ADR-0028): producao do beta fechado. Arquivo proprio, nao um override do docker-compose.yml: nada de
+# desenvolvimento vaza para ca (portas, Mailpit, usuario demo, segredos padrao, intervalos de 20 s do E2E).
+#
+# No servidor, o .env (copiado de .env.prod.example) define COMPOSE_FILE=docker-compose.prod.yml; assim todo
+# "docker compose ..." da pasta usa este arquivo, inclusive o infra/backup/restore.sh e o backup run-once.
+#
+# Variaveis com ${VAR:?...} sao obrigatorias: o compose nao sobe sem elas. Nenhum segredo tem valor padrao.
+# Para fora so o Caddy (80/443). Jaeger e Prometheus ficam em 127.0.0.1 (acesso por tunel SSH); bancos sem porta.
+name: expense-tracking
+
+x-otel: &otel
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
+
+# Os servicos validam o token pelo issuer publico e buscam os metadados e o token de servico pelo mesmo endereco
+# HTTPS: dentro da rede, ${AUTH_DOMAIN} aponta para o Caddy (alias abaixo), com o certificado de verdade.
+x-jwt: &jwt
+  Jwt__Authority: https://${AUTH_DOMAIN:?defina AUTH_DOMAIN}/
+  Jwt__MetadataAddress: https://${AUTH_DOMAIN}/.well-known/openid-configuration
+  Jwt__Audience: expense-tracking-api
+  Cors__AllowedOrigins__0: https://${APP_DOMAIN:?defina APP_DOMAIN}
+
+services:
+  caddy:
+    image: caddy:2.11.3-alpine
+    container_name: expense-caddy
+    restart: unless-stopped
+    depends_on:
+      - identity
+      - gateway
+      - web
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      AUTH_DOMAIN: ${AUTH_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL (avisos do Let's Encrypt)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificados e chaves do ACME: perder o volume obriga a pedir tudo de novo (o Let's Encrypt limita).
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      expense-net:
+        aliases:
+          - ${AUTH_DOMAIN}
+          - ${APP_DOMAIN}
+
+  identity-db:
+    image: mysql:8.0
+    container_name: expense-identity-db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: lrf_auth
+      MYSQL_USER: expense
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?defina MYSQL_PASSWORD}
+    volumes:
+      - auth-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -uroot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - expense-net
+
+  identity:
+    image: ghcr.io/leandrorf/lrf.auth.api:1.5.0
+    container_name: expense-identity
+    restart: unless-stopped
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    environment:
+      <<: *otel
+      # Production: chaves proprias (nao sobe sem elas), HTTPS obrigatorio e o bootstrap de
+      # infra/identity/appsettings.Production.json (sem o usuario demo).
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__AuthDb: "server=identity-db;port=3306;database=lrf_auth;user=expense;password=${MYSQL_PASSWORD};"
+      Server__Issuer: https://${AUTH_DOMAIN}
+      Server__RequireHttps: "true"
+      Keys__SigningKeyPem: ${AUTH_SIGNING_KEY_PEM:?defina AUTH_SIGNING_KEY_PEM (openssl genrsa 2048)}
+      Keys__SigningKeyId: ${AUTH_SIGNING_KEY_ID:-}
+      Keys__EncryptionKey: ${AUTH_ENCRYPTION_KEY:?defina AUTH_ENCRYPTION_KEY (openssl rand -base64 32)}
+      # O Caddy termina o TLS: o X-Forwarded-Proto/-For dele (e so dele, pela rede do compose) vale como o
+      # esquema e o IP do cliente, que o HTTPS obrigatorio e o limite de requisicoes usam.
+      ForwardedHeaders__KnownNetworks__0: ${DOCKER_SUBNET:-172.30.0.0/24}
+      Bootstrap__Clients__expense-tracking-spa__RedirectUris__0: https://${APP_DOMAIN}/callback
+      Bootstrap__Clients__expense-tracking-spa__PostLogoutRedirectUris__0: https://${APP_DOMAIN}/
+      Bootstrap__Clients__expense-tracking-service__Secret: ${SERVICE_CLIENT_SECRET:?defina SERVICE_CLIENT_SECRET (32 caracteres ou mais)}
+      # BETA-2: cadastro so por convite. Vazio deixaria o cadastro aberto a qualquer um: obrigatorio aqui.
+      Registration__AllowedEmails: ${AUTH_ALLOWED_EMAILS:?defina AUTH_ALLOWED_EMAILS (e-mails dos testadores, separados por virgula)}
+      # BETA-4: SMTP de verdade. Vazio: os e-mails nao saem (o provedor registra um aviso).
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__From: ${SMTP_FROM_AUTH:-}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__UseTls: ${SMTP_USE_TLS:-true}
+    volumes:
+      - ./infra/identity/appsettings.Production.json:/app/appsettings.Production.json:ro
+    networks:
+      - expense-net
+
+  accounts-db:
+    image: mysql:8.0
+    container_name: expense-accounts-db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:?defina ACCOUNTS_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: expense_accounts
+      MYSQL_USER: expense
+      MYSQL_PASSWORD: ${ACCOUNTS_DB_PASSWORD:?defina ACCOUNTS_DB_PASSWORD}
+    volumes:
+      - accounts-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -uroot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - expense-net
+
+  accounts:
+    build:
+      context: .
+      dockerfile: services/accounts/Dockerfile
+    container_name: expense-accounts
+    restart: unless-stopped
+    depends_on:
+      accounts-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+    environment:
+      <<: [*otel, *jwt]
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__AccountsDb: "server=accounts-db;port=3306;database=expense_accounts;user=expense;password=${ACCOUNTS_DB_PASSWORD};"
+      TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
+    networks:
+      - expense-net
+
+  transactions-db:
+    image: mysql:8.0
+    container_name: expense-transactions-db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD:?defina TRANSACTIONS_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: expense_transactions
+      MYSQL_USER: expense
+      MYSQL_PASSWORD: ${TRANSACTIONS_DB_PASSWORD:?defina TRANSACTIONS_DB_PASSWORD}
+    volumes:
+      - transactions-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -uroot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - expense-net
+
+  transactions:
+    build:
+      context: .
+      dockerfile: services/transactions/Dockerfile
+    container_name: expense-transactions
+    restart: unless-stopped
+    depends_on:
+      transactions-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+      accounts:
+        condition: service_started
+    environment:
+      <<: [*otel, *jwt]
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__TransactionsDb: "server=transactions-db;port=3306;database=expense_transactions;user=expense;password=${TRANSACTIONS_DB_PASSWORD};"
+      Services__AccountsBaseUrl: "http://accounts:8080"
+      ServiceAuth__TokenEndpoint: https://${AUTH_DOMAIN}/oauth/token
+      ServiceAuth__ClientId: expense-tracking-service
+      ServiceAuth__ClientSecret: ${SERVICE_CLIENT_SECRET}
+      TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
+      # RJT-6: indices do Banco Central uma vez por dia (unica saida para a internet, sem dado de usuario).
+      Indexes__Fetch__Enabled: ${INDEXES_FETCH_ENABLED:-true}
+    networks:
+      - expense-net
+
+  reporting-db:
+    image: mysql:8.0
+    container_name: expense-reporting-db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${REPORTING_DB_ROOT_PASSWORD:?defina REPORTING_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: expense_reporting
+      MYSQL_USER: expense
+      MYSQL_PASSWORD: ${REPORTING_DB_PASSWORD:?defina REPORTING_DB_PASSWORD}
+    volumes:
+      - reporting-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -uroot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - expense-net
+
+  reporting:
+    build:
+      context: .
+      dockerfile: services/reporting/Dockerfile
+    container_name: expense-reporting
+    restart: unless-stopped
+    depends_on:
+      reporting-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+      transactions:
+        condition: service_started
+      accounts:
+        condition: service_started
+    environment:
+      <<: [*otel, *jwt]
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__ReportingDb: "server=reporting-db;port=3306;database=expense_reporting;user=expense;password=${REPORTING_DB_PASSWORD};"
+      Services__TransactionsBaseUrl: "http://transactions:8080"
+      Services__AccountsBaseUrl: "http://accounts:8080"
+      ServiceAuth__TokenEndpoint: https://${AUTH_DOMAIN}/oauth/token
+      ServiceAuth__ClientId: expense-tracking-service
+      ServiceAuth__ClientSecret: ${SERVICE_CLIENT_SECRET}
+      ServiceAuth__Scope: "events.read accounts.cards.read"
+      Reports__TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
+      # Links dos e-mails. Os intervalos dos avisos ficam nos padroes do servico (de hora em hora e 5 min).
+      App__PublicUrl: https://${APP_DOMAIN}/
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__From: ${SMTP_FROM_APP:-}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__UseTls: ${SMTP_USE_TLS:-true}
+    networks:
+      - expense-net
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    container_name: expense-gateway
+    restart: unless-stopped
+    depends_on:
+      - identity
+      - accounts
+      - transactions
+      - reporting
+    environment:
+      <<: [*otel, *jwt]
+      ASPNETCORE_ENVIRONMENT: Production
+      ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address: "http://accounts:8080/"
+      ReverseProxy__Clusters__transactions__Destinations__transactions-1__Address: "http://transactions:8080/"
+      ReverseProxy__Clusters__reporting__Destinations__reporting-1__Address: "http://reporting:8080/"
+    networks:
+      - expense-net
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        VITE_IDENTITY_AUTHORITY: https://${AUTH_DOMAIN}
+        VITE_CLIENT_ID: expense-tracking-spa
+        VITE_REDIRECT_URI: https://${APP_DOMAIN}/callback
+        VITE_SCOPE: "openid profile expenses.read expenses.write offline_access"
+        # A API na mesma origem da SPA: o Caddy manda /api/* para o gateway.
+        VITE_API_BASE_URL: https://${APP_DOMAIN}
+        VITE_APP_TIME_ZONE: ${APP_TIME_ZONE:-America/Sao_Paulo}
+    container_name: expense-web
+    restart: unless-stopped
+    networks:
+      - expense-net
+
+  # BETA-1 (ADR-0027): backup diario dos quatro bancos em ${BACKUP_DIR}. Restaurar: infra/backup/restore.sh.
+  backup:
+    image: mysql:8.0
+    container_name: expense-backup
+    restart: unless-stopped
+    entrypoint: ["bash", "/opt/backup/backup.sh"]
+    command: ["schedule"]
+    depends_on:
+      identity-db:
+        condition: service_healthy
+      accounts-db:
+        condition: service_healthy
+      transactions-db:
+        condition: service_healthy
+      reporting-db:
+        condition: service_healthy
+    environment:
+      TZ: ${APP_TIME_ZONE:-America/Sao_Paulo}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+      BACKUP_WEEKLY_DAY: ${BACKUP_WEEKLY_DAY:-7}
+      IDENTITY_DB_NAME: lrf_auth
+      IDENTITY_DB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      ACCOUNTS_DB_NAME: expense_accounts
+      ACCOUNTS_DB_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD}
+      TRANSACTIONS_DB_NAME: expense_transactions
+      TRANSACTIONS_DB_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD}
+      REPORTING_DB_NAME: expense_reporting
+      REPORTING_DB_ROOT_PASSWORD: ${REPORTING_DB_ROOT_PASSWORD}
+    volumes:
+      - ./infra/backup:/opt/backup:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    networks:
+      - expense-net
+
+  # OBS-3: telemetria como no desenvolvimento, sem porta para fora. Jaeger e Prometheus so em 127.0.0.1:
+  # ssh -L 16686:localhost:16686 -L 9090:localhost:9090 <servidor>
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    container_name: expense-otel-collector
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infra/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      - jaeger
+    networks:
+      - expense-net
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: expense-jaeger
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16686:16686"
+    networks:
+      - expense-net
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: expense-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - otel-collector
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - expense-net
+
+volumes:
+  auth-db-data:
+  accounts-db-data:
+  transactions-db-data:
+  reporting-db-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  expense-net:
+    driver: bridge
+    # Faixa fixa: o provedor so aceita X-Forwarded-* vindos dela (ForwardedHeaders__KnownNetworks).
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}

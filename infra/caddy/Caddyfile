@@ -1,0 +1,26 @@
+# BETA-3 (ADR-0028): proxy reverso de producao. Unica porta para fora (80 e 443). O Caddy pede e renova sozinho os
+# certificados do Let's Encrypt para os dois dominios e redireciona HTTP para HTTPS.
+#   APP_DOMAIN:  a SPA e, em /api, o gateway (mesma origem: a SPA nao precisa de CORS para a API)
+#   AUTH_DOMAIN: o provedor de identidade (lrf.auth.api)
+# O reverse_proxy repassa X-Forwarded-For/-Proto/-Host; o provedor confia neles so vindos da rede do compose
+# (ForwardedHeaders__KnownNetworks), e assim enxerga o HTTPS e o IP real de quem acessa.
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy gateway:8080
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}
+
+{$AUTH_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy identity:8080
+}

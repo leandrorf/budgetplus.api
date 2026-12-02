@@ -29,8 +29,9 @@ uma migração ruim perdia tudo, inclusive as contas, as senhas, o MFA e as pass
    Pede confirmação, porque apaga os dados atuais.
 6. **Ensaio no CI:** um job próprio (`backup-restore.yml`) cria dados com o smoke test, faz um backup, apaga os
    volumes, restaura, confere as mesmas contagens nos quatro bancos e roda o smoke test de novo com o usuário
-   restaurado. Um backup que não restaura reprova o PR. (Antes rodava dentro do E2E com os dados do Cypress; saiu de
-   lá quando o Cypress passou a rodar só sob demanda, em 2026-12-02.)
+   restaurado. (Antes rodava dentro do E2E com os dados do Cypress; saiu de lá quando o Cypress passou a rodar só sob
+   demanda, em 2026-12-02. No mesmo dia, por decisão do dono do produto, o ensaio também passou a rodar só sob demanda
+   e deixou de ser obrigatório nos PRs, até o produto ser validado; volta a ser obrigatório perto do beta.)
 7. **Fora:** backup contínuo (binlog e restauração a um instante qualquer), criptografia dos arquivos e envio
    automático para a nuvem.
 

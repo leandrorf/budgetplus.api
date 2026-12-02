@@ -147,6 +147,62 @@ cd apps/web && npm run e2e:clean        # zera e roda a suíte inteira
 Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local via `docker exec`; o CI
 não precisa, porque sobe o stack do zero e o derruba com `down -v`.
 
+## Produção (beta fechado)
+
+O servidor do beta roda o `docker-compose.prod.yml` ([ADR-0028](docs/adr/0028-producao-do-beta.md)), não o
+`docker-compose.yml` de desenvolvimento. Diferenças:
+
+- **Só o Caddy fica exposto**, nas portas 80 e 443, com certificado do Let's Encrypt automático e HTTP redirecionado
+  para HTTPS. `APP_DOMAIN` serve a SPA e, em `/api`, o gateway; `AUTH_DOMAIN` serve o provedor de identidade.
+- **Sem porta para fora:** bancos, serviços, gateway e coletor. Jaeger e Prometheus só em `127.0.0.1` (túnel SSH:
+  `ssh -L 16686:localhost:16686 -L 9090:localhost:9090 <servidor>`). Sem Mailpit e sem o usuário demo.
+- **Provedor em `Production`:** chaves próprias, issuer `https://AUTH_DOMAIN`, HTTPS obrigatório e cadastro só para os
+  e-mails de `AUTH_ALLOWED_EMAILS`.
+- **Segredos só no `.env`**, sem valor padrão: faltando um, o compose não sobe e diz qual falta.
+
+### Instalação
+
+Pré-requisitos (do dono do produto): um servidor Linux com Docker e o plugin Compose (sugestão: 2 vCPU, 4 GB de RAM,
+40 GB de disco), os registros DNS dos dois domínios apontando para o IP dele e as portas 80 e 443 liberadas no firewall.
+
+```bash
+# 1. Código (a versão é a tag ou o commit do main que vai para o ar)
+git clone https://github.com/leandrorf/expense.tracking.git && cd expense.tracking
+
+# 2. Configuração: preencha domínios, e-mail do ACME, testadores e todos os segredos
+cp .env.prod.example .env && chmod 600 .env
+openssl genrsa 2048          # AUTH_SIGNING_KEY_PEM (o PEM inteiro entre aspas duplas)
+openssl rand -base64 32      # AUTH_ENCRYPTION_KEY
+openssl rand -hex 32         # SERVICE_CLIENT_SECRET
+openssl rand -hex 24         # cada senha de banco
+nano .env
+
+# 3. Subir (o .env define COMPOSE_FILE=docker-compose.prod.yml)
+docker compose config -q     # confere o .env: sem saída = tudo definido
+docker compose up -d --build
+docker compose ps
+docker compose logs -f caddy # o certificado sai em alguns segundos, com o DNS certo
+```
+
+Para conferir, abra `https://APP_DOMAIN`, crie a conta com um e-mail da lista e entre. Um e-mail fora da lista recebe
+"cadastro só para convidados". Em seguida, guarde uma cópia do `.env` fora do servidor e programe a cópia de
+`backups/` para fora (veja [Backup e restauração](#backup-e-restauração)).
+
+### Atualizar a versão
+
+```bash
+cd expense.tracking
+docker compose run --rm backup run-once      # backup antes de mexer
+git fetch --tags && git checkout <tag-ou-commit>
+docker compose up -d --build                 # recria só o que mudou; as migrations rodam na subida
+docker compose ps && docker compose logs --since 5m
+```
+
+Se a versão nova der problema, volte o código (`git checkout <versão anterior>` e `docker compose up -d --build`). Se a
+versão nova já migrou os bancos, restaure também o backup feito antes da atualização (`infra/backup/restore.sh`).
+
+Incluir ou tirar um testador é só editar `AUTH_ALLOWED_EMAILS` no `.env` e rodar `docker compose up -d identity`.
+
 ## Backup e restauração
 
 O serviço `backup` do compose ([ADR-0027](docs/adr/0027-backup-dos-bancos.md)) faz um dump diário dos quatro bancos
@@ -160,6 +216,8 @@ O serviço `backup` do compose ([ADR-0027](docs/adr/0027-backup-dos-bancos.md)) 
 | `BACKUP_TIME` | `03:00` | Horário diário, no fuso `APP_TIME_ZONE`. |
 | `BACKUP_KEEP_DAILY` / `BACKUP_KEEP_WEEKLY` | `7` / `4` | Quantos diários e semanais ficam. |
 | `BACKUP_WEEKLY_DAY` | `7` | Dia da cópia semanal (1 = segunda ... 7 = domingo). |
+
+No servidor, os mesmos comandos usam o `docker-compose.prod.yml` (pelo `COMPOSE_FILE` do `.env`).
 
 ```bash
 docker compose run --rm backup run-once     # um backup agora (antes de atualizar a versão, por exemplo)
@@ -177,9 +235,9 @@ Restaurar um só (`restore.sh transactions`) existe para quem sabe o porquê.
 ou `rclone` diário depois do horário do backup. Guarde também o `.env` (senhas e as chaves do provedor de identidade)
 num lugar seguro: sem as chaves, os dados voltam, mas as sessões e os refresh tokens antigos não.
 
-O CI ensaia a restauração a cada PR (`infra/backup/ci-restore-test.sh`, job `Backup e restauracao`): dados criados
-pelo smoke test, backup, volumes apagados, restauração, as mesmas contagens nos quatro bancos e o smoke test de novo com
-o usuário restaurado.
+O ensaio de restauração (`infra/backup/ci-restore-test.sh`, workflow `Backup`, só sob demanda até o produto ser
+validado: Actions → Backup → Run workflow) cria dados com o smoke test, faz o backup, apaga os volumes, restaura,
+confere as mesmas contagens nos quatro bancos e roda o smoke test de novo com o usuário restaurado.
 
 ## Identity (lrf.auth.api, repositório próprio)
 
@@ -188,8 +246,8 @@ O provedor de identidade é o [leandrorf/lrf.auth.api](https://github.com/leandr
 audiência. Código, testes, migrations e o contrato OIDC ficam lá. Aqui ele entra pela imagem
 `ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada no `docker-compose.yml`.
 
-Subir a versão é um PR que troca a tag, e o smoke test do ensaio de backup prova o login e o fluxo pelo gateway (o
-Cypress, só sob demanda, cobre as telas). O Dependabot
+Subir a versão é um PR que troca a tag. Antes do merge, rode à mão o workflow `Backup` (o smoke test prova o login
+e o fluxo pelo gateway) e, se quiser cobrir as telas, o `E2E` (Cypress). O Dependabot
 (`.github/dependabot.yml`) abre esse PR sozinho quando sai versão nova da imagem. O
 `expense-identity`, que veio antes (ADR-0003), está arquivado.
 

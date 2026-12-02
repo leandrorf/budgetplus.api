@@ -1,12 +1,11 @@
 name: Backup
 
-# BETA-1 (ADR-0027): ensaio de backup e restauracao em todo PR para main, sem Cypress (o E2E roda so sob demanda).
+# BETA-1 (ADR-0027): ensaio de backup e restauracao, sem Cypress. So sob demanda (Actions > Backup > Run workflow):
+# decisao do dono do produto em 2026-12-02, com o produto ainda sem validacao; volta para os PRs perto do beta.
 # Sobe o stack completo, cria dados pelo smoke test (build/smoke-test.mjs), faz o backup, apaga os volumes, restaura
 # com infra/backup/restore.sh, confere as mesmas contagens nos quatro bancos e roda o smoke test de novo sobre os dados
-# restaurados. Um backup que nao restaura reprova o PR.
+# restaurados.
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
