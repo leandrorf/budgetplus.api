@@ -47,6 +47,30 @@ internal sealed class TransactionRepository(TransactionsDbContext dbContext) : I
 
     public void Remove(Transaction transaction) => dbContext.Transactions.Remove(transaction);
 
+    public async Task<IReadOnlyDictionary<string, string>> FindLatestCategoriesByPatternAsync(
+        Guid ownerUserId, IReadOnlyCollection<string> descriptionPatterns, CancellationToken cancellationToken)
+    {
+        // HNM-2 (ADR-0025): como a chave exata, pelo padrao sem numeros; padrao vazio nunca casa.
+        var latest = new Dictionary<string, (string Category, DateTimeOffset UpdatedAtUtc)>(StringComparer.Ordinal);
+        foreach (var chunk in descriptionPatterns.Where(p => p.Length > 0).Distinct().Chunk(500))
+        {
+            var rows = await dbContext.Transactions
+                .Where(t => t.OwnerUserId == ownerUserId && t.DescriptionPattern != null && chunk.Contains(t.DescriptionPattern))
+                .Select(t => new { t.DescriptionPattern, t.Category, t.UpdatedAtUtc })
+                .ToListAsync(cancellationToken);
+
+            foreach (var row in rows)
+            {
+                if (!latest.TryGetValue(row.DescriptionPattern!, out var current) || row.UpdatedAtUtc > current.UpdatedAtUtc)
+                {
+                    latest[row.DescriptionPattern!] = (row.Category, row.UpdatedAtUtc);
+                }
+            }
+        }
+
+        return latest.ToDictionary(kv => kv.Key, kv => kv.Value.Category, StringComparer.Ordinal);
+    }
+
     public async Task<IReadOnlyDictionary<string, string>> FindLatestCategoriesAsync(
         Guid ownerUserId, IReadOnlyCollection<string> descriptionKeys, CancellationToken cancellationToken)
     {

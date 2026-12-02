@@ -21,6 +21,8 @@ internal sealed class CategoryRuleConfiguration : IEntityTypeConfiguration<Categ
         builder.Property(r => r.Category).HasColumnName("category").HasMaxLength(Transaction.CategoryMaxLength).IsRequired();
         builder.Property(r => r.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(20);
         builder.Property(r => r.AccountId).HasColumnName("account_id");
+        // PMR-2 (ADR-0024): meio do extrato de conta, opcional.
+        builder.Property(r => r.PaymentMethod).HasColumnName("payment_method").HasConversion<string>().HasMaxLength(20);
         builder.Property(r => r.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
         builder.Property(r => r.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
         builder.Ignore(r => r.FilterCount);

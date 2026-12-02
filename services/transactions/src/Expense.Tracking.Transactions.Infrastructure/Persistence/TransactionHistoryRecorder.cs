@@ -98,7 +98,15 @@ internal sealed class TransactionHistoryRepository(TransactionsDbContext dbConte
     {
         var rows = await dbContext.TransactionHistory.AsNoTracking()
             .Where(h => h.OwnerUserId == ownerUserId && h.Kind == TransactionChangeKind.Deleted && h.ChangedAtUtc >= sinceUtc)
+            // RST-2: o que foi restaurado existe de novo e sai da lista.
+            .Where(h => !dbContext.Transactions.Any(t => t.Id == h.TransactionId))
             .ToListAsync(cancellationToken);
-        return rows.OrderByDescending(h => h.ChangedAtUtc).Take(limit).ToList();
+        // Excluido, restaurado e excluido de novo: so a exclusao mais recente.
+        return rows
+            .GroupBy(h => h.TransactionId)
+            .Select(g => g.OrderByDescending(h => h.ChangedAtUtc).First())
+            .OrderByDescending(h => h.ChangedAtUtc)
+            .Take(limit)
+            .ToList();
     }
 }

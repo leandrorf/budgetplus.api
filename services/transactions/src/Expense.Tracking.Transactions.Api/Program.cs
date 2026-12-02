@@ -105,6 +105,13 @@ static async Task InitializeDatabaseAsync(WebApplication app)
         app.Logger.LogInformation("Backfill de cartao: {Count} compras ganharam TransactionCardDetailsResolved.", cardDetails);
     }
 
+    // HNM-2 (ADR-0025): lancamentos anteriores ao padrao de descricao ganham o padrao (idempotente).
+    var patterns = await DescriptionPatternBackfill.RunAsync(db);
+    if (patterns > 0)
+    {
+        app.Logger.LogInformation("Padrao de descricao preenchido em {Count} lancamentos.", patterns);
+    }
+
     // HST-5 (ADR-0019): lancamentos anteriores ao historico ganham as entradas reconstruidas do outbox (idempotente).
     var history = await TransactionHistoryBackfill.RunAsync(db);
     if (history > 0)

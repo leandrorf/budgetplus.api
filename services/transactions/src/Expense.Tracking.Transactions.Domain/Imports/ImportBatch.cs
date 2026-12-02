@@ -151,7 +151,8 @@ public sealed class ImportBatch
         DateTimeOffset nowUtc, IReadOnlyDictionary<string, string>? categoryHistory = null,
         IReadOnlyList<InvoiceCardHint>? accountCards = null, IReadOnlyList<RecurrenceCandidate>? openOccurrences = null,
         IReadOnlyDictionary<string, Guid>? launchedTransactions = null, IReadOnlyList<InstallmentPurchase>? installmentPurchases = null,
-        IReadOnlyList<OpenTransferSide>? openTransferSides = null, CategoryRuleSet? categoryRules = null)
+        IReadOnlyList<OpenTransferSide>? openTransferSides = null, CategoryRuleSet? categoryRules = null,
+        IReadOnlyDictionary<string, string>? patternHistory = null)
     {
         if (ownerUserId == Guid.Empty || accountId == Guid.Empty)
         {
@@ -184,7 +185,7 @@ public sealed class ImportBatch
             batch._lines.Add(ImportLine.From(
                 batch.Id, line, statement.Kind, paymentMethod.Value, existingExternalIds,
                 categoryHistory ?? EmptyHistory, accountCards is [var onlyCard] ? onlyCard : null, launchedTransactions,
-                categoryRules ?? CategoryRuleSet.Empty, accountId));
+                categoryRules ?? CategoryRuleSet.Empty, accountId, patternHistory));
         }
 
         // RCN-5 (ADR-0011, decisao 5): parcela de compra ja lancada no cartao nao vira compra nova.
@@ -732,7 +733,7 @@ public sealed class ImportLine
         Guid batchId, StatementLine source, StatementKind kind, PaymentMethod paymentMethod,
         IReadOnlySet<string> existingExternalIds, IReadOnlyDictionary<string, string> categoryHistory,
         InvoiceCardHint? onlyAccountCard = null, IReadOnlyDictionary<string, Guid>? launchedTransactions = null,
-        CategoryRuleSet? categoryRules = null, Guid accountId = default)
+        CategoryRuleSet? categoryRules = null, Guid accountId = default, IReadOnlyDictionary<string, string>? patternHistory = null)
     {
         var line = new ImportLine(Guid.NewGuid(), batchId, source.Number)
         {
@@ -778,17 +779,29 @@ public sealed class ImportLine
             line.Included = true;
         }
 
-        // CAT-3 (ADR-0017, decisao 4): regra → historico (IMP-6) → encargo do cartao (RCN-7).
+        // CAT-3 (ADR-0017, decisao 4): regra → historico (IMP-6) → historico parecido (HNM-2) → encargo do cartao (RCN-7).
         if (line.CanBeIncluded && categoryRules?.WinnerFor(line.Description, line.Type.Value, accountId) is { } rule)
         {
             line.Category = rule.Category;
             line.CategoryRuleId = rule.Id;
             line.CategoryRulePattern = rule.Pattern;
+            // PMR-2 (ADR-0024): no extrato de conta, o meio da regra ganha da pista do memo e do meio do lote.
+            if (kind == StatementKind.BankAccount && rule.PaymentMethod is { } method)
+            {
+                line.PaymentMethod = method;
+            }
         }
         else if (line.CanBeIncluded &&
             categoryHistory.TryGetValue(Transaction.DescriptionKeyOf(line.Description), out var category))
         {
             line.Category = category;
+        }
+        else if (line.CanBeIncluded && patternHistory is not null
+            && Transaction.DescriptionPatternOf(line.Description) is { Length: > 0 } pattern
+            && patternHistory.TryGetValue(pattern, out var similar))
+        {
+            // HNM-2 (ADR-0025): a descricao exata nunca apareceu; vale a de um lancamento igual a menos dos numeros.
+            line.Category = similar;
         }
         else if (line.CanBeIncluded && kind == StatementKind.CreditCard && line.Type == TransactionType.Expense
             && CardChargeHints.Matches(line.Description))

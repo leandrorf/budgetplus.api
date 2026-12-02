@@ -29,6 +29,7 @@ public sealed class Transaction
         CreditCardId = creditCardId;
         Description = description;
         DescriptionKey = DescriptionKeyOf(description);
+        DescriptionPattern = DescriptionPatternOf(description);
         Category = category;
         Amount = amount;
         Currency = currency;
@@ -57,6 +58,13 @@ public sealed class Transaction
     /// categoria de uma linha importada. "Uber *Trip" e "UBER  *TRIP" tem a mesma chave.
     /// </summary>
     public string DescriptionKey { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// HNM-2 (ADR-0025): a chave sem os numeros ("UBER *TRIP 1234" e "UBER *TRIP 9876" tem o padrao "UBER TRIP"), para o
+    /// historico achar a categoria quando a descricao exata nunca apareceu. Vazio = poucas letras para comparar; nulo =
+    /// lancamento anterior ao padrao, ainda nao preenchido pelo backfill da subida.
+    /// </summary>
+    public string? DescriptionPattern { get; private set; }
 
     public string Category { get; private set; }
 
@@ -190,6 +198,33 @@ public sealed class Transaction
     }
 
     /// <summary>
+    /// RST-2 (ADR-0023, decisoes 1 e 2): o lancamento excluido de volta, com o mesmo id (o historico continua o mesmo) e
+    /// os campos do ultimo retrato, validados de novo pelas regras de hoje. A versao continua de onde parou. Volta como
+    /// lancamento digitado: sem chave externa, lote nem vinculo com recorrencia.
+    /// </summary>
+    public static Result<Transaction> Restore(
+        Guid id, Guid ownerUserId, Guid accountId, string type, string paymentMethod, Guid? creditCardId, string description,
+        string category, decimal amount, string currency, DateOnly occurredOn, string? notes, int installments, int lastVersion,
+        DateTimeOffset nowUtc)
+    {
+        if (!Enum.TryParse<TransactionType>(type, out var parsedType) || !Enum.TryParse<PaymentMethod>(paymentMethod, out var parsedMethod))
+        {
+            return Result.Failure<Transaction>(Error.Validation("transaction.restore_invalid", "O lancamento excluido nao pode ser restaurado."));
+        }
+
+        var created = Create(ownerUserId, accountId, parsedType, parsedMethod, creditCardId, description, category, amount, currency,
+            occurredOn, notes, nowUtc, installments);
+        if (created.IsFailure)
+        {
+            return created;
+        }
+
+        created.Value.Id = id;
+        created.Value.Version = lastVersion + 1;
+        return created;
+    }
+
+    /// <summary>
     /// IMP-5: lancamento criado pela confirmacao de uma importacao, com a chave externa (unica por
     /// dono e conta) e o lote de origem. Mesmas regras de <see cref="Create"/>.
     /// </summary>
@@ -241,6 +276,7 @@ public sealed class Transaction
         CreditCardId = next.CreditCardId;
         Description = next.Description;
         DescriptionKey = next.DescriptionKey;
+        DescriptionPattern = next.DescriptionPattern;
         Category = next.Category;
         Amount = next.Amount;
         Currency = next.Currency;
@@ -265,6 +301,44 @@ public sealed class Transaction
 
     /// <summary>A mesma normalizacao da impressao digital da importacao (ADR-0004, decisao 3).</summary>
     public static string DescriptionKeyOf(string description) => StatementFingerprint.NormalizeDescription(description);
+
+    /// <summary>HNM-2: o padrao so vale com pelo menos estas letras (senao "PIX 123" casaria com qualquer "PIX 456").</summary>
+    public const int DescriptionPatternMinLetters = 3;
+
+    /// <summary>
+    /// HNM-2 (ADR-0025, decisao 1): a chave da descricao (<see cref="DescriptionKeyOf"/>) sem os digitos; em cada palavra,
+    /// tira os digitos e a pontuacao que sobra nas pontas, e a palavra sem letra some ("03/10", "#4471"). Com menos de
+    /// <see cref="DescriptionPatternMinLetters"/> letras, devolve vazio (sem padrao).
+    /// </summary>
+    public static string DescriptionPatternOf(string description)
+    {
+        var words = new List<string>();
+        var letters = 0;
+        foreach (var token in DescriptionKeyOf(description).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var word = new string(token.Where(c => !char.IsDigit(c)).ToArray());
+            var start = 0;
+            var end = word.Length;
+            while (start < end && !char.IsLetter(word[start]))
+            {
+                start++;
+            }
+
+            while (end > start && !char.IsLetter(word[end - 1]))
+            {
+                end--;
+            }
+
+            if (end > start)
+            {
+                word = word[start..end];
+                words.Add(word);
+                letters += word.Count(char.IsLetter);
+            }
+        }
+
+        return letters >= DescriptionPatternMinLetters ? string.Join(' ', words) : string.Empty;
+    }
 
     public void Delete()
     {

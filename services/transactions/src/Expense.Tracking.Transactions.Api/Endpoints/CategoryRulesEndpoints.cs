@@ -1,12 +1,14 @@
 using Expense.Tracking.Transactions.Api.Setup;
 using Expense.Tracking.Transactions.Application.Categorization;
+using Expense.Tracking.Transactions.Domain.Categorization;
 using Expense.Tracking.Transactions.Domain.Common;
 using Expense.Tracking.Transactions.Domain.Transactions;
 
 namespace Expense.Tracking.Transactions.Api.Endpoints;
 
 /// <summary>CAT-2: corpo da criacao e da edicao de uma regra. <c>type</c>: <c>Expense</c>, <c>Income</c> ou vazio.</summary>
-public sealed record SaveCategoryRuleRequest(string? Pattern, string? Category, string? Type, Guid? AccountId);
+/// <remarks>PMR-2: <c>paymentMethod</c> opcional (meio de extrato de conta, nunca <c>CreditCard</c>).</remarks>
+public sealed record SaveCategoryRuleRequest(string? Pattern, string? Category, string? Type, Guid? AccountId, string? PaymentMethod = null);
 
 /// <summary>CTG-2: a categoria atual e a nova.</summary>
 public sealed record RenameCategoryRequest(string? From, string? To);
@@ -40,8 +42,13 @@ public static class CategoryRulesEndpoints
                 return HttpResults.Problem(TypeInvalid);
             }
 
+            if (!TryParseMethod(request.PaymentMethod, out var method))
+            {
+                return HttpResults.Problem(CategoryRuleErrors.PaymentMethodInvalid);
+            }
+
             var result = await handler.CreateAsync(
-                new SaveCategoryRuleCommand(owner.Value, request.Pattern, request.Category, type, request.AccountId), ct);
+                new SaveCategoryRuleCommand(owner.Value, request.Pattern, request.Category, type, request.AccountId, method), ct);
             return result.IsSuccess
                 ? Results.Created($"/transactions/category-rules/{result.Value.Id}", result.Value)
                 : HttpResults.Problem(result.Error);
@@ -61,8 +68,13 @@ public static class CategoryRulesEndpoints
                 return HttpResults.Problem(TypeInvalid);
             }
 
+            if (!TryParseMethod(request.PaymentMethod, out var method))
+            {
+                return HttpResults.Problem(CategoryRuleErrors.PaymentMethodInvalid);
+            }
+
             var result = await handler.UpdateAsync(
-                id, new SaveCategoryRuleCommand(owner.Value, request.Pattern, request.Category, type, request.AccountId), ct);
+                id, new SaveCategoryRuleCommand(owner.Value, request.Pattern, request.Category, type, request.AccountId, method), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
         }).RequireAuthorization(AuthenticationSetup.WritePolicy);
 
@@ -151,6 +163,23 @@ public static class CategoryRulesEndpoints
         }).WithTags("CategoryRules").RequireAuthorization(AuthenticationSetup.ReadPolicy);
 
         return app;
+    }
+
+    private static bool TryParseMethod(string? value, out PaymentMethod? method)
+    {
+        method = null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        if (Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(value, out _))
+        {
+            method = parsed;
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryParseType(string? value, out TransactionType? type)

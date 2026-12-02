@@ -80,6 +80,22 @@ public static class TransactionsEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
         }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
 
+        // RST-2 (ADR-0023): traz de volta um lancamento excluido, pelo ultimo retrato do historico.
+        group.MapPost("/{id:guid}/restore", async (
+            Guid id, HttpContext http, Application.History.RestoreTransactionHandler handler, CancellationToken ct) =>
+        {
+            var owner = http.User.GetUserId();
+            if (owner is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.HandleAsync(owner.Value, id, ct);
+            return result.IsSuccess
+                ? Results.Created($"/transactions/{result.Value.Id}", result.Value)
+                : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.WritePolicy);
+
         // HST-6 (ADR-0019, decisao 7): os excluidos dos ultimos dias (padrao 90), so leitura.
         group.MapGet("/deleted", async (
             HttpContext http, Application.History.ListDeletedTransactionsHandler handler, CancellationToken ct, int? days) =>

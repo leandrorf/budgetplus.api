@@ -21,15 +21,18 @@ public interface ICategoryRuleRepository
 
 /// <param name="Type"><c>Expense</c>, <c>Income</c> ou nulo (os dois).</param>
 /// <param name="AccountId">Nulo = qualquer conta.</param>
+/// <param name="PaymentMethod">PMR-2: o meio que a linha do extrato de conta recebe; nulo = nenhum.</param>
 public sealed record CategoryRuleDto(
-    Guid Id, string Pattern, string Category, string? Type, Guid? AccountId, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc)
+    Guid Id, string Pattern, string Category, string? Type, Guid? AccountId, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc,
+    string? PaymentMethod = null)
 {
     public static CategoryRuleDto From(CategoryRule rule) =>
-        new(rule.Id, rule.Pattern, rule.Category, rule.Type?.ToString(), rule.AccountId, rule.CreatedAtUtc, rule.UpdatedAtUtc);
+        new(rule.Id, rule.Pattern, rule.Category, rule.Type?.ToString(), rule.AccountId, rule.CreatedAtUtc, rule.UpdatedAtUtc,
+            rule.PaymentMethod?.ToString());
 }
 
 public sealed record SaveCategoryRuleCommand(
-    Guid OwnerUserId, string? Pattern, string? Category, TransactionType? Type, Guid? AccountId);
+    Guid OwnerUserId, string? Pattern, string? Category, TransactionType? Type, Guid? AccountId, PaymentMethod? PaymentMethod = null);
 
 /// <summary>CAT-2: lista as regras do dono pela ordem do trecho.</summary>
 public sealed class ListCategoryRulesHandler(ICategoryRuleRepository rules)
@@ -58,7 +61,8 @@ public sealed class SaveCategoryRuleHandler(
         }
 
         var created = CategoryRule.Create(
-            command.OwnerUserId, command.Pattern, command.Category, command.Type, command.AccountId, timeProvider.GetUtcNow());
+            command.OwnerUserId, command.Pattern, command.Category, command.Type, command.AccountId, timeProvider.GetUtcNow(),
+            command.PaymentMethod);
         if (created.IsFailure)
         {
             return Result.Failure<CategoryRuleDto>(created.Error);
@@ -85,7 +89,8 @@ public sealed class SaveCategoryRuleHandler(
         }
 
         var accountChanged = (command.AccountId == Guid.Empty ? null : command.AccountId) != rule.AccountId;
-        var updated = rule.Update(command.Pattern, command.Category, command.Type, command.AccountId, timeProvider.GetUtcNow());
+        var updated = rule.Update(
+            command.Pattern, command.Category, command.Type, command.AccountId, timeProvider.GetUtcNow(), command.PaymentMethod);
         if (updated.IsFailure)
         {
             return Result.Failure<CategoryRuleDto>(updated.Error);
@@ -173,8 +178,21 @@ public sealed class SuggestCategoryHandler(ICategoryRuleRepository rules, ITrans
 
         var key = Transaction.DescriptionKeyOf(description.Trim());
         var history = await transactions.FindLatestCategoriesAsync(ownerUserId, [key], cancellationToken);
-        return history.TryGetValue(key, out var category)
-            ? new CategorySuggestionDto(category, "history", null, null)
+        if (history.TryGetValue(key, out var category))
+        {
+            return new CategorySuggestionDto(category, "history", null, null);
+        }
+
+        // HNM-2 (ADR-0025): sem a descricao exata, a de um lancamento igual a menos dos numeros.
+        var pattern = Transaction.DescriptionPatternOf(description);
+        if (pattern.Length == 0)
+        {
+            return CategorySuggestionDto.None;
+        }
+
+        var similar = await transactions.FindLatestCategoriesByPatternAsync(ownerUserId, [pattern], cancellationToken);
+        return similar.TryGetValue(pattern, out var found)
+            ? new CategorySuggestionDto(found, "history", null, null)
             : CategorySuggestionDto.None;
     }
 }

@@ -37,6 +37,13 @@ public interface ITransactionRepository
     Task<IReadOnlyDictionary<string, string>> FindLatestCategoriesAsync(
         Guid ownerUserId, IReadOnlyCollection<string> descriptionKeys, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// HNM-2 (ADR-0025): o mesmo, pelo padrao da descricao (<see cref="Transaction.DescriptionPatternOf"/>): para cada
+    /// padrao, a categoria do lancamento parecido alterado por ultimo.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>> FindLatestCategoriesByPatternAsync(
+        Guid ownerUserId, IReadOnlyCollection<string> descriptionPatterns, CancellationToken cancellationToken);
+
     /// <summary>IMP-9: lancamentos do dono que ainda existem com este lote de origem.</summary>
     Task<IReadOnlyList<Transaction>> ListByImportBatchAsync(Guid ownerUserId, Guid importBatchId, CancellationToken cancellationToken);
 

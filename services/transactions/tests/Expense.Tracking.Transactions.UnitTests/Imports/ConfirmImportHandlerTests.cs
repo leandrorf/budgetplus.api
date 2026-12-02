@@ -190,6 +190,10 @@ public sealed class ConfirmImportHandlerTests
             Guid ownerUserId, IReadOnlyCollection<string> descriptionKeys, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
 
+        public Task<IReadOnlyDictionary<string, string>> FindLatestCategoriesByPatternAsync(
+            Guid ownerUserId, IReadOnlyCollection<string> descriptionPatterns, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+
         public Task<IReadOnlyList<Transaction>> ListByImportBatchAsync(
             Guid ownerUserId, Guid importBatchId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Transaction>>([]);

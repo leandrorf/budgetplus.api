@@ -101,6 +101,12 @@ public sealed class CategoryRule
     /// <summary>Nulo = qualquer conta.</summary>
     public Guid? AccountId { get; private set; }
 
+    /// <summary>
+    /// PMR-2 (ADR-0024): o meio de pagamento que a linha do extrato de conta recebe junto com a categoria; nulo = o da
+    /// pista do memo ou o do lote. Nunca cartao de credito (fatura e sempre cartao).
+    /// </summary>
+    public PaymentMethod? PaymentMethod { get; private set; }
+
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -109,19 +115,21 @@ public sealed class CategoryRule
     public int FilterCount => (Type is null ? 0 : 1) + (AccountId is null ? 0 : 1);
 
     public static Result<CategoryRule> Create(
-        Guid ownerUserId, string? pattern, string? category, TransactionType? type, Guid? accountId, DateTimeOffset nowUtc)
+        Guid ownerUserId, string? pattern, string? category, TransactionType? type, Guid? accountId, DateTimeOffset nowUtc,
+        PaymentMethod? paymentMethod = null)
     {
         var rule = new CategoryRule(Guid.NewGuid(), ownerUserId, nowUtc);
-        var applied = rule.Apply(pattern, category, type, accountId, nowUtc);
+        var applied = rule.Apply(pattern, category, type, accountId, paymentMethod, nowUtc);
         return applied.IsFailure ? Result.Failure<CategoryRule>(applied.Error) : rule;
     }
 
-    public Result Update(string? pattern, string? category, TransactionType? type, Guid? accountId, DateTimeOffset nowUtc) =>
-        Apply(pattern, category, type, accountId, nowUtc);
+    public Result Update(
+        string? pattern, string? category, TransactionType? type, Guid? accountId, DateTimeOffset nowUtc, PaymentMethod? paymentMethod = null) =>
+        Apply(pattern, category, type, accountId, paymentMethod, nowUtc);
 
-    /// <summary>CTG-2 (ADR-0021, decisao 2): a regra passa a dar a categoria renomeada (o trecho, o tipo e a conta ficam).</summary>
+    /// <summary>CTG-2 (ADR-0021, decisao 2): a regra passa a dar a categoria renomeada (o trecho, o tipo, a conta e o meio ficam).</summary>
     public Result RetargetCategory(string? category, DateTimeOffset nowUtc) =>
-        Apply(Pattern, category, Type, AccountId, nowUtc);
+        Apply(Pattern, category, Type, AccountId, PaymentMethod, nowUtc);
 
     /// <summary>Casa quando a descricao contem o trecho e, se houver, o tipo e a conta sao os do lancamento.</summary>
     public bool Matches(string descriptionKey, TransactionType type, Guid accountId) =>
@@ -133,8 +141,14 @@ public sealed class CategoryRule
     public bool SameAs(string patternKey, TransactionType? type, Guid? accountId) =>
         PatternKey == patternKey && Type == type && AccountId == accountId;
 
-    private Result Apply(string? pattern, string? category, TransactionType? type, Guid? accountId, DateTimeOffset nowUtc)
+    private Result Apply(
+        string? pattern, string? category, TransactionType? type, Guid? accountId, PaymentMethod? paymentMethod, DateTimeOffset nowUtc)
     {
+        if (paymentMethod is { } method && (method == Transactions.PaymentMethod.CreditCard || !Enum.IsDefined(method)))
+        {
+            return Result.Failure(CategoryRuleErrors.PaymentMethodInvalid);
+        }
+
         var trimmed = pattern?.Trim() ?? string.Empty;
         var key = MatchKey.Of(trimmed);
         if (key.Length == 0)
@@ -173,6 +187,7 @@ public sealed class CategoryRule
         Category = trimmedCategory;
         Type = type;
         AccountId = accountId;
+        PaymentMethod = paymentMethod;
         UpdatedAtUtc = nowUtc;
         return Result.Success();
     }
@@ -201,6 +216,9 @@ public static class CategoryRuleErrors
         "category_rule.duplicate", "Ja existe uma regra com esse trecho, tipo e conta.");
 
     public static readonly Error NotFound = Error.NotFound("category_rule.not_found", "Regra nao encontrada.");
+
+    public static readonly Error PaymentMethodInvalid = Error.Validation(
+        "category_rule.payment_method_invalid", "O meio da regra precisa ser um meio de extrato de conta (nao cartao de credito).");
 
     public static readonly Error AccountInvalid = Error.Validation(
         "category_rule.account_invalid", "A conta da regra precisa estar ativa.");

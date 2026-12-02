@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<Application.History.ITransactionHistoryRepository, TransactionHistoryRepository>();
         services.AddScoped<Application.History.GetTransactionHistoryHandler>();
         services.AddScoped<Application.History.ListDeletedTransactionsHandler>();
+        services.AddScoped<Application.History.RestoreTransactionHandler>();
 
         services.AddScoped<CreateTransactionHandler>();
         services.AddScoped<ListTransactionsHandler>();

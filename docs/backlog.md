@@ -4350,6 +4350,73 @@ expense.tracking passam com a imagem nova.
 - **Perda do celular e dos códigos:** só a administração resolve (`DELETE /admin/users/{id}/mfa`).
 - **Dois repositórios:** o expense.tracking só sobe a imagem depois da tag `v1.3.0`.
 
+## 🟢 EPIC RST — Restaurar lançamento excluído  · *Done*
+**Problema:** a exclusão é física; o histórico (HST) guarda o último retrato e lista os excluídos, mas só para ler: quem
+excluiu por engano lança de novo à mão.
+**Objetivo (outcome):** um clique em "restaurar" traz o lançamento de volta, com o mesmo id e o histórico inteiro.
+**Rastreabilidade:** ADR-0019 ("restaurar um excluído" ficou fora do HST). Pedido pelo dono do produto junto com os
+épicos restantes (2026-12-02), pelas recomendações.
+
+**Decisões ([ADR-0023](adr/0023-restaurar-lancamento-excluido.md)):** mesmo id e último retrato, versão seguinte;
+volta como lançamento digitado; conta e cartão conferidos; não restaura o que virou transferência; sai da lista de
+excluídos.
+
+- ✅ **RST-1** ADR: restaurar lançamento excluído. → [ADR-0023](adr/0023-restaurar-lancamento-excluido.md), Aceita.
+  - Estimativa: 1 · **Must** · Dependências: —
+- ✅ **RST-2** Restaurar na API e na SPA. → `POST /transactions/{id}/restore`, "restaurar" em "ver excluídos".
+  - Feito assim: `RestoreTransactionHandler` lê a exclusão mais recente do histórico, recria com
+    `Transaction.Restore` (validação de hoje, versão + 1), confere conta e cartão no `accounts`, publica
+    `TransactionRegistered` e grava o histórico com a origem `Restore`. Erros 409 `transaction.not_deleted` e
+    `transaction.restore_converted`; 404 sem histórico, de outro usuário ou com conta/cartão sumidos. A lista de
+    excluídos esconde os restaurados e mostra uma vez quem foi excluído de novo. Testes de integração; o E2E
+    `transaction-history.cy.ts` termina restaurando o lançamento.
+  - Estimativa: 3 · **Must** · Dependências: RST-1
+
+**Priorização (MoSCoW):** Must = RST-1 e RST-2 (4 pts).
+
+## 🟢 EPIC PMR — Regra que define o meio de pagamento  · *Done*
+**Problema:** a regra de categorização (CAT) dá só a categoria; no extrato de conta, quando o memo não indica o meio
+(débito automático, boleto sem a palavra), a mesma correção de meio volta a cada importação.
+**Objetivo (outcome):** a regra pode dizer também o meio, e a linha do extrato de conta já chega com ele.
+**Rastreabilidade:** ADR-0017 (regras). Pedido pelo dono do produto junto com os épicos restantes (2026-12-02), pelas
+recomendações.
+
+**Decisões ([ADR-0024](adr/0024-regra-define-meio-de-pagamento.md)):** campo opcional na regra; só no extrato de
+conta, ganhando da pista do memo e do meio do lote; nunca cartão de crédito; lançamento digitado não muda.
+
+- ✅ **PMR-1** ADR: a regra define o meio. → [ADR-0024](adr/0024-regra-define-meio-de-pagamento.md), Aceita.
+  - Estimativa: 1 · **Must** · Dependências: CAT
+- ✅ **PMR-2** Meio na regra (API, importação e SPA). → `paymentMethod` em `/transactions/category-rules`.
+  - Feito assim: `CategoryRule.PaymentMethod` (coluna `payment_method`), validado contra cartão de crédito
+    (400 `category_rule.payment_method_invalid`); `ImportLine.From` aplica o meio da regra nas linhas de extrato de
+    conta; renomear categoria mantém o meio. Na SPA, "Meio no extrato" no formulário e a coluna "Meio". Testes de
+    integração; o E2E `category-rules.cy.ts` cria a regra com Boleto e confere o meio da linha importada.
+  - Estimativa: 3 · **Must** · Dependências: PMR-1
+
+**Priorização (MoSCoW):** Must = PMR-1 e PMR-2 (4 pts).
+
+## 🟢 EPIC HNM — Histórico que ignora números na descrição  · *Done*
+**Problema:** o histórico de categorias (IMP-6) só casa a descrição exata; "UBER *TRIP 1234" e "UBER *TRIP 9876" são
+estranhas uma para a outra, e cada variação nova chega sem categoria.
+**Objetivo (outcome):** descrições que só mudam nos números herdam a categoria do lançamento parecido mais recente.
+**Rastreabilidade:** IMP-6, ADR-0017 (ordem regra → histórico). Pedido pelo dono do produto junto com os épicos
+restantes (2026-12-02), pelas recomendações.
+
+**Decisões ([ADR-0025](adr/0025-historico-ignora-numeros-na-descricao.md)):** padrão = chave sem dígitos e sem as
+palavras que ficam sem letra, mínimo de 3 letras; gravado no lançamento com backfill na subida; vem depois do histórico
+exato, na importação e na sugestão.
+
+- ✅ **HNM-1** ADR: histórico que ignora números. → [ADR-0025](adr/0025-historico-ignora-numeros-na-descricao.md), Aceita.
+  - Estimativa: 1 · **Must** · Dependências: IMP-6
+- ✅ **HNM-2** Padrão da descrição no histórico (importação e sugestão). → coluna `description_pattern`.
+  - Feito assim: `Transaction.DescriptionPatternOf` e `DescriptionPattern` (criação e edição);
+    `DescriptionPatternBackfill` na subida preenche os antigos; `FindLatestCategoriesByPatternAsync` no repositório;
+    `ImportLine.From` usa o padrão depois do histórico exato e `SuggestCategoryHandler` também. Sem mudança na SPA.
+    Testes de unidade do padrão e de integração (sugestão, importação e backfill).
+  - Estimativa: 3 · **Must** · Dependências: HNM-1
+
+**Priorização (MoSCoW):** Must = HNM-1 e HNM-2 (4 pts).
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

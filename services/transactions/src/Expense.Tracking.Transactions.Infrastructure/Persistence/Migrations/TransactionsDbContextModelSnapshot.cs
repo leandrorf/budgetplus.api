@@ -210,6 +210,11 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(60)")
                         .HasColumnName("pattern_key");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("payment_method");
+
                     b.Property<string>("Type")
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)")
@@ -777,6 +782,11 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(200)")
                         .HasColumnName("description_key");
 
+                    b.Property<string>("DescriptionPattern")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("description_pattern");
+
                     b.Property<string>("ExternalId")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")
@@ -846,6 +856,8 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerUserId", "AccountId");
 
                     b.HasIndex("OwnerUserId", "DescriptionKey");
+
+                    b.HasIndex("OwnerUserId", "DescriptionPattern");
 
                     b.HasIndex("OwnerUserId", "OccurredOn");
 

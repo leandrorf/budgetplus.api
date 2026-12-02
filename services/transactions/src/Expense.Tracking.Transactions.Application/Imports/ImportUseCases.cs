@@ -99,6 +99,18 @@ public sealed class PreviewImportHandler(
         var categoryHistory = await transactions.FindLatestCategoriesAsync(
             command.OwnerUserId, descriptionKeys, cancellationToken);
 
+        // HNM-2 (ADR-0025): sem a descricao exata no historico, a de um lancamento parecido (sem os numeros).
+        var patterns = statement.Value.Lines
+            .Where(l => l.IsValid)
+            .Select(l => ImportLine.DescriptionFrom(l.Description))
+            .Where(d => !categoryHistory.ContainsKey(Transaction.DescriptionKeyOf(d)))
+            .Select(Transaction.DescriptionPatternOf)
+            .Where(p => p.Length > 0)
+            .ToList();
+        var patternHistory = patterns.Count > 0
+            ? await transactions.FindLatestCategoriesByPatternAsync(command.OwnerUserId, patterns, cancellationToken)
+            : null;
+
         // INV-11: so busca os cartoes da conta se alguma saida do extrato parece pagamento de fatura.
         var accountCards = statement.Value.Kind == StatementKind.BankAccount
             && statement.Value.Lines.Any(l => l.IsValid && l.Amount < 0 && InvoicePaymentHints.Matches(l.Description))
@@ -114,7 +126,8 @@ public sealed class PreviewImportHandler(
             await InstallmentPurchasesAsync(command, statement.Value, cancellationToken),
             await OpenTransferSidesAsync(command, statement.Value, cancellationToken),
             // CAT-3 (ADR-0017, decisao 4): as regras sao lidas uma vez por lote, na previa; confirmar nao reaplica.
-            new Domain.Categorization.CategoryRuleSet(await categoryRules.ListAsync(command.OwnerUserId, cancellationToken)));
+            new Domain.Categorization.CategoryRuleSet(await categoryRules.ListAsync(command.OwnerUserId, cancellationToken)),
+            patternHistory);
         if (batch.IsFailure)
         {
             return Result.Failure<ImportBatchDto>(batch.Error);

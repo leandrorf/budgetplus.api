@@ -41,6 +41,9 @@ public enum TransactionChangeSource
 
     /// <summary>CTG-5 (ADR-0021): categoria renomeada ou juntada com outra (detalhe: "de → para").</summary>
     CategoryRename = 8,
+
+    /// <summary>RST-2 (ADR-0023): lancamento excluido trazido de volta pela lista de excluidos.</summary>
+    Restore = 9,
 }
 
 /// <summary>Um campo que mudou, com os valores como texto invariante (data <c>yyyy-MM-dd</c>, valor <c>0.00</c>).</summary>

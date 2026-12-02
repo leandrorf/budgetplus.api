@@ -26,6 +26,8 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         builder.Property(t => t.CreditCardId).HasColumnName("credit_card_id");
         builder.Property(t => t.Description).HasColumnName("description").HasMaxLength(Transaction.DescriptionMaxLength).IsRequired();
         builder.Property(t => t.DescriptionKey).HasColumnName("description_key").HasMaxLength(Transaction.DescriptionMaxLength).IsRequired();
+        // HNM-2 (ADR-0025): nulo ate o backfill da subida preencher os lancamentos antigos.
+        builder.Property(t => t.DescriptionPattern).HasColumnName("description_pattern").HasMaxLength(Transaction.DescriptionMaxLength);
         builder.Property(t => t.Category).HasColumnName("category").HasMaxLength(Transaction.CategoryMaxLength).IsRequired();
         builder.Property(t => t.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
         builder.Property(t => t.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
@@ -53,5 +55,8 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
 
         // IMP-6: categoria pelo historico (mesma descricao normalizada, do mesmo dono).
         builder.HasIndex(t => new { t.OwnerUserId, t.DescriptionKey });
+
+        // HNM-2: categoria pelo historico de descricoes parecidas (sem os numeros).
+        builder.HasIndex(t => new { t.OwnerUserId, t.DescriptionPattern });
     }
 }
