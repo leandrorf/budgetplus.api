@@ -1,0 +1,42 @@
+name: Backup
+
+# BETA-1 (ADR-0027): ensaio de backup e restauracao em todo PR para main, sem Cypress (o E2E roda so sob demanda).
+# Sobe o stack completo, cria dados pelo smoke test (build/smoke-test.mjs), faz o backup, apaga os volumes, restaura
+# com infra/backup/restore.sh, confere as mesmas contagens nos quatro bancos e roda o smoke test de novo sobre os dados
+# restaurados. Um backup que nao restaura reprova o PR.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: backup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  restore:
+    name: Backup e restauracao
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node (smoke test)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Subir o stack (build + up)
+        run: docker compose up -d --build
+
+      - name: Smoke test, backup e restauracao
+        run: bash infra/backup/ci-restore-test.sh
+
+      - name: Logs do docker compose (em falha)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Derrubar o stack
+        if: always()
+        run: docker compose down -v

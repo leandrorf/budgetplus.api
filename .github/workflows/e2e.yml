@@ -1,10 +1,9 @@
 name: E2E
 
-# CI-2: em PRs para main (e sob demanda), sobe o stack completo via docker compose,
-# aguarda os servicos ficarem saudaveis e roda os specs Cypress headless.
+# CI-2: sobe o stack completo via docker compose, aguarda os servicos ficarem saudaveis e roda os specs Cypress
+# headless. So sob demanda (Actions > E2E > Run workflow): decisao do dono do produto em 2026-12-02, o Cypress volta a
+# rodar nos PRs no fim do projeto, com o app mais maduro. O ensaio de backup (BETA-1) roda em todo PR no backup-restore.yml.
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

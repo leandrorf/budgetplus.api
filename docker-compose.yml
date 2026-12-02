@@ -195,6 +195,43 @@ services:
     networks:
       - expense-net
 
+  # BETA-1 (ADR-0027): backup diario dos quatro bancos em ${BACKUP_DIR} (pasta do host, fora dos volumes do Docker).
+  # Restaurar: infra/backup/restore.sh. Um backup agora: docker compose run --rm backup run-once
+  backup:
+    image: mysql:8.0
+    container_name: expense-backup
+    entrypoint: ["bash", "/opt/backup/backup.sh"]
+    command: ["schedule"]
+    depends_on:
+      identity-db:
+        condition: service_healthy
+      accounts-db:
+        condition: service_healthy
+      transactions-db:
+        condition: service_healthy
+      reporting-db:
+        condition: service_healthy
+    environment:
+      TZ: ${APP_TIME_ZONE:-America/Sao_Paulo}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+      BACKUP_WEEKLY_DAY: ${BACKUP_WEEKLY_DAY:-7}
+      IDENTITY_DB_NAME: ${MYSQL_DATABASE:-lrf_auth}
+      IDENTITY_DB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      ACCOUNTS_DB_NAME: ${ACCOUNTS_DB_NAME:-expense_accounts}
+      ACCOUNTS_DB_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:-root}
+      TRANSACTIONS_DB_NAME: ${TRANSACTIONS_DB_NAME:-expense_transactions}
+      TRANSACTIONS_DB_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD:-root}
+      REPORTING_DB_NAME: ${REPORTING_DB_NAME:-expense_reporting}
+      REPORTING_DB_ROOT_PASSWORD: ${REPORTING_DB_ROOT_PASSWORD:-root}
+    volumes:
+      - ./infra/backup:/opt/backup:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    restart: unless-stopped
+    networks:
+      - expense-net
+
   # NTF-8: servidor SMTP de desenvolvimento; guarda os e-mails e os mostra (e expoe uma API) na porta 8025.
   mailpit:
     image: axllent/mailpit:v1.33.1

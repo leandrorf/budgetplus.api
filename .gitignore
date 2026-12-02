@@ -429,3 +429,7 @@ FodyWeavers.xsd
 
 # Claude Code: permissoes/config locais de cada maquina (os agents em .claude/agents sao versionados)
 .claude/settings.local.json
+
+# BETA-1: backups dos bancos (pasta do host montada no servico backup)
+/backups/
+!/infra/backup/

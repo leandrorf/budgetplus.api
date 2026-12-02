@@ -4457,11 +4457,17 @@ Decisões dele: servidor acessível, dados reais, poucas pessoas (2 a 10).
 **Pronto para começar o beta quando:** os itens Must estão Done, um backup foi restaurado com sucesso a partir do
 servidor e um testador fez de ponta a ponta login, importação de um extrato real e a consulta do orçamento.
 
-- 🔵 **BETA-1** Backup diário dos quatro bancos e restauração testada.
+- ✅ **BETA-1** Backup diário dos quatro bancos e restauração testada. → [ADR-0027](adr/0027-backup-dos-bancos.md).
   - Aceite: um dump diário compactado de cada banco (identidade, accounts, transactions, reporting) feito por um
     container do compose; retenção de 7 diários e 4 semanais; script de restauração (tudo ou um banco) documentado;
     teste no CI que restaura um dump num banco vazio e confere que os serviços sobem com os dados; orientação para
     copiar os backups para fora do servidor.
+  - Feito assim: serviço `backup` (imagem `mysql:8.0`) com `infra/backup/backup.sh` (agendado em `BACKUP_TIME`;
+    `run-once` para um backup na hora); `mysqldump --single-transaction --add-drop-database` de cada banco, gzip, em
+    `backups/daily/<data_hora>/` com o marcador `OK`; cópia semanal e retenção 7/4; `backups/last-run` para o
+    monitoramento (BETA-7). `infra/backup/restore.sh` para os serviços, troca os bancos e sobe de novo (pede
+    confirmação). O job `Backup e restauracao` (`backup-restore.yml`) ensaia a restauração com os dados do smoke test e
+    roda o smoke test de novo depois. README com a cópia para fora do servidor e o `.env`.
   - Estimativa: 5 · **Must** · Dependências: —
 - 🔵 **BETA-2** Cadastro só por convite (`lrf.auth.api` 1.5.0).
   - Aceite: uma lista de e-mails permitidos na configuração; com a lista definida, o cadastro de e-mail fora dela é

@@ -109,6 +109,8 @@ node build/smoke-test.mjs
 
 ### Testes EndToEnd (Cypress)
 
+> No CI, o Cypress roda só sob demanda (Actions → E2E → Run workflow) até o fim do projeto. Localmente continua igual.
+
 Testes de ponta a ponta pela UI real da SPA: login OAuth2 + PKCE na tela do IdP (outra
 origem, via `cy.origin`), criação de conta, lançamento de gasto (Pix e cartão de crédito) e
 conferência do consolidado no Resumo, e orçamentos PF e PJ (consumido e status no
@@ -141,6 +143,40 @@ cd apps/web && npm run e2e:clean        # zera e roda a suíte inteira
 Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local via `docker exec`; o CI
 não precisa, porque sobe o stack do zero e o derruba com `down -v`.
 
+## Backup e restauração
+
+O serviço `backup` do compose ([ADR-0027](docs/adr/0027-backup-dos-bancos.md)) faz um dump diário dos quatro bancos
+(identidade, accounts, transactions e reporting) na pasta `./backups` do servidor, fora dos volumes do Docker:
+`backups/daily/<data_hora>/<banco>.sql.gz`, com o arquivo `OK` quando os quatro deram certo. Ficam os 7 diários e os
+4 semanais (cópia do domingo) mais recentes; `backups/last-run` diz a última execução e o resultado.
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `BACKUP_DIR` | `./backups` | Pasta do servidor onde os backups ficam. |
+| `BACKUP_TIME` | `03:00` | Horário diário, no fuso `APP_TIME_ZONE`. |
+| `BACKUP_KEEP_DAILY` / `BACKUP_KEEP_WEEKLY` | `7` / `4` | Quantos diários e semanais ficam. |
+| `BACKUP_WEEKLY_DAY` | `7` | Dia da cópia semanal (1 = segunda ... 7 = domingo). |
+
+```bash
+docker compose run --rm backup run-once     # um backup agora (antes de atualizar a versão, por exemplo)
+docker compose logs backup                  # o que cada execução fez
+infra/backup/restore.sh                     # restaura o backup diário completo mais recente (pede confirmação)
+infra/backup/restore.sh --from backups/weekly/2026-12-06_030000   # um backup escolhido
+```
+
+A restauração para os serviços, **troca os bancos inteiros** pelos do backup e sobe os serviços de novo. Restaure os
+quatro juntos: o reporting lê o feed do transactions, e bancos de momentos diferentes deixam o resumo fora de passo.
+Restaurar um só (`restore.sh transactions`) existe para quem sabe o porquê.
+
+**Fora do servidor:** o backup na mesma máquina não protege de perder a máquina. Copie `backups/` para outro lugar
+(outro disco, outro servidor, armazenamento na nuvem) com a ferramenta de sua preferência, por exemplo um `rsync`
+ou `rclone` diário depois do horário do backup. Guarde também o `.env` (senhas e as chaves do provedor de identidade)
+num lugar seguro: sem as chaves, os dados voltam, mas as sessões e os refresh tokens antigos não.
+
+O CI ensaia a restauração a cada PR (`infra/backup/ci-restore-test.sh`, job `Backup e restauracao`): dados criados
+pelo smoke test, backup, volumes apagados, restauração, as mesmas contagens nos quatro bancos e o smoke test de novo com
+o usuário restaurado.
+
 ## Identity (lrf.auth.api, repositório próprio)
 
 O provedor de identidade é o [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)
@@ -148,7 +184,8 @@ O provedor de identidade é o [leandrorf/lrf.auth.api](https://github.com/leandr
 audiência. Código, testes, migrations e o contrato OIDC ficam lá. Aqui ele entra pela imagem
 `ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada no `docker-compose.yml`.
 
-Subir a versão é um PR que troca a tag, e o E2E do PR prova a compatibilidade. O Dependabot
+Subir a versão é um PR que troca a tag, e o smoke test do ensaio de backup prova o login e o fluxo pelo gateway (o
+Cypress, só sob demanda, cobre as telas). O Dependabot
 (`.github/dependabot.yml`) abre esse PR sozinho quando sai versão nova da imagem. O
 `expense-identity`, que veio antes (ADR-0003), está arquivado.
 

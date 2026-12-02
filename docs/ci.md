@@ -28,10 +28,11 @@ Pipeline de CI do expense.tracking no GitHub Actions. Épico **CI** do backlog
   `@types/react*`, `@mui/*` e `vite` + `@vitejs/*`. Separados, um não instala sem o outro.
 - **Sem major de runtime:** `Microsoft.AspNetCore.*`, `Microsoft.EntityFrameworkCore*` e
   `Microsoft.Extensions.*` só sobem de major junto com a troca de .NET.
-- Cada PR do Dependabot passa pelo CI e pelo E2E antes do merge.
+- Cada PR do Dependabot passa pelo CI e pelo ensaio de backup antes do merge.
 
 ### `e2e.yml` — Cypress end-to-end (CI-2)
-- **Gatilho:** `pull_request` para `main` e `workflow_dispatch` (manual).
+- **Gatilho:** só `workflow_dispatch` (manual: Actions → E2E → Run workflow). Desde 2026-12-02, por decisão do dono
+  do produto, o Cypress não roda nos PRs; volta no fim do projeto, com o app mais maduro.
 - **O que faz:** `docker compose up -d --build` sobe o stack completo
   (MySQLs + identity (`lrf.auth.api`) + accounts + transactions + reporting + gateway + web),
   aguarda os health (`identity /.well-known/openid-configuration`,
@@ -42,6 +43,14 @@ Pipeline de CI do expense.tracking no GitHub Actions. Épico **CI** do backlog
 - **Em falha:** publica screenshots do Cypress e despeja `docker compose logs`.
 - **Sempre:** derruba o stack (`docker compose down -v`).
 
+### `backup-restore.yml` — ensaio de backup e restauração (BETA-1, ADR-0027)
+- **Gatilho:** `pull_request` para `main` e `workflow_dispatch`. Job `Backup e restauracao`, obrigatório no `main`.
+- **O que faz:** sobe o stack completo e roda `infra/backup/ci-restore-test.sh`: cria dados com o smoke test
+  (`build/smoke-test.mjs`, pelo gateway), faz um backup, apaga os volumes, sobe o stack vazio, restaura com
+  `infra/backup/restore.sh`, confere as mesmas contagens nos quatro bancos e roda o smoke test de novo sobre os dados
+  restaurados. Um backup que não restaura reprova o PR. Sem Cypress.
+- **Em falha:** despeja `docker compose logs`. **Sempre:** derruba o stack (`docker compose down -v`).
+
 ## Branch protection (CI-3)
 
 Objetivo: **PR sem CI verde não faz merge** em `main`.
@@ -50,11 +59,12 @@ Objetivo: **PR sem CI verde não faz merge** em `main`.
 > que o GitHub conheça os nomes dos checks. Os contextos exigidos são os nomes
 > dos jobs: `build & test (accounts)`, `build & test (gateway)`,
 > `build & test (reporting)`, `build & test (transactions)`,
-> `web (typecheck, build & audit)` e `Cypress E2E`.
+> `web (typecheck, build & audit)` e `Backup e restauracao`.
 >
 > Estado atual: o ruleset **main gate (CI-3)** exige os seis checks acima, com a
 > branch atualizada com a `main` antes do merge, e não tem exceção (*bypass*) nem
 > para o admin do repo, desde 2026-11-30: nenhum merge entra sem os seis checks verdes.
+> Até 2026-12-02 o sexto era `Cypress E2E`; ele saiu junto com o Cypress dos PRs e volta quando o E2E voltar.
 
 ### Via UI
 `Settings → Branches → Add branch ruleset` (ou *Branch protection rule*) para `main`:
@@ -78,7 +88,7 @@ gh api -X PUT repos/OWNER/REPO/branches/main/protection \
       "build & test (reporting)",
       "build & test (transactions)",
       "web (typecheck, build & audit)",
-      "Cypress E2E"
+      "Backup e restauracao"
     ]
   },
   "enforce_admins": true,
