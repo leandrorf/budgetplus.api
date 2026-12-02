@@ -24,6 +24,9 @@ public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext
 
     public DbSet<Transfer> Transfers => Set<Transfer>();
 
+    /// <summary>HST-2 (ADR-0019): historico dos lancamentos.</summary>
+    public DbSet<Domain.History.TransactionHistoryEntry> TransactionHistory => Set<Domain.History.TransactionHistoryEntry>();
+
     /// <summary>CAT-2 (ADR-0017): regras de categorizacao.</summary>
     public DbSet<Domain.Categorization.CategoryRule> CategoryRules => Set<Domain.Categorization.CategoryRule>();
 

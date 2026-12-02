@@ -176,7 +176,8 @@ public sealed class RecategorizeTransactionsHandler(
     ITransactionRepository transactions,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    History.IChangeOrigin? changeOrigin = null)
 {
     public const int MaxItems = 500;
 
@@ -213,6 +214,7 @@ public sealed class RecategorizeTransactionsHandler(
         var (updated, unchanged, conflicts) = (new List<Transaction>(), new List<Transaction>(), new List<Transaction>());
         var (notFound, rejected) = (new List<Guid>(), new List<RecategorizeRejection>());
         var now = timeProvider.GetUtcNow();
+        changeOrigin?.Set(Expense.Tracking.Transactions.Domain.History.TransactionChangeSource.BulkRecategorize);
 
         foreach (var item in command.Items)
         {

@@ -66,6 +66,34 @@ public static class TransactionsEndpoints
             return Results.Ok(items);
         }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
 
+        // HST-3 (ADR-0019, decisao 6): o historico de um lancamento (inclusive excluido), do mais recente ao mais antigo.
+        group.MapGet("/{id:guid}/history", async (
+            Guid id, HttpContext http, Application.History.GetTransactionHistoryHandler handler, CancellationToken ct) =>
+        {
+            var owner = http.User.GetUserId();
+            if (owner is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.HandleAsync(owner.Value, id, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
+
+        // HST-6 (ADR-0019, decisao 7): os excluidos dos ultimos dias (padrao 90), so leitura.
+        group.MapGet("/deleted", async (
+            HttpContext http, Application.History.ListDeletedTransactionsHandler handler, CancellationToken ct, int? days) =>
+        {
+            var owner = http.User.GetUserId();
+            if (owner is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await handler.HandleAsync(owner.Value, days, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : HttpResults.Problem(result.Error);
+        }).RequireAuthorization(AuthenticationSetup.ReadPolicy);
+
         group.MapGet("/{id:guid}", async (Guid id, HttpContext http, GetTransactionHandler handler, CancellationToken ct) =>
         {
             var owner = http.User.GetUserId();

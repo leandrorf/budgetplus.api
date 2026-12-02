@@ -195,6 +195,13 @@ o banco de outro serviço. Nos testes, a porta é substituída por um fake.
   falha (accounts ou identity fora do ar), tenta de novo com espera crescente até 5 min e para ao
   concluir. `Events:LegacyScopeBackfill:Enabled=false` desliga.
 
+**Histórico dos lançamentos (HST, [ADR-0019](adr/0019-historico-de-edicao-dos-lancamentos.md))**: a
+`UnitOfWork` grava em `transaction_history`, no mesmo commit, uma entrada por lançamento criado, alterado (só com
+campo acompanhado diferente: o antes e o depois) ou excluído (o último retrato), com a origem marcada pelo handler
+no `IChangeOrigin` (padrão: a tela). `GET /transactions/{id}/history` (inclusive excluído) e
+`GET /transactions/deleted` (90 dias). Na subida, o `TransactionHistoryBackfill` reconstrói do outbox o histórico
+dos lançamentos que ainda não têm entrada (origem `BeforeHistory`, sem observações).
+
 **Regras de categorização (CAT, [ADR-0017](adr/0017-regras-de-categorizacao-automatica.md))**:
 `CategoryRule` (tabela `category_rules`, até 200 por usuário) diz "a descrição contém o trecho → categoria",
 com tipo e conta opcionais. Trecho e descrição são comparados pela `MatchKey` (sem maiúsculas, acentos e

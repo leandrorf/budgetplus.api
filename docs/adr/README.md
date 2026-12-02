@@ -24,3 +24,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0016](0016-transferencia-entre-contas.md) | Transferência entre contas como entidade própria no transactions, neutra no mesmo escopo e com linha própria entre PF e PJ (épico TRF) | Aceito | 2026-11-30 |
 | [0017](0017-regras-de-categorizacao-automatica.md) | Regras de categorização automática no transactions, por trecho da descrição, com a mais específica vencendo (épico CAT) | Aceito | 2026-12-01 |
 | [0018](0018-aviso-ativo-de-orcamento-estourado.md) | Aviso ativo de orçamento estourado, antes de salvar e por e-mail na hora (épico ALR) | Aceito | 2026-12-01 |
+| [0019](0019-historico-de-edicao-dos-lancamentos.md) | Histórico de edição dos lançamentos numa tabela própria do transactions, gravado pela unidade de trabalho (épico HST) | Aceito | 2026-12-01 |

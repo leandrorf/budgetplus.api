@@ -34,7 +34,8 @@ public sealed class LaunchOccurrenceHandler(
     IAccountsClient accountsClient,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    History.IChangeOrigin? changeOrigin = null)
 {
     public async Task<Result<TransactionDto>> HandleAsync(LaunchOccurrenceCommand command, CancellationToken cancellationToken)
     {
@@ -78,6 +79,8 @@ public sealed class LaunchOccurrenceHandler(
 
         var transaction = created.Value;
         transaction.LinkToRecurrence(recurrence.Id, command.Period);
+        // HST-2: criado pela recorrencia, com o periodo.
+        changeOrigin?.Set(Expense.Tracking.Transactions.Domain.History.TransactionChangeSource.Recurrence, $"{recurrence.Description} ({command.Period})");
         await transactions.AddAsync(transaction, cancellationToken);
         recurrences.AddOccurrence(RecurrenceOccurrence.Launched(recurrence, command.Period, transaction.Id, now));
         outbox.Add(TransactionRegistered.From(transaction, accountScope));

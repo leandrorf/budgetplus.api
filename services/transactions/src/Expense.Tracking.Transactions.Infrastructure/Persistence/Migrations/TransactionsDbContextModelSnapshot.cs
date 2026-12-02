@@ -226,6 +226,64 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Migrations
                     b.ToTable("category_rules", (string)null);
                 });
 
+            modelBuilder.Entity("Expense.Tracking.Transactions.Domain.History.TransactionHistoryEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("changed_at_utc");
+
+                    b.Property<string>("ChangesJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("changes");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("snapshot");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SourceDetail")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("source_detail");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<int>("TransactionVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("transaction_version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransactionId", "OwnerUserId");
+
+                    b.HasIndex("OwnerUserId", "Kind", "ChangedAtUtc");
+
+                    b.ToTable("transaction_history", (string)null);
+                });
+
             modelBuilder.Entity("Expense.Tracking.Transactions.Domain.Imports.Csv.SavedCsvMapping", b =>
                 {
                     b.Property<Guid>("Id")

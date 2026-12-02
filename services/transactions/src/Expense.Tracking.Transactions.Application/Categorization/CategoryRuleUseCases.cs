@@ -201,7 +201,8 @@ public sealed class ApplyCategoryRuleHandler(
     ITransactionRepository transactions,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    History.IChangeOrigin? changeOrigin = null)
 {
     public const int SampleSize = 10;
 
@@ -240,6 +241,8 @@ public sealed class ApplyCategoryRuleHandler(
         }
 
         var now = timeProvider.GetUtcNow();
+        // HST-2: o historico mostra "pela regra <trecho>".
+        changeOrigin?.Set(Expense.Tracking.Transactions.Domain.History.TransactionChangeSource.CategoryRule, rule.Pattern);
         var updated = 0;
         foreach (var transaction in targets)
         {

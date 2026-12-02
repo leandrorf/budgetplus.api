@@ -75,6 +75,7 @@ delete from recurrences where ${mine};
 delete from card_payments where ${mine};
 delete from transfers where ${mine};
 delete from category_rules where ${mine};
+delete from transaction_history where ${mine};
 delete from transactions where ${mine};
 delete from csv_mappings where ${mine};
 delete from ledger_accounts where ${mine};

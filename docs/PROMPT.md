@@ -76,8 +76,8 @@ fatura, ADR-0011), **CYC** (editar o cartão e o ciclo da fatura, ADR-0012), **M
 gastos e de economia, ADR-0013), **MUI** (interface com Material UI, ADR-0014) e **IDP** (o
 `lrf.auth.api` como provedor de identidade, ADR-0015). Também concluído: **TRF —
 transferência entre contas** (ADR-0016). Também concluídos: **CAT — regras de
-categorização automática** (ADR-0017) e **ALR — aviso ativo de orçamento
-estourado** (ADR-0018).
+categorização automática** (ADR-0017), **ALR — aviso ativo de orçamento
+estourado** (ADR-0018) e **HST — histórico de edição dos lançamentos** (ADR-0019).
 
 ---
 
@@ -112,3 +112,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-01 | Épico CAT (regras de categorização automática) refinado no backlog e escolhido como próximo; ADR-0017 aceita. | épico CAT |
 | 2026-12-01 | Épico CAT concluído (CAT-1 a CAT-7): regras "a descrição contém → categoria" no `transactions`, na importação, na sugestão do lançamento manual, aplicadas ao passado com prévia e criadas a partir de uma edição; aba Categorias na SPA. | épico CAT |
 | 2026-12-01 | Épico ALR concluído (ALR-1 a ALR-7): impacto de gastos não salvos nos orçamentos (formulário e importação) e e-mail na hora quando um orçamento estoura, com preferência e base sem rajada. | épico ALR |
+| 2026-12-01 | Épico HST concluído (HST-1 a HST-7): histórico de cada lançamento (campo, antes e depois, hora e origem), gravado pela unidade de trabalho, reconstruído do outbox para o passado, e excluídos dos últimos 90 dias. | épico HST |

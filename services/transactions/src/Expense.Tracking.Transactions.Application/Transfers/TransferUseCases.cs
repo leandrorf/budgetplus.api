@@ -232,7 +232,8 @@ public sealed class ConvertPairToTransferHandler(
     IAccountsClient accountsClient,
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    History.IChangeOrigin? changeOrigin = null)
 {
     public async Task<Result<TransferDto>> HandleAsync(ConvertPairCommand command, CancellationToken cancellationToken)
     {
@@ -272,6 +273,8 @@ public sealed class ConvertPairToTransferHandler(
         }
 
         created.Value.KeepExternalIds(expense.ExternalId, income.ExternalId);
+        // HST-2: os dois lancamentos saem como "convertidos em transferencia".
+        changeOrigin?.Set(Expense.Tracking.Transactions.Domain.History.TransactionChangeSource.PairConversion, created.Value.Id.ToString());
         transactions.Remove(expense);
         transactions.Remove(income);
         outbox.Add(new TransactionDeleted(expense.Id, expense.OwnerUserId));

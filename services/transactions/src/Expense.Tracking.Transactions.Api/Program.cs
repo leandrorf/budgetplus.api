@@ -104,6 +104,13 @@ static async Task InitializeDatabaseAsync(WebApplication app)
     {
         app.Logger.LogInformation("Backfill de cartao: {Count} compras ganharam TransactionCardDetailsResolved.", cardDetails);
     }
+
+    // HST-5 (ADR-0019): lancamentos anteriores ao historico ganham as entradas reconstruidas do outbox (idempotente).
+    var history = await TransactionHistoryBackfill.RunAsync(db);
+    if (history > 0)
+    {
+        app.Logger.LogInformation("Historico reconstruido do outbox: {Count} entradas.", history);
+    }
 }
 
 static async Task ApplyMigrationsWithRetryAsync(TransactionsDbContext db, ILogger logger)

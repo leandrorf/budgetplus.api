@@ -28,6 +28,12 @@ public static class DependencyInjection
 
         services.AddScoped<ITransactionRepository, TransactionRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        // HST (ADR-0019): historico dos lancamentos, gravado pela unidade de trabalho com a origem marcada pelo handler.
+        services.AddScoped<ChangeOrigin>();
+        services.AddScoped<Application.History.IChangeOrigin>(sp => sp.GetRequiredService<ChangeOrigin>());
+        services.AddScoped<Application.History.ITransactionHistoryRepository, TransactionHistoryRepository>();
+        services.AddScoped<Application.History.GetTransactionHistoryHandler>();
+        services.AddScoped<Application.History.ListDeletedTransactionsHandler>();
 
         services.AddScoped<CreateTransactionHandler>();
         services.AddScoped<ListTransactionsHandler>();

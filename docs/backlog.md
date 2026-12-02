@@ -4106,6 +4106,76 @@ pelo dono do produto (2026-12-01).
 - **Edição logo depois de criar:** o `removed` pode subtrair um gasto que a projeção ainda não tem (aviso um pouco
   menor até a projeção alcançar).
 
+## 🟢 EPIC HST — Histórico de edição dos lançamentos  · *Done*
+**Problema:** um lançamento muda por vários caminhos (a tela, a recategorização em lote, uma regra aplicada aos
+existentes, desfazer uma importação, converter um par em transferência) e nada mostra o que mudou, quando e por quê.
+Quando um orçamento muda "sozinho", o usuário não tem como descobrir a causa; um lançamento excluído some sem rastro.
+**Objetivo (outcome):** cada lançamento tem um histórico com cada mudança (o campo, o antes e o depois), a hora e a
+origem, inclusive depois de excluído; e os excluídos recentes podem ser consultados.
+**Métricas de sucesso:** (1) toda criação, edição e exclusão, por qualquer caminho, gera uma entrada com a origem
+certa; (2) uma gravação que não muda nenhum campo acompanhado não gera entrada; (3) as mudanças anteriores ao
+histórico aparecem, reconstruídas do outbox; (4) a jornada "criar, corrigir, ver o histórico, excluir, ver nos
+excluídos" passa no E2E do CI.
+**Rastreabilidade:** ADR-0007 (edição com versão); ADR-0017 (regras que mudam lançamentos existentes); ADR-0004
+(desfazer importação). Escolhido como próximo épico pelo dono do produto (2026-12-01).
+
+**Achados no código que moldam o épico:**
+- **O outbox tem o estado completo** de cada criação e edição, mas é o contrato com o `reporting`: sem observações,
+  sem origem, e a exclusão só tem o id.
+- **A exclusão é física.** Depois dela, o lançamento só existe no outbox.
+- **Todos os caminhos passam pela unidade de trabalho** do `transactions`, e a versão sobe em todos.
+
+**Decisões (aceitas na [ADR-0019](adr/0019-historico-de-edicao-dos-lancamentos.md), HST-1, todas pela recomendação):**
+1. Tabela própria `transaction_history`, no mesmo commit da mudança.
+2. Gravada pela unidade de trabalho; o handler só marca a origem.
+3. Campos: descrição, categoria, valor, data, tipo, meio, cartão, parcelas, moeda e observações.
+4. O histórico fica depois da exclusão.
+5. As mudanças anteriores são reconstruídas do outbox, uma vez.
+6. `GET /transactions/{id}/history`; 7. `GET /transactions/deleted` (90 dias, só leitura).
+8. Fora: restaurar, histórico de transferências e recorrências, quem mudou.
+
+- ✅ **HST-1** ADR: histórico de edição. → [ADR-0019](adr/0019-historico-de-edicao-dos-lancamentos.md), Aceita.
+  - Feito assim: as decisões aceitas pela recomendação; a ADR fixa a tabela, as origens, as rotas e um exemplo.
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **HST-2** Gravar o histórico em toda mudança. → `TransactionHistoryEntry`, `TransactionHistoryRecorder`.
+  - Feito assim: `Domain/History/TransactionHistory.cs` (entrada, retrato e comparação). A `UnitOfWork` lê os
+    lançamentos `Added`, `Modified` e `Deleted` do `ChangeTracker` (valores originais e atuais) e acrescenta as
+    entradas antes de gravar; se a gravação falha, elas saem do contexto. A origem vem do `IChangeOrigin` (escopo da
+    requisição), marcado na confirmação e no desfazer da importação, no lançamento de uma ocorrência, na
+    recategorização em lote, na regra aplicada e na conversão de par; sem marca, `Manual`. Tabela `transaction_history`
+    (migration `TransactionHistory`). O `reset-demo-data` apaga o histórico.
+  - Estimativa: 5 · **Must** · Dependências: HST-1
+- ✅ **HST-3** Rota do histórico. → `GET /transactions/{id}/history`.
+  - Feito assim: da mais recente para a mais antiga (desempate pela versão), inclusive lançamento excluído; sem
+    entradas = 404 `transaction.not_found`.
+  - Estimativa: 2 · **Must** · Dependências: HST-2
+- ✅ **HST-4** Histórico na SPA. → "histórico" na linha do lançamento.
+  - Feito assim: `views/TransactionHistory.tsx`. Cada entrada mostra o tipo, a hora (fuso do app) e a origem ("pela
+    tela", "pela regra "UBER"", "pela importação", "antes do histórico"...); a edição lista os campos com o antes e o
+    depois formatados (moeda, data, meio, cartão); criação e exclusão, o retrato.
+  - Estimativa: 3 · **Must** · Dependências: HST-3
+- ✅ **HST-5** Mudanças anteriores ao histórico. → `TransactionHistoryBackfill`.
+  - Feito assim: na subida, depois dos preenchimentos do outbox, cada lançamento com eventos e sem entrada ganha as
+    entradas dos próprios eventos (registro, detalhes do cartão, edições, exclusão), na hora de cada evento e com a
+    origem `BeforeHistory`, sem as observações. Idempotente.
+  - Estimativa: 3 · **Should** · Dependências: HST-2
+- ✅ **HST-6** Excluídos recentes. → `GET /transactions/deleted`, "ver excluídos (90 dias)".
+  - Feito assim: até 500 exclusões do dono nos últimos `days` (1 a 365, padrão 90), com o último retrato e o motivo;
+    na SPA, no fim da lista de lançamentos, com o histórico de cada um. Só leitura.
+  - Estimativa: 2 · **Could** · Dependências: HST-2
+- ✅ **HST-7** Jornada ponta a ponta. → E2E `transaction-history.cy.ts`.
+  - Feito assim: cria, corrige categoria, valor e observações, confere as duas entradas e o antes e o depois, exclui e
+    confere o lançamento nos excluídos com as três entradas.
+  - Estimativa: 2 · **Must** · Dependências: HST-4, HST-6
+
+**Priorização (MoSCoW):** Must = HST-1 a HST-4 e HST-7 (14 pts). Should = HST-5 (3 pts). Could = HST-6 (2 pts).
+Total: 19 pts.
+
+**Riscos:**
+- **Caminho que muda lançamento sem marcar a origem:** aparece como "pela tela". Mitigação: a gravação é central; os
+  testes cobrem cada origem.
+- **Tabela que só cresce:** uma linha por mudança; índices pelo lançamento e pelos excluídos recentes.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

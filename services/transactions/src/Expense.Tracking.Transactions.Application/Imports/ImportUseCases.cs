@@ -255,7 +255,8 @@ public sealed class ConfirmImportHandler(
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
     ImportMetrics metrics,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    History.IChangeOrigin? changeOrigin = null)
 {
     private const int MaxAttempts = 3;
 
@@ -264,6 +265,8 @@ public sealed class ConfirmImportHandler(
         for (var attempt = 1; ; attempt++)
         {
             var batch = await batches.GetAsync(command.BatchId, command.OwnerUserId, cancellationToken);
+            // HST-2 (ADR-0019, decisao 2): o historico dos lancamentos deste lote leva o lote como origem.
+            changeOrigin?.Set(Expense.Tracking.Transactions.Domain.History.TransactionChangeSource.Import, command.BatchId.ToString());
             var now = timeProvider.GetUtcNow();
             if (batch is null || batch.IsExpired(now))
             {
@@ -424,7 +427,8 @@ public sealed class UndoImportHandler(
     IEventOutbox outbox,
     IUnitOfWork unitOfWork,
     ImportMetrics metrics,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    History.IChangeOrigin? changeOrigin = null)
 {
     private const int MaxAttempts = 3;
 
@@ -433,6 +437,8 @@ public sealed class UndoImportHandler(
         for (var attempt = 1; ; attempt++)
         {
             var batch = await batches.GetAsync(command.BatchId, command.OwnerUserId, cancellationToken);
+            // HST-2 (ADR-0019, decisao 2): o historico dos lancamentos deste lote leva o lote como origem.
+            changeOrigin?.Set(Expense.Tracking.Transactions.Domain.History.TransactionChangeSource.ImportUndo, command.BatchId.ToString());
             var now = timeProvider.GetUtcNow();
             if (batch is null || batch.IsExpired(now))
             {
