@@ -4417,6 +4417,31 @@ exato, na importação e na sugestão.
 
 **Priorização (MoSCoW):** Must = HNM-1 e HNM-2 (4 pts).
 
+## 🟢 EPIC PKY — Passkeys no provedor de identidade  · *Done*
+**Problema:** a senha (mesmo com o código TOTP do MFA) pode ser digitada numa página falsa; entrar pede e-mail, senha e
+código.
+**Objetivo (outcome):** entrar com a biometria ou o PIN do aparelho, sem senha, de um jeito que um site falso não
+consegue usar, valendo como verificação em duas etapas.
+**Rastreabilidade:** ADR-0015 (provedor próprio), ADR-0022 (MFA). Pedido pelo dono do produto junto com os épicos
+restantes (2026-12-02), pelas recomendações.
+
+**Decisões ([ADR-0026](adr/0026-passkeys-no-provedor.md)):** Fido2NetLib no `lrf.auth.api`; cadastro na tela de
+segurança pedindo a senha de novo; login sem e-mail; `amr` com `mfa`; origem, RP ID e contador conferidos; imagem 1.4.0.
+
+- ✅ **PKY-1** ADR: passkeys no provedor. → [ADR-0026](adr/0026-passkeys-no-provedor.md), Aceita.
+  - Estimativa: 1 · **Must** · Dependências: MFA
+- ✅ **PKY-2** Passkeys no `lrf.auth.api` (cadastro, login, remoção). → [lrf.auth.api#29](https://github.com/leandrorf/lrf.auth.api/pull/29).
+  - Feito assim: tabela `user_passkeys`; `PasskeySettingsHandler` (cadastrar com a senha, remover trocando o carimbo,
+    e-mails) e `PasskeyLoginHandler` (credencial detectável, verificação do usuário, contador); estado da cerimônia
+    cifrado pelo Data Protection; "Entrar com passkey" na tela de login e a seção "Passkeys" na tela de segurança.
+    Testes de integração com um autenticador em software (ES256) e o repositório contra MySQL no CI.
+  - Estimativa: 8 · **Must** · Dependências: PKY-1
+- ✅ **PKY-3** Imagem 1.4.0 no expense.tracking. → tag `v1.4.0` do lrf.auth.api e `docker-compose.yml`.
+  - Feito assim: a SPA não muda; o link "Segurança" (MFA-7) já leva à tela com as passkeys.
+  - Estimativa: 1 · **Must** · Dependências: PKY-2
+
+**Priorização (MoSCoW):** Must = PKY-1, PKY-2 e PKY-3 (10 pts).
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
