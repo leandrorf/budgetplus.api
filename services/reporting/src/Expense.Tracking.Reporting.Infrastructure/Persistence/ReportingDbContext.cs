@@ -38,6 +38,9 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
 
     public DbSet<SavingsObjective> SavingsObjectives => Set<SavingsObjective>();
 
+    /// <summary>IRF-2 (ADR-0020): associacoes de categoria PF a itens da declaracao do IR.</summary>
+    public DbSet<Domain.Tax.TaxMapping> TaxMappings => Set<Domain.Tax.TaxMapping>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<DateOnly>().HaveConversion<DateOnlyConverter>();
@@ -214,6 +217,25 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
         });
 
         // BDG-2/BDG-3 (ADR-0002): dado escrito pelo usuario, fora da projecao.
+        // IRF-2 (ADR-0020, decisao 3): dado escrito pelo usuario, fora da projecao.
+        modelBuilder.Entity<Domain.Tax.TaxMapping>(b =>
+        {
+            b.ToTable("tax_mappings");
+            b.HasKey(m => m.Id);
+            b.Property(m => m.Id).HasColumnName("id").ValueGeneratedNever();
+            b.Property(m => m.OwnerUserId).HasColumnName("owner_user_id").IsRequired();
+            b.Property(m => m.Category).HasColumnName("category").HasMaxLength(Domain.Tax.TaxMapping.CategoryMaxLength).IsRequired();
+            b.Property(m => m.CategoryKey).HasColumnName("category_key").HasMaxLength(Domain.Tax.TaxMapping.CategoryMaxLength).IsRequired();
+            b.Property(m => m.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(24).IsRequired();
+            b.Property(m => m.Code).HasColumnName("code").HasMaxLength(4);
+            b.Property(m => m.PartyName).HasColumnName("party_name").HasMaxLength(Domain.Tax.TaxMapping.PartyNameMaxLength);
+            b.Property(m => m.PartyTaxId).HasColumnName("party_tax_id").HasMaxLength(14);
+            b.Property(m => m.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            b.Property(m => m.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+            // Uma associacao por categoria (pela chave) e dono.
+            b.HasIndex(m => new { m.OwnerUserId, m.CategoryKey }).IsUnique();
+        });
+
         modelBuilder.Entity<Budget>(b =>
         {
             b.ToTable("budgets");

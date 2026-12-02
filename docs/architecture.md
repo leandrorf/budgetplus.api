@@ -345,6 +345,13 @@ prévia da importação. O `BudgetAlertWorker` roda o `SendBudgetAlertsJob` a ca
 passada com os orçamentos que acabaram de estourar (ou entrar em Atenção, conforme `budgetAlerts`), pela chave do
 sino; as chaves avisadas no mês ficam em `reminder_settings`, e sem base a passada grava o estado sem enviar.
 
+**Imposto de renda (IRF, [ADR-0020](adr/0020-exportacao-pf-para-o-imposto-de-renda.md))**: o usuário
+associa categorias PF a itens da declaração (`tax_mappings`: código de "Pagamentos efetuados", rendimento tributável,
+isento ou exclusivo, ou não declarar). `GET /reports/tax/annual?year=` agrupa os lançamentos PF do ano pela associação
+(`TaxReportCalculator`), soma as transferências PJ → PF por conta PJ (com o CNPJ lido do `accounts`) e dá o saldo de
+cada conta PF em 31/12 do ano anterior e do ano-base (`AccountBalanceBook`); `/annual/export` devolve o mesmo num ZIP de
+CSVs no padrão da exportação contábil. Relatório de apoio: não substitui os informes de rendimentos.
+
 ## Gateway (YARP) — implementado
 
 Ponto único de entrada para os **serviços de recurso**, usando o reverse proxy YARP.

@@ -89,6 +89,10 @@ public sealed class GetCardInvoicesHandlerTests
         public Task<IReadOnlyList<AccountInvoicePayment>> GetAccountPaymentsAsync(
             Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AccountInvoicePayment>>([]);
+
+        public Task<IReadOnlyList<Domain.Tax.TaxTransaction>> GetTaxTransactionsAsync(
+            Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Domain.Tax.TaxTransaction>>([]);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

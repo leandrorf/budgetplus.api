@@ -70,6 +70,11 @@ public static class DependencyInjection
         services.AddScoped<SendReminderDigestsJob>();
         // ALR (ADR-0018): impacto de gastos ainda nao salvos e e-mail imediato de orcamento.
         services.AddScoped<GetBudgetImpactHandler>();
+        // IRF (ADR-0020): exportacao PF para o imposto de renda.
+        services.AddScoped<Application.Tax.ITaxMappingRepository, TaxMappingRepository>();
+        services.AddScoped<Application.Tax.TaxMappingHandler>();
+        services.AddScoped<Application.Tax.GetTaxReportHandler>();
+        services.AddScoped<Application.Tax.ExportTaxReportHandler>();
         services.AddScoped<SendBudgetAlertsJob>();
         services.AddSingleton(new AppLinks(ToBaseUri(configuration["App:PublicUrl"] ?? "http://localhost:5173/")));
         var smtp = new SmtpOptions(

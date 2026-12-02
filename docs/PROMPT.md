@@ -77,7 +77,8 @@ gastos e de economia, ADR-0013), **MUI** (interface com Material UI, ADR-0014) e
 `lrf.auth.api` como provedor de identidade, ADR-0015). Também concluído: **TRF —
 transferência entre contas** (ADR-0016). Também concluídos: **CAT — regras de
 categorização automática** (ADR-0017), **ALR — aviso ativo de orçamento
-estourado** (ADR-0018) e **HST — histórico de edição dos lançamentos** (ADR-0019).
+estourado** (ADR-0018), **HST — histórico de edição dos lançamentos** (ADR-0019) e **IRF — exportação PF para o imposto de
+renda** (ADR-0020).
 
 ---
 
@@ -113,3 +114,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-01 | Épico CAT concluído (CAT-1 a CAT-7): regras "a descrição contém → categoria" no `transactions`, na importação, na sugestão do lançamento manual, aplicadas ao passado com prévia e criadas a partir de uma edição; aba Categorias na SPA. | épico CAT |
 | 2026-12-01 | Épico ALR concluído (ALR-1 a ALR-7): impacto de gastos não salvos nos orçamentos (formulário e importação) e e-mail na hora quando um orçamento estoura, com preferência e base sem rajada. | épico ALR |
 | 2026-12-01 | Épico HST concluído (HST-1 a HST-7): histórico de cada lançamento (campo, antes e depois, hora e origem), gravado pela unidade de trabalho, reconstruído do outbox para o passado, e excluídos dos últimos 90 dias. | épico HST |
+| 2026-12-01 | Épico IRF concluído (IRF-1 a IRF-7): relatório PF de apoio ao imposto de renda no `reporting` (associação de categorias, pagamentos por código, rendimentos, retiradas PJ → PF, saldos de 31/12) com prévia, ZIP de CSVs e aba própria. | épico IRF |

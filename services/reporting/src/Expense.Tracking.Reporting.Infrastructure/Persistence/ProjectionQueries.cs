@@ -93,6 +93,15 @@ internal sealed class ProjectionQueries(ReportingDbContext dbContext) : IProject
             .Select(t => new TransferRecord(t.FromAccountId, t.FromAccountScope, t.ToAccountId, t.ToAccountScope, t.Amount, t.OccurredOn))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Domain.Tax.TaxTransaction>> GetTaxTransactionsAsync(
+        Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await dbContext.Transactions.AsNoTracking()
+            .Where(t => t.OwnerUserId == ownerUserId && t.OccurredOn >= from && t.OccurredOn <= to)
+            .Select(t => new Domain.Tax.TaxTransaction(
+                t.TransactionId, t.AccountId, t.AccountScope, t.TransactionType == "Income", t.Category, t.Amount, t.Currency,
+                t.OccurredOn, t.Description))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<AccountInvoicePayment>> GetAccountPaymentsAsync(
         Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await dbContext.CardPayments.AsNoTracking()

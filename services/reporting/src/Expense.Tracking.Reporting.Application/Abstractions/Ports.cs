@@ -38,6 +38,10 @@ public interface IProjectionQueries
     Task<IReadOnlyList<TransferRecord>> GetTransfersAsync(
         Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
+    /// <summary>IRF-3: todos os lancamentos do dono entre as datas (inclusive), com a descricao, para o relatorio do IR.</summary>
+    Task<IReadOnlyList<Domain.Tax.TaxTransaction>> GetTaxTransactionsAsync(
+        Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
     /// <summary>TRF-3: pagamentos de fatura do dono (de qualquer cartao) feitos entre as datas (inclusive).</summary>
     Task<IReadOnlyList<AccountInvoicePayment>> GetAccountPaymentsAsync(
         Guid ownerUserId, DateOnly from, DateOnly to, CancellationToken cancellationToken);

@@ -62,8 +62,10 @@ public sealed record TransferRecord(
 /// INV-13: conta como o accounts a devolve ao dono (so o que a previsao usa). TRF-3: com a moeda, para o
 /// saldo hoje de cada conta.
 /// </summary>
+/// <remarks>IRF-3: com o nome e o CNPJ/CPF, para o relatorio do IR (bens e retiradas da empresa).</remarks>
 public sealed record AccountInfo(
-    Guid Id, string? Scope, bool IsActive, decimal? OpeningBalance, DateOnly? OpeningBalanceOn, string? Currency = null);
+    Guid Id, string? Scope, bool IsActive, decimal? OpeningBalance, DateOnly? OpeningBalanceOn, string? Currency = null,
+    string? Name = null, string? TaxId = null);
 
 /// <param name="Balance">INV-13: saldo projetado no fim do mes; nulo sem conta com saldo informado no escopo.</param>
 /// <param name="RecurringIncome">REC-4: parte das entradas que vem de recorrencias ainda nao lancadas.</param>

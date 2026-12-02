@@ -4176,6 +4176,71 @@ Total: 19 pts.
   testes cobrem cada origem.
 - **Tabela que só cresce:** uma linha por mudança; índices pelo lançamento e pelos excluídos recentes.
 
+## 🟢 EPIC IRF — Exportação PF para o imposto de renda  · *Done*
+**Problema:** uma vez por ano o usuário preenche a declaração do IRPF. Boa parte do que ela pede já está no app
+(pagamentos a médicos, escolas e planos de saúde; salário e lucros da empresa; o saldo de cada conta em 31/12), mas
+tirar isso exige filtrar categoria por categoria e somar à mão, e o saldo de 31/12 do ano anterior não aparece em lugar
+nenhum.
+**Objetivo (outcome):** o usuário associa cada categoria PF a um item da declaração uma vez e, todo ano, tem os totais
+por código de pagamento, os rendimentos, as retiradas da empresa e os saldos de 31/12 numa prévia e num ZIP para
+conferir com os informes de rendimentos.
+**Métricas de sucesso:** (1) a soma de "Pagamentos efetuados" de um código bate com os lançamentos PF das categorias
+associadas a ele no ano; (2) o saldo de 31/12 de cada conta PF é o mesmo que o "saldo hoje" mostraria naquele dia;
+(3) nenhuma categoria PF com movimento fica de fora sem aparecer em "sem associação"; (4) a jornada "associar pela
+sugestão, ver o pagamento, baixar o ZIP" passa no E2E do CI.
+**Rastreabilidade:** Won't do épico CTB ("exportação PF (para imposto de renda)"); ADR-0016 (saldo de cada conta e
+transferências PJ → PF). Escolhido como próximo épico pelo dono do produto (2026-12-01).
+
+**Achados no código que moldam o épico:**
+- **Categoria é texto livre**, sem dizer o que é para o IR.
+- **O `reporting` tem o ano** de lançamentos e transferências e o saldo de cada conta em qualquer dia
+  (`AccountBalanceBook`).
+- **A conta PJ tem CNPJ**; o app não guarda o CPF/CNPJ de beneficiários e fontes.
+- **A exportação contábil** já fixou o padrão de CSV para o Excel pt-BR.
+
+**Decisões (aceitas na [ADR-0020](adr/0020-exportacao-pf-para-o-imposto-de-renda.md), IRF-1, todas pela recomendação):**
+1. No `reporting`, em `/reports/tax`. 2. Ano civil, só contas PF (das PJ, só as transferências para PF).
+3. Associação categoria → item (pagamento com código, rendimento tributável/isento/exclusivo ou não declarar), com
+beneficiário/fonte opcionais. 4. Retiradas PJ → PF por CNPJ, sem classificar. 5. Saldos de 31/12 (grupo 06/01).
+6. Prévia e ZIP de CSVs. 7. Aba "Imposto de renda". 8. Sugestão pelo nome (Could). 9. Fora: arquivo da Receita,
+cálculo do imposto, investimentos, dependentes, CPF/CNPJ por lançamento.
+
+- ✅ **IRF-1** ADR: exportação PF para o IR. → [ADR-0020](adr/0020-exportacao-pf-para-o-imposto-de-renda.md), Aceita.
+  - Feito assim: as decisões aceitas pela recomendação; a ADR fixa os códigos, as rotas, os erros e os arquivos do ZIP.
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **IRF-2** Associações de categoria. → `TaxMapping`, `/reports/tax/mappings` e `/reports/tax/catalog`.
+  - Feito assim: `Domain/Tax/TaxMapping.cs` (associação, `TaxCatalog` com os dez códigos e a sugestão); tabela
+    `tax_mappings` (migration `TaxMappings`), única por dono e chave da categoria; CPF/CNPJ guardado só com dígitos.
+  - Estimativa: 3 · **Must** · Dependências: IRF-1
+- ✅ **IRF-3** Prévia anual. → `GET /reports/tax/annual?year=`.
+  - Feito assim: `TaxReportCalculator` (função pura) agrupa os lançamentos PF do ano pela associação; nova consulta da
+    projeção `GetTaxTransactionsAsync` (com a descrição); `AccountInfo` passa a trazer nome e CNPJ do `accounts`; os
+    saldos de 31/12 saem do `AccountBalanceBook`, vazios quando o saldo foi informado depois da data.
+  - Estimativa: 5 · **Must** · Dependências: IRF-2
+- ✅ **IRF-4** ZIP do ano. → `GET /reports/tax/annual/export?year=`.
+  - Feito assim: `imposto-de-renda-<ano>.zip` com o leia-me e seis CSVs no padrão da ADR-0006 (`TaxCsv`).
+  - Estimativa: 3 · **Must** · Dependências: IRF-3
+- ✅ **IRF-5** Aba "Imposto de renda" na SPA. → `views/TaxView.tsx`.
+  - Feito assim: ano (o anterior por padrão), aviso, "sem associação" com "associar" preenchido pela sugestão,
+    pagamentos, rendimentos, retiradas, bens, associações (editar/excluir) e download. A aba entrou no teste de
+    acessibilidade; o `reset-demo-data` apaga as associações.
+  - Estimativa: 5 · **Must** · Dependências: IRF-3, IRF-4
+- ✅ **IRF-6** Sugestão pelo nome. → `TaxCatalog.Suggest`.
+  - Feito assim: palavras-chave sem acento (plano de saúde/Unimed → 26, escola/faculdade → 01, consulta/médico → 10,
+    salário → tributável, dividendos → isento; farmácia/medicamento → não declarar, antes de "médic").
+  - Estimativa: 1 · **Could** · Dependências: IRF-2
+- ✅ **IRF-7** Jornada ponta a ponta. → E2E `tax-report.cy.ts`.
+  - Feito assim: gasto em "Plano de saúde", sugestão 26, associação com beneficiário, pagamento na prévia, download do
+    ZIP (200, `application/zip`) e limpeza da associação.
+  - Estimativa: 2 · **Must** · Dependências: IRF-5
+
+**Priorização (MoSCoW):** Must = IRF-1 a IRF-5 e IRF-7 (20 pts). Could = IRF-6 (1 pt). Total: 21 pts.
+
+**Riscos:**
+- **Códigos da Receita mudam:** lista única (`TaxCatalog`) e aviso para conferir no programa do ano.
+- **Leitura como documento oficial:** o aviso na tela, no leia-me e no nome ("relatório de apoio").
+- **Beneficiário por categoria:** dois médicos na mesma categoria saem juntos; separar as categorias resolve.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

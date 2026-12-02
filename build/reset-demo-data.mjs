@@ -91,6 +91,7 @@ delete from monthly_goal_terms where goal_id in (select id from monthly_goals wh
 delete from monthly_goals where ${mine};
 delete from savings_contributions where objective_id in (select id from savings_objectives where ${mine});
 delete from savings_objectives where ${mine};
+delete from tax_mappings where ${mine};
 delete from projected_recurrence_amounts where recurrence_id in (${myProjectedRules});
 delete from projected_recurrence_occurrences where ${mine};
 delete from projected_recurrences where ${mine};

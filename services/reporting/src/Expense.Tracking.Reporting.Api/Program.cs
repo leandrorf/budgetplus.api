@@ -63,6 +63,7 @@ app.MapGoalsEndpoints();
 app.MapInvoicesEndpoints();
 app.MapForecastEndpoints();
 app.MapRemindersEndpoints();
+app.MapTaxEndpoints();
 
 await InitializeDatabaseAsync(app);
 
