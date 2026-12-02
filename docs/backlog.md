@@ -4516,7 +4516,7 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
 subdomínios (sugestão: `app.` para a SPA e a API, `auth.` para o provedor), o provedor de SMTP com o remetente e a
 lista de e-mails dos testadores (vai para a configuração do servidor, nunca para o repositório).
 
-## 🟡 EPIC CAD — Cadastro de categorias, subcategorias e "para quem"  · *In Progress*
+## 🟢 EPIC CAD — Cadastro de categorias, subcategorias e "para quem"  · *Done*
 **Problema:** a categoria é texto livre digitado em cada lançamento. Não há uma lista para escolher nem um jeito de
 detalhar (Alimentação > Mercado), e não dá para saber quanto foi gasto com cada pessoa da casa.
 **Objetivo (outcome):** o usuário escolhe a categoria e, se quiser, a subcategoria e para quem foi o gasto, a partir
@@ -4569,13 +4569,13 @@ recomendação):**
 - ✅ **CAD-7** Renomear e juntar (CTG) atualizam o cadastro.
   - Aceite: renomear move a categoria no cadastro; juntar move as subcategorias para a de destino.
   - Estimativa: 2 · **Must** · Dependências: CAD-2
-- 🔵 **CAD-8** SPA: cadastro, formulário e Resumo.
+- ✅ **CAD-8** SPA: cadastro, formulário e Resumo.
   - Aceite:
     - a aba Categorias mostra o cadastro (categorias, subcategorias e pessoas);
     - o lançamento e a recorrência escolhem da lista, com "criar" na hora;
     - o Resumo mostra as subcategorias, o total por pessoa e o filtro por pessoa.
   - Estimativa: 8 · **Must** · Dependências: CAD-2 a CAD-7
-- 🔵 **CAD-9** Jornada ponta a ponta.
+- ✅ **CAD-9** Jornada ponta a ponta.
   - Aceite: no E2E, cadastrar a subcategoria e a pessoa, lançar e conferir no Resumo.
   - Estimativa: 2 · **Must** · Dependências: CAD-8
 
