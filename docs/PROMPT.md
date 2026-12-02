@@ -78,7 +78,8 @@ gastos e de economia, ADR-0013), **MUI** (interface com Material UI, ADR-0014) e
 transferência entre contas** (ADR-0016). Também concluídos: **CAT — regras de
 categorização automática** (ADR-0017), **ALR — aviso ativo de orçamento
 estourado** (ADR-0018), **HST — histórico de edição dos lançamentos** (ADR-0019), **IRF — exportação PF para o imposto de
-renda** (ADR-0020) e **CTG — renomear ou juntar categorias** (ADR-0021).
+renda** (ADR-0020) e **CTG — renomear ou juntar categorias** (ADR-0021). Também concluído: **MFA — verificação em
+duas etapas** no `lrf.auth.api` (ADR-0022, imagem 1.3.0).
 
 ---
 
@@ -116,3 +117,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-01 | Épico HST concluído (HST-1 a HST-7): histórico de cada lançamento (campo, antes e depois, hora e origem), gravado pela unidade de trabalho, reconstruído do outbox para o passado, e excluídos dos últimos 90 dias. | épico HST |
 | 2026-12-01 | Épico IRF concluído (IRF-1 a IRF-7): relatório PF de apoio ao imposto de renda no `reporting` (associação de categorias, pagamentos por código, rendimentos, retiradas PJ → PF, saldos de 31/12) com prévia, ZIP de CSVs e aba própria. | épico IRF |
 | 2026-12-02 | Épico CTG concluído (CTG-1 a CTG-6): renomear ou juntar categorias em lançamentos, recorrências, regras, plano de contas, orçamentos e associações do IR, com prévia e "Categorias em uso" na aba Categorias. | épico CTG |
+| 2026-12-02 | Épico MFA: verificação em duas etapas (TOTP) no `lrf.auth.api` ([PR #28](https://github.com/leandrorf/lrf.auth.api/pull/28)), opcional por conta e exigível por app; link "Segurança" na SPA. | épico MFA |

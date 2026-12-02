@@ -4291,6 +4291,65 @@ cadastro de categorias.
 - **Duas chamadas não atômicas:** idempotentes, e a tela oferece "tentar de novo".
 - **Muitos eventos de uma vez:** limite de 5.000 lançamentos por rename.
 
+## 🟢 EPIC MFA — Verificação em duas etapas no lrf.auth.api  · *Done*
+**Problema:** o app guarda extratos, saldos, CNPJ, o relatório do IR e um e-mail com avisos financeiros, tudo protegido
+só pela senha. Um vazamento ou uma senha reaproveitada abre tudo.
+**Objetivo (outcome):** quem quiser liga, no provedor, um segundo fator (código de app autenticador), e então uma senha
+vazada não basta para entrar; os apps sabem como a pessoa entrou e podem exigir o segundo fator.
+**Métricas de sucesso:** (1) com o segundo fator ligado, a senha certa sozinha não abre sessão nem dá token; (2) o
+mesmo código não entra duas vezes e códigos errados bloqueiam a conta como senhas erradas; (3) quem não liga entra
+como antes (demo, smoke e E2E sem mudança); (4) os testes de integração e de contrato do provedor e o E2E do
+expense.tracking passam com a imagem nova.
+**Rastreabilidade:** Won't do épico IDP ("MFA"); ADR-0015. Escolhido como próximo épico pelo dono do produto
+(2026-12-02), por ser o maior risco que sobrava.
+
+**Decisões (aceitas na [ADR-0022](adr/0022-verificacao-em-duas-etapas.md), MFA-1, todas pela recomendação):**
+1. TOTP com códigos de recuperação. 2. Opcional por conta. 3. Ativação em `/account/security` com QR code.
+4. Login em dois passos (formulário e JSON). 5. Bloqueio, anti-repetição, segredo cifrado e códigos em hash.
+6. `amr` nos tokens. 7. E-mails e zerar pela administração. 8. `RequireMfa` por app. 9. Imagem 1.3.0 e link
+"Segurança" no expense.tracking. 10. Fora: passkeys, e-mail/SMS, lembrar o dispositivo.
+
+- ✅ **MFA-1** ADR: verificação em duas etapas. → [ADR-0022](adr/0022-verificacao-em-duas-etapas.md), Aceita.
+  - Estimativa: 2 · **Must** · Dependências: —
+- ✅ **MFA-2** TOTP e códigos de recuperação. → `Totp`, `RecoveryCodes`, colunas `mfa_*` em `users` (lrf.auth.api).
+  - Feito assim: RFC 6238 implementada no domínio (vetores da RFC nos testes); segredo cifrado pelo Data Protection
+    (`DataProtectionSecretProtector`); 10 códigos `xxxxx-xxxxx` guardados em SHA-256; último passo usado na conta;
+    migration `UserMfa`.
+  - Estimativa: 3 · **Must** · Dependências: MFA-1
+- ✅ **MFA-3** Tela de segurança. → `GET /account/security` e `/account/security/mfa/{setup,confirm,disable}`.
+  - Feito assim: QR code em SVG (QRCoder) e a chave em grupos de 4; código errado mostra o mesmo QR de novo; os códigos
+    de recuperação aparecem uma vez; desligar pede a senha e um código. Ligar e desligar trocam o carimbo e mantêm a
+    sessão atual com o carimbo novo.
+  - Estimativa: 5 · **Must** · Dependências: MFA-2
+- ✅ **MFA-4** Login em dois passos. → `POST /account/login/mfa`, `VerifyMfaHandler`.
+  - Feito assim: desafio cifrado (5 minutos, com o carimbo); formulário e JSON (`auth.mfa_required` + `mfaToken`);
+    código errado conta para o bloqueio, e a senha certa não zera o contador de quem tem MFA; mesmo limite por IP.
+  - Estimativa: 5 · **Must** · Dependências: MFA-2
+- ✅ **MFA-5** Claim `amr`. → access token e id_token.
+  - Feito assim: a sessão guarda os métodos; o `/oauth/authorize` os copia para o token. O teste de contrato do code
+    flow confere `["pwd"]`.
+  - Estimativa: 2 · **Should** · Dependências: MFA-4
+- ✅ **MFA-6** Avisos e administração. → e-mails e `DELETE /admin/users/{id}/mfa`.
+  - Estimativa: 2 · **Should** · Dependências: MFA-3
+- ✅ **MFA-7** Imagem 1.3.0 e link "Segurança". → tag `v1.3.0` do lrf.auth.api, compose e cabeçalho da SPA.
+  - Feito assim: o lrf.auth.api foi mergeado ([#28](https://github.com/leandrorf/lrf.auth.api/pull/28)) e marcado
+    `v1.3.0`, que publica a imagem; o compose usa `ghcr.io/leandrorf/lrf.auth.api:1.3.0`. O link "Segurança" no
+    cabeçalho abre `/account/security` do provedor em outra aba; E2E `account-security.cy.ts` confere o link e a tela
+    (o demo continua sem MFA). O expense.tracking não exige o segundo fator (`RequireMfa` desligado).
+  - Estimativa: 2 · **Must** · Dependências: MFA-3
+- ✅ **MFA-8** Exigir por app. → `RequireMfa` no cadastro (admin e bootstrap).
+  - Feito assim: guardado nas propriedades da aplicação do OpenIddict; o `/oauth/authorize` recusa com a tela "ligue a
+    verificação" quem não tem MFA, e pede login de novo a quem tem mas está numa sessão só de senha.
+  - Estimativa: 3 · **Could** · Dependências: MFA-4
+
+**Priorização (MoSCoW):** Must = MFA-1 a MFA-4 e MFA-7 (17 pts). Should = MFA-5 e MFA-6 (4 pts). Could = MFA-8
+(3 pts). Total: 24 pts.
+
+**Riscos:**
+- **Relógio do servidor:** a janela tolera 30 s de cada lado.
+- **Perda do celular e dos códigos:** só a administração resolve (`DELETE /admin/users/{id}/mfa`).
+- **Dois repositórios:** o expense.tracking só sobe a imagem depois da tag `v1.3.0`.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)

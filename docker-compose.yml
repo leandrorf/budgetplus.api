@@ -29,7 +29,7 @@ services:
     # IDP-11 (ADR-0015): o provedor de identidade e o lrf.auth.api (github.com/leandrorf/lrf.auth.api),
     # pela imagem publicada com versao fixada (troca de versao por PR, que roda o E2E). Para testar uma
     # mudanca local do provedor junto: docker-compose.identity-local.yml.
-    image: ghcr.io/leandrorf/lrf.auth.api:1.2.0
+    image: ghcr.io/leandrorf/lrf.auth.api:1.3.0
     container_name: expense-identity
     depends_on:
       identity-db:
