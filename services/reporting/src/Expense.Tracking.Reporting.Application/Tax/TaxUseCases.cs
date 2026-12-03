@@ -309,7 +309,7 @@ public sealed class ExportTaxReportHandler(GetTaxReportHandler reports)
     }
 
     private static string ReadMe(TaxReportDto r) =>
-        $"Imposto de renda {r.Year} (ano-base): relatório de apoio do Expense Tracking.\r\n\r\n" +
+        $"Imposto de renda {r.Year} (ano-base): relatório de apoio do BudgetPlus.\r\n\r\n" +
         $"{GetTaxReportHandler.Notice}\r\n\r\n" +
         "- rendimentos.csv: receitas das contas PF por tipo e fonte, pelas associações de categoria.\r\n" +
         "- pagamentos.csv: gastos das contas PF por código de \"Pagamentos efetuados\" e beneficiário.\r\n" +

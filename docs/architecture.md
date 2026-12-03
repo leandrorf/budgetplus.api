@@ -1,4 +1,4 @@
-# Expense Tracking — Arquitetura
+# BudgetPlus — Arquitetura
 
 Controle de gastos **pessoal e empresarial (PJ)** cobrindo cartões de crédito, Pix,
 dinheiro e boletos. Microserviços no backend, SPA no frontend, tudo em containers.

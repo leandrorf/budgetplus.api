@@ -67,7 +67,7 @@ public sealed class ReminderEmailTests
 
         var email = ReminderEmails.Digest("pessoa@exemplo.com", reminders, "http://app/");
 
-        Assert.Equal("Expense Tracking: 2 avisos de vencimento", email.Subject);
+        Assert.Equal("BudgetPlus: 2 avisos de vencimento", email.Subject);
         Assert.Contains("Fatura Nubank •••• 1234: venceu em 05/11, falta R$ 1.234,50", email.TextBody);
         Assert.Contains("Aluguel: vence em 23/11, R$ 2.000,00", email.TextBody);
         Assert.Contains("<li>Aluguel: vence em 23/11, R$ 2.000,00</li>", email.HtmlBody);

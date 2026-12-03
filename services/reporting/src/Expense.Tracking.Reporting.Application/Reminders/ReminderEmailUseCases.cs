@@ -125,7 +125,7 @@ public static class ReminderEmails
 
     public static EmailMessage Confirmation(string to, string link) => new(
         to,
-        "Confirme o e-mail dos avisos do Expense Tracking",
+        "Confirme o e-mail dos avisos do BudgetPlus",
         $"Para receber o resumo diário de vencimentos neste endereço, abra o link (vale por 24 horas):\n{link}\n\nSe não foi você, ignore este e-mail.",
         $"<p>Para receber o resumo diário de vencimentos neste endereço, <a href=\"{WebUtility.HtmlEncode(link)}\">confirme o e-mail</a> (o link vale por 24 horas).</p><p>Se não foi você, ignore este e-mail.</p>");
 
@@ -138,7 +138,7 @@ public static class ReminderEmails
         var html = $"<p>{WebUtility.HtmlEncode(subject)}:</p><ul>{string.Concat(lines.Select(l => $"<li>{WebUtility.HtmlEncode(l)}</li>"))}</ul>"
             + $"<p><a href=\"{WebUtility.HtmlEncode(appLink)}\">Abrir o app</a></p>"
             + "<p>Para não receber mais, desligue o resumo nas preferências dos avisos.</p>";
-        return new EmailMessage(to, $"Expense Tracking: {subject}", text, html);
+        return new EmailMessage(to, $"BudgetPlus: {subject}", text, html);
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public static class ReminderEmails
         var text = $"Acabou de acontecer no mês:\n\n{string.Join('\n', lines.Select(l => "- " + l))}\n\nAbra o app: {appLink}\n{footer}";
         var html = $"<p>Acabou de acontecer no mês:</p><ul>{string.Concat(lines.Select(l => $"<li>{WebUtility.HtmlEncode(l)}</li>"))}</ul>"
             + $"<p><a href=\"{WebUtility.HtmlEncode(appLink)}\">Abrir o app</a></p><p>{WebUtility.HtmlEncode(footer)}</p>";
-        return new EmailMessage(to, $"Expense Tracking: {subject}", text, html);
+        return new EmailMessage(to, $"BudgetPlus: {subject}", text, html);
     }
 
     /// <summary>RJT-9: "Reajuste de Aluguel: R$ 2.000,00 → R$ 2.084,00 (IPCA 4,2%)", ou aguardando o indice.</summary>
