@@ -4506,17 +4506,66 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     provedor (#5; os ids `expense-tracking-*` ficam). Compose com a SPA 1.2.1 (#6). **Falta:** o guia do testador
     (espera o dono do produto escolher o canal de feedback: e-mail, formulário ou issue).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
-- 🔵 **BETA-6** Excluir minha conta e meus dados.
-  - Aceite: a pessoa pede a exclusão confirmando a senha; somem a conta no provedor e os dados dela em accounts,
+- 🟡 **BETA-6** Excluir minha conta e meus dados. → [ADR-0031](adr/0031-excluir-minha-conta.md).
+  - Aceite: a pessoa pede a exclusão confirmando a identidade; somem a conta no provedor e os dados dela em accounts,
     transactions e reporting; um e-mail confirma. Com dados financeiros reais de terceiros, é o caminho de saída que
     a LGPD pede.
-  - Estimativa: 5 · **Should** · Dependências: BETA-3
+  - Decisões do dono do produto (2026-12-03, pela recomendação): apaga o login e os dados; confirma entrando de novo
+    no provedor (senha, passkey e segundo fator), não com a senha digitada no SPA; na hora, sem prazo para desistir;
+    os backups não são editados (os dados saem com a retenção, até 5 semanas) e a restauração reaplica as exclusões.
+  - Estimativa: 23 (era 5, antes de saber que são quatro bancos, dois repositórios e o log de eventos) · **Should** ·
+    Dependências: BETA-3 para o e-mail de verdade (local, o Mailpit basta).
+  - ✅ **BETA-6.1** ADR: excluir minha conta. → [ADR-0031](adr/0031-excluir-minha-conta.md).
+    - Estimativa: 1
+  - 🔵 **BETA-6.2** Provedor: exclusão do próprio login (`lrf.auth.api` 1.6.0).
+    - Aceite:
+      - `auth_time` no token de acesso;
+      - página `/account/delete`: exige login de no máximo 10 minutos (senão manda entrar de novo), pede a
+        confirmação final, apaga usuário, passkeys, tokens e autorizações, encerra a sessão, manda o e-mail de conta
+        excluída e volta para um `post_logout_redirect_uri` cadastrado do app (ou mostra "conta excluída");
+      - link na página de segurança, com o aviso de que os dados dos apps se apagam pelo app;
+      - id e data da exclusão no arquivo `Erasure:LogPath`, quando configurado;
+      - comando `erase <id>`, que roda a mesma exclusão e termina;
+      - testes, README, tag `v1.6.0` e a imagem nova nos composes.
+    - Estimativa: 5
+  - 🔵 **BETA-6.3** `transactions`: apagar tudo da pessoa e avisar o reporting.
+    - Aceite:
+      - `DELETE /transactions/me` (204, idempotente) só com login recente; sem ele, `403`
+        `auth.recent_login_required`;
+      - numa transação, apaga as linhas da pessoa em todas as tabelas dela, inclusive o `outbox_events`, e grava o
+        evento `UserDataErased` v1 (só o `OwnerUserId`);
+      - os dados de outra pessoa não mudam; comando `erase <id>`;
+      - teste que falha se uma tabela nova com dono ficar fora da exclusão.
+    - Estimativa: 5 · Dependências: BETA-6.2 (`auth_time`)
+  - 🔵 **BETA-6.4** `reporting`: apagar a pessoa ao ler o `UserDataErased`.
+    - Aceite: ao ler o evento, apaga a projeção e o que a pessoa escreveu (orçamentos, metas, objetivos, lembretes,
+      IR) e para os e-mails dela; idempotente; o feed com buracos na sequência segue lendo; comando `erase <id>`;
+      teste que falha se uma tabela nova com dono ficar fora.
+    - Estimativa: 3 · Dependências: BETA-6.3
+  - 🔵 **BETA-6.5** `accounts`: apagar contas, cartões e ciclos da pessoa.
+    - Aceite: `DELETE /accounts/me` (204, idempotente) só com login recente; comando `erase <id>`.
+    - Estimativa: 2 · Dependências: BETA-6.2 (`auth_time`)
+  - 🔵 **BETA-6.6** Restauração reaplica as exclusões.
+    - Aceite: o `restore.sh`, depois de restaurar, roda o `erase` de cada serviço e do provedor para cada id do
+      arquivo de exclusões; o arquivo fica fora dos bancos e é citado no README de backup; o ensaio de restauração
+      no CI cobre (exclui uma pessoa depois do backup, restaura e confere que ela não volta).
+    - Estimativa: 2 · Dependências: BETA-6.2 a BETA-6.5
+  - 🔵 **BETA-6.7** SPA: "Excluir minha conta".
+    - Aceite:
+      - botão perto de "Segurança"; a tela diz o que some, que é na hora e sem volta, que os backups guardam por até
+        5 semanas, e oferece as exportações antes;
+      - pede o login novo (`prompt=login`), chama `transactions` e `accounts` e leva à página do provedor; uma falha
+        no meio deixa tentar de novo;
+      - termina numa página de "conta excluída";
+      - E2E: uma pessoa nova com dados exclui a conta, não consegue mais entrar e o e-mail chega no Mailpit.
+    - Estimativa: 5 · Dependências: BETA-6.2 a BETA-6.5
 - 🔵 **BETA-7** Monitoramento mínimo do servidor.
   - Aceite: aviso por e-mail quando um serviço deixa de responder à saúde ou o disco passa de 80%.
   - Estimativa: 3 · **Should** · Dependências: BETA-3, BETA-4
 
 **Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.
-**Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (8 pts).
+**Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (26 pts; o BETA-6 foi
+refinado em 2026-12-03 de 5 para 23 pts).
 
 **Precisa do dono do produto (para BETA-3 e BETA-4):** o servidor (sugestão: 2 vCPU e 4 GB de RAM), o domínio e os
 subdomínios (sugestão: `app.` para a SPA e a API, `auth.` para o provedor), o provedor de SMTP com o remetente e a
