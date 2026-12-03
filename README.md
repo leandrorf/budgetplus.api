@@ -222,6 +222,16 @@ Restaurar um só (`restore.sh transactions`) existe para quem sabe o porquê.
 ou `rclone` diário depois do horário do backup. Guarde também o `.env` (senhas e as chaves do provedor de identidade)
 num lugar seguro: sem as chaves, os dados voltam, mas as sessões e os refresh tokens antigos não.
 
+**Contas excluídas ([ADR-0031](docs/adr/0031-excluir-minha-conta.md)):** o provedor grava em
+`backups/erasures/erased-users.log` uma linha por conta excluída (o id e a data, sem e-mail). A retenção não mexe
+nessa pasta, e ela vai junto na cópia para fora do servidor. Um backup feito antes de uma exclusão traz a conta de
+volta: depois de restaurar, reaplique as exclusões. Até o BETA-6.6 automatizar isso no `restore.sh`, o provedor faz a
+parte dele à mão:
+
+```bash
+cut -d' ' -f1 backups/erasures/erased-users.log | xargs -r -n1 docker compose run --rm identity erase
+```
+
 O ensaio de restauração (`infra/backup/ci-restore-test.sh`, workflow `Backup`, só sob demanda até o produto ser
 validado: Actions → Backup → Run workflow) cria dados com o smoke test, faz o backup, apaga os volumes, restaura,
 confere as mesmas contagens nos quatro bancos e roda o smoke test de novo com o usuário restaurado.

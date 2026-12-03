@@ -70,7 +70,7 @@ services:
       - expense-net
 
   identity:
-    image: ghcr.io/leandrorf/lrf.auth.api:1.5.0
+    image: ghcr.io/leandrorf/lrf.auth.api:1.6.0
     container_name: expense-identity
     restart: unless-stopped
     depends_on:
@@ -102,8 +102,12 @@ services:
       Smtp__User: ${SMTP_USER:-}
       Smtp__Password: ${SMTP_PASSWORD:-}
       Smtp__UseTls: ${SMTP_USE_TLS:-true}
+      # BETA-6 (ADR-0031): cada conta excluida vira uma linha (id e data, sem e-mail) neste arquivo, dentro da pasta
+      # dos backups para ir junto na copia para fora do servidor. Restaurar um backup reaplica estas exclusoes.
+      Erasure__LogPath: /erasures/erased-users.log
     volumes:
       - ./infra/identity/appsettings.Production.json:/app/appsettings.Production.json:ro
+      - ${BACKUP_DIR:-./backups}/erasures:/erasures
     networks:
       - expense-net
 
