@@ -225,12 +225,17 @@ num lugar seguro: sem as chaves, os dados voltam, mas as sessões e os refresh t
 **Contas excluídas ([ADR-0031](docs/adr/0031-excluir-minha-conta.md)):** o provedor grava em
 `backups/erasures/erased-users.log` uma linha por conta excluída (o id e a data, sem e-mail). A retenção não mexe
 nessa pasta, e ela vai junto na cópia para fora do servidor. Um backup feito antes de uma exclusão traz a conta de
-volta: depois de restaurar, reaplique as exclusões. Até o BETA-6.6 automatizar isso no `restore.sh`, o provedor faz a
-parte dele à mão:
+volta: depois de restaurar, reaplique as exclusões. Até o BETA-6.6 automatizar isso no `restore.sh`, rode à mão o
+comando `erase <id>` de cada serviço (apaga os dados da pessoa e termina, sem subir o servidor):
 
 ```bash
-cut -d' ' -f1 backups/erasures/erased-users.log | xargs -r -n1 docker compose run --rm identity erase
+for service in transactions reporting identity; do
+  cut -d' ' -f1 backups/erasures/erased-users.log | xargs -r -n1 docker compose run --rm "$service" erase
+done
 ```
+
+No uso normal o `reporting` não precisa do comando: o `DELETE /transactions/me` grava o evento `UserDataErased` no
+log, e o reporting apaga a pessoa ao ler o evento.
 
 O ensaio de restauração (`infra/backup/ci-restore-test.sh`, workflow `Backup`, só sob demanda até o produto ser
 validado: Actions → Backup → Run workflow) cria dados com o smoke test, faz o backup, apaga os volumes, restaura,

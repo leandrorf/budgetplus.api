@@ -42,6 +42,9 @@ public static class FeedEventTypes
     public const string TransferDeleted = "TransferDeleted";
     public const string TransferUpdated = "TransferUpdated";
 
+    /// <summary>BETA-6 (ADR-0031): a pessoa excluiu a conta; tudo dela sai da projecao e do que ela cadastrou aqui.</summary>
+    public const string UserDataErased = "UserDataErased";
+
     /// <summary>Versao mais nova que o reporting le de cada tipo; as anteriores continuam valendo.</summary>
     public static int SupportedVersionOf(string eventType) => eventType switch
     {
@@ -51,6 +54,9 @@ public static class FeedEventTypes
         _ => 1,
     };
 }
+
+/// <summary>Payload v1 do <c>UserDataErased</c>: so o dono.</summary>
+public sealed record UserDataErasedV1(Guid OwnerUserId);
 
 /// <summary>Payload v1 do <c>TransactionRegistered</c>.</summary>
 public sealed record TransactionRegisteredV1(

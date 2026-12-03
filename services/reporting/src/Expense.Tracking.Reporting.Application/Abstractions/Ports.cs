@@ -118,6 +118,12 @@ public interface IProjectionStore
 
     void RemoveRecurrenceOccurrence(ProjectedRecurrenceOccurrence occurrence);
 
+    /// <summary>
+    /// BETA-6 (ADR-0031): remove tudo da pessoa no reporting (projecao e o que ela cadastrou aqui), inclusive o que
+    /// entrou no lote atual; grava junto com o checkpoint.
+    /// </summary>
+    Task EraseOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken);
+
     void SetCheckpoint(long sequence);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);

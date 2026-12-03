@@ -154,6 +154,11 @@ public sealed class ProjectionProcessor(IEventFeedClient feed, IProjectionStore 
                 await ApplyOccurrenceReopenedAsync(Read<RecurrenceOccurrenceReopenedV1>(feedEvent), cancellationToken);
                 return true;
 
+            case FeedEventTypes.UserDataErased:
+                EnsureSupported(feedEvent);
+                await store.EraseOwnerAsync(Read<UserDataErasedV1>(feedEvent).OwnerUserId, cancellationToken);
+                return true;
+
             default:
                 // Tipo novo que o reporting ainda nao usa: nao afeta a projecao.
                 return false;

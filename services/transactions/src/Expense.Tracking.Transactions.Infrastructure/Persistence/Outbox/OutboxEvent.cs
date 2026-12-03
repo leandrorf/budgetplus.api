@@ -2,7 +2,8 @@ namespace Expense.Tracking.Transactions.Infrastructure.Persistence.Outbox;
 
 /// <summary>
 /// EVT-1: linha do outbox. A tabela e um <b>log de eventos retido</b> (ADR-0001): nada e apagado
-/// depois de lido, para que consumidores possam reconstruir projecoes desde a sequencia 0.
+/// depois de lido, para que consumidores possam reconstruir projecoes desde a sequencia 0. A excecao e a
+/// exclusao da conta (BETA-6, ADR-0031): os eventos da pessoa saem, e fica um <c>UserDataErased</c>.
 /// </summary>
 public sealed class OutboxEvent
 {

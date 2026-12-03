@@ -54,6 +54,9 @@ internal sealed class ProjectionStore(ReportingDbContext dbContext) : IProjectio
         dbContext.Recurrences.Remove(recurrence);
     }
 
+    public Task EraseOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
+        UserDataEraser.RemoveAllOfAsync(dbContext, ownerUserId, cancellationToken);
+
     public async Task<ProjectedRecurrenceOccurrence?> FindRecurrenceOccurrenceAsync(
         Guid recurrenceId, string period, CancellationToken cancellationToken) =>
         await dbContext.RecurrenceOccurrences.FindAsync([recurrenceId, period], cancellationToken);
