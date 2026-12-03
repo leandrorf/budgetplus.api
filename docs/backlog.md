@@ -4550,8 +4550,10 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     - Feito: o evento apaga, no mesmo commit do checkpoint, toda tabela com `OwnerUserId` (inclusive o que entrou no
       mesmo lote); sem a configuração de lembretes, os e-mails param. O `erase <id>` faz o mesmo sem o feed.
     - Estimativa: 3 · Dependências: BETA-6.3
-  - 🔵 **BETA-6.5** `accounts`: apagar contas, cartões e ciclos da pessoa.
+  - ✅ **BETA-6.5** `accounts`: apagar contas, cartões e ciclos da pessoa.
     - Aceite: `DELETE /accounts/me` (204, idempotente) só com login recente; comando `erase <id>`.
+    - Feito: o mesmo desenho do `transactions` (toda tabela com `OwnerUserId`, pelo modelo do EF; os ciclos saem com o
+      cartão), sem evento: ninguém lê do `accounts` o que foi apagado. Teste que falha se uma tabela nova ficar fora.
     - Estimativa: 2 · Dependências: BETA-6.2 (`auth_time`)
   - 🔵 **BETA-6.6** Restauração reaplica as exclusões.
     - Aceite: o `restore.sh`, depois de restaurar, roda o `erase` de cada serviço e do provedor para cada id do

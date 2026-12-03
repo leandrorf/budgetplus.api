@@ -20,6 +20,9 @@ public sealed class TestAuthHandler(
     public const string SubHeader = "X-Test-Sub";
     public const string ScopeHeader = "X-Test-Scope";
 
+    /// <summary>BETA-6: hora do login (segundos Unix) que vai como a claim <c>auth_time</c>; sem o cabecalho, nao vai.</summary>
+    public const string AuthTimeHeader = "X-Test-Auth-Time";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(SubHeader, out var sub) || string.IsNullOrWhiteSpace(sub))
@@ -31,11 +34,15 @@ public sealed class TestAuthHandler(
             ? s.ToString()
             : "expenses.read expenses.write";
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("sub", sub.ToString()),
-            new Claim("scope", scope),
+            new("sub", sub.ToString()),
+            new("scope", scope),
         };
+        if (Request.Headers.TryGetValue(AuthTimeHeader, out var authTime) && !string.IsNullOrWhiteSpace(authTime))
+        {
+            claims.Add(new Claim("auth_time", authTime.ToString(), ClaimValueTypes.Integer64));
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName, "sub", roleType: null);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);

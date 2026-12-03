@@ -43,6 +43,10 @@ public static class DependencyInjection
         services.AddScoped<EditCreditCardHandler>();
         services.AddScoped<RemoveCreditCardCycleHandler>();
 
+        // BETA-6 (ADR-0031): excluir os dados da pessoa.
+        services.AddScoped<Application.Users.IUserDataEraser, UserDataEraser>();
+        services.AddScoped<Application.Users.EraseUserDataHandler>();
+
         if (!services.Any(d => d.ServiceType == typeof(TimeProvider)))
         {
             services.AddSingleton(TimeProvider.System);

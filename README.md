@@ -229,7 +229,7 @@ volta: depois de restaurar, reaplique as exclusões. Até o BETA-6.6 automatizar
 comando `erase <id>` de cada serviço (apaga os dados da pessoa e termina, sem subir o servidor):
 
 ```bash
-for service in transactions reporting identity; do
+for service in transactions accounts reporting identity; do
   cut -d' ' -f1 backups/erasures/erased-users.log | xargs -r -n1 docker compose run --rm "$service" erase
 done
 ```

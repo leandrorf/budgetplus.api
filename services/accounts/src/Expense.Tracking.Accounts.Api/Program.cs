@@ -4,6 +4,9 @@ using Expense.Tracking.Accounts.Infrastructure;
 using Expense.Tracking.Accounts.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
+// BETA-6 (ADR-0031): "erase <id>" apaga os dados de uma pessoa e termina, sem subir o servidor.
+var eraseOwnerId = EraseCommand.Parse(ref args);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddStructuredLogging();
 builder.AddTelemetry();
@@ -28,6 +31,12 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (eraseOwnerId is not null)
+{
+    await InitializeDatabaseAsync(app);
+    return await EraseCommand.RunAsync(app.Services, eraseOwnerId, Console.Out);
+}
+
 app.UseCorrelationId();
 
 if (app.Environment.IsDevelopment())
@@ -44,10 +53,12 @@ app.MapAccountsEndpoints();
 app.MapCreditCardsEndpoints();
 app.MapPaymentMethodsEndpoints();
 app.MapInternalEndpoints();
+app.MapUserDataEndpoints();
 
 await InitializeDatabaseAsync(app);
 
 app.Run();
+return 0;
 
 static async Task InitializeDatabaseAsync(WebApplication app)
 {
