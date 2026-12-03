@@ -4555,10 +4555,14 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     - Feito: o mesmo desenho do `transactions` (toda tabela com `OwnerUserId`, pelo modelo do EF; os ciclos saem com o
       cartão), sem evento: ninguém lê do `accounts` o que foi apagado. Teste que falha se uma tabela nova ficar fora.
     - Estimativa: 2 · Dependências: BETA-6.2 (`auth_time`)
-  - 🔵 **BETA-6.6** Restauração reaplica as exclusões.
+  - ✅ **BETA-6.6** Restauração reaplica as exclusões.
     - Aceite: o `restore.sh`, depois de restaurar, roda o `erase` de cada serviço e do provedor para cada id do
       arquivo de exclusões; o arquivo fica fora dos bancos e é citado no README de backup; o ensaio de restauração
       no CI cobre (exclui uma pessoa depois do backup, restaura e confere que ela não volta).
+    - Feito: o `restore.sh` reaplica o `erase` de cada serviço restaurado antes de subi-los (`ERASURE_LOG` troca o
+      arquivo). O ensaio cria uma pessoa com dados nos quatro bancos antes do backup e a exclui depois, pelo caminho
+      real (`DELETE /api/transactions/me` e `/api/accounts/me`, depois a página `/account/delete` do provedor); depois
+      da restauração, as contagens são as de depois da exclusão e a pessoa não tem linha em banco nenhum.
     - Estimativa: 2 · Dependências: BETA-6.2 a BETA-6.5
   - 🔵 **BETA-6.7** SPA: "Excluir minha conta".
     - Aceite:

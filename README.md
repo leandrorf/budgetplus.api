@@ -225,21 +225,19 @@ num lugar seguro: sem as chaves, os dados voltam, mas as sessões e os refresh t
 **Contas excluídas ([ADR-0031](docs/adr/0031-excluir-minha-conta.md)):** o provedor grava em
 `backups/erasures/erased-users.log` uma linha por conta excluída (o id e a data, sem e-mail). A retenção não mexe
 nessa pasta, e ela vai junto na cópia para fora do servidor. Um backup feito antes de uma exclusão traz a conta de
-volta: depois de restaurar, reaplique as exclusões. Até o BETA-6.6 automatizar isso no `restore.sh`, rode à mão o
-comando `erase <id>` de cada serviço (apaga os dados da pessoa e termina, sem subir o servidor):
-
-```bash
-for service in transactions accounts reporting identity; do
-  cut -d' ' -f1 backups/erasures/erased-users.log | xargs -r -n1 docker compose run --rm "$service" erase
-done
-```
+volta. Por isso o `restore.sh`, depois de restaurar os bancos e antes de subir os serviços, roda o comando
+`erase <id>` de cada serviço restaurado para cada id do arquivo (um container por id e serviço, que apaga os dados da
+pessoa e termina). O `erase` é idempotente e não registra de novo. Se ele falhar, o script para com os serviços parados;
+corrija e rode de novo. Outro arquivo: `ERASURE_LOG=/caminho/erased-users.log infra/backup/restore.sh`.
 
 No uso normal o `reporting` não precisa do comando: o `DELETE /transactions/me` grava o evento `UserDataErased` no
 log, e o reporting apaga a pessoa ao ler o evento.
 
 O ensaio de restauração (`infra/backup/ci-restore-test.sh`, workflow `Backup`, só sob demanda até o produto ser
 validado: Actions → Backup → Run workflow) cria dados com o smoke test, faz o backup, apaga os volumes, restaura,
-confere as mesmas contagens nos quatro bancos e roda o smoke test de novo com o usuário restaurado.
+confere as mesmas contagens nos quatro bancos e roda o smoke test de novo com o usuário restaurado. Também exclui uma
+pessoa de ensaio depois do backup (`build/erasure-rehearsal.mjs`, pelas APIs e pela página do provedor) e confere que
+ela não volta com a restauração.
 
 ## Identity (lrf.auth.api, repositório próprio)
 
