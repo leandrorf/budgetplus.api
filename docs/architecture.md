@@ -23,7 +23,7 @@ Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagon
 
 | Serviço        | Responsabilidade                                                        | Status        |
 |----------------|-------------------------------------------------------------------------|---------------|
-| `identity`     | Provedor OAuth2/OIDC genérico ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), repositório próprio) | ✅ imagem `1.2.0` |
+| `identity`     | Provedor OAuth2/OIDC genérico ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), repositório próprio) | ✅ imagem `1.5.0` |
 | `accounts`     | Contas (PF/PJ), cartões de crédito, catálogo de meios de pagamento        | ✅ implementado |
 | `transactions` | Lançamentos de gastos (crédito, Pix, dinheiro, boleto), categorização    | ✅ implementado |
 | `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | ✅ implementado |
@@ -31,7 +31,7 @@ Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagon
 
 Frontend: SPA React + TS no repositório [budgetplus.web](https://github.com/leandrorf/budgetplus.web) (ADR-0029),
 consumida pela imagem `ghcr.io/leandrorf/budgetplus.web` com versão fixada — ✅ login OAuth2 + PKCE **e** telas de
-resumo, lançamentos, orçamentos, contas e cartões (consome as APIs pelo gateway).
+resumo, lançamentos, orçamentos, contas, cartões e cadastro de categorias, subcategorias e "para quem" (consome as APIs pelo gateway).
 
 ## Arquitetura hexagonal (ports & adapters)
 
