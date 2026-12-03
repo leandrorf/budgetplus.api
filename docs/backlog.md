@@ -4495,10 +4495,16 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
     alertas de orçamento e lembretes); remetente do domínio; um envio de verdade conferido no servidor.
   - Estimativa: 2 · **Must** · Dependências: BETA-3
-- 🔵 **BETA-5** Guia do testador e versão visível.
+- 🟡 **BETA-5** Guia do testador e versão visível.
   - Aceite: guia curto com o que testar (importar extrato e fatura, regras, faturas, orçamentos, metas), as
     limitações conhecidas e como mandar feedback; a SPA mostra a versão (no rodapé ou no menu) para cada relato
     dizer em qual versão aconteceu.
+  - Feito até aqui: versão visível no `budgetplus.web` 1.2.1 ([PR #4](https://github.com/leandrorf/budgetplus.web/pull/4),
+    tag `v1.2.1`): o `package.json` é a fonte da versão, gravada no build pelo Vite; aparece na ajuda de cada tela
+    ("BudgetPlus versão X.Y.Z") e no nome do app no cabeçalho; o release reprova tag diferente do `package.json`; E2E
+    no guia de uso. Junto, o nome "BudgetPlus" no lugar de "Expense Tracking" na SPA, nos e-mails do `reporting` e no
+    provedor (#5; os ids `expense-tracking-*` ficam). Compose com a SPA 1.2.1 (#6). **Falta:** o guia do testador
+    (espera o dono do produto escolher o canal de feedback: e-mail, formulário ou issue).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🔵 **BETA-6** Excluir minha conta e meus dados.
   - Aceite: a pessoa pede a exclusão confirmando a senha; somem a conta no provedor e os dados dela em accounts,
