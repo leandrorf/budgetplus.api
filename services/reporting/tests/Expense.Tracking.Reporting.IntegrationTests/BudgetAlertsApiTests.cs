@@ -130,7 +130,7 @@ public sealed partial class BudgetAlertsApiTests(InvoicesApiFactory factory) : I
     }
 
     private IReadOnlyList<Application.Reminders.EmailMessage> AlertsTo(string address) =>
-        _factory.Emails.To(address).Where(m => m.Subject.StartsWith("Expense Tracking: ", StringComparison.Ordinal)
+        _factory.Emails.To(address).Where(m => m.Subject.StartsWith("BudgetPlus: ", StringComparison.Ordinal)
             && m.Subject.Contains("orçamento", StringComparison.Ordinal)).ToList();
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed partial class BudgetAlertsApiTests(InvoicesApiFactory factory) : I
         await RunAlertsAsync();
 
         var alert = Assert.Single(AlertsTo(address));
-        Assert.Equal("Expense Tracking: orçamento de Mercado (PF) estourou", alert.Subject);
+        Assert.Equal("BudgetPlus: orçamento de Mercado (PF) estourou", alert.Subject);
         Assert.Contains("Mercado (PF): estourou, R$ 1.100,00 de R$ 1.000,00 (110%)", alert.TextBody);
         Assert.DoesNotContain("Lazer", alert.TextBody);
         Assert.DoesNotContain("Saude", alert.TextBody);
@@ -185,7 +185,7 @@ public sealed partial class BudgetAlertsApiTests(InvoicesApiFactory factory) : I
         await RunAlertsAsync();
 
         var alert = Assert.Single(AlertsTo(address));
-        Assert.Equal("Expense Tracking: 2 orçamentos pedem atenção", alert.Subject);
+        Assert.Equal("BudgetPlus: 2 orçamentos pedem atenção", alert.Subject);
         Assert.Contains("Mercado (PF): em atenção, R$ 850,00 de R$ 1.000,00 (85%)", alert.TextBody);
         Assert.Contains("Lazer (PF): estourou", alert.TextBody);
 

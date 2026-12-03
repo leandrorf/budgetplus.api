@@ -156,14 +156,14 @@ public sealed partial class ReminderEmailApiTests(InvoicesApiFactory factory) : 
         await RunDigestAsync();
         var second = await RunDigestAsync();
 
-        var digest = _factory.Emails.To(due.Address).Single(m => m.Subject.StartsWith("Expense Tracking:", StringComparison.Ordinal));
-        Assert.Equal("Expense Tracking: 2 avisos de vencimento", digest.Subject);
+        var digest = _factory.Emails.To(due.Address).Single(m => m.Subject.StartsWith("BudgetPlus:", StringComparison.Ordinal));
+        Assert.Equal("BudgetPlus: 2 avisos de vencimento", digest.Subject);
         Assert.Contains("Aluguel: vence em 23/11", digest.TextBody);
         Assert.Contains("Fatura Cartao teste •••• 4242: vence em 23/11, falta R$", digest.TextBody);
         Assert.Contains("http://app.test/", digest.TextBody);
         Assert.Equal(0, second);
         Assert.All(new[] { otherHour, unconfirmed, nothingToSay }, u =>
-            Assert.DoesNotContain(_factory.Emails.To(u.Address), m => m.Subject.StartsWith("Expense Tracking:", StringComparison.Ordinal)));
+            Assert.DoesNotContain(_factory.Emails.To(u.Address), m => m.Subject.StartsWith("BudgetPlus:", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed partial class ReminderEmailApiTests(InvoicesApiFactory factory) : 
 
         await RunDigestAsync();
 
-        var digest = _factory.Emails.To(address).Single(m => m.Subject.StartsWith("Expense Tracking:", StringComparison.Ordinal));
+        var digest = _factory.Emails.To(address).Single(m => m.Subject.StartsWith("BudgetPlus:", StringComparison.Ordinal));
         Assert.Contains("Reserva ligada: atrasado, precisa de R$", digest.TextBody);
         Assert.Contains("1.333,33 por mês até 01/2027", digest.TextBody);
     }
