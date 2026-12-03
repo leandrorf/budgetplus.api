@@ -202,6 +202,10 @@ public sealed class FakeEventFeed : IEventFeedClient
         }
     }
 
+    /// <summary>BETA-6: a pessoa excluiu a conta (<c>UserDataErased</c> v1).</summary>
+    public FeedEvent UserDataErased(Guid ownerUserId) =>
+        Append(FeedEventTypes.UserDataErased, ownerUserId, ownerUserId, new { ownerUserId });
+
     /// <summary>Os payloads deste fake tem o formato v1 de cada evento.</summary>
     private FeedEvent Append(string type, Guid aggregateId, Guid ownerUserId, object payload, int version = 1)
     {

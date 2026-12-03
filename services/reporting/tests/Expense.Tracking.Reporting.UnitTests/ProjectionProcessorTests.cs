@@ -107,6 +107,26 @@ public sealed class ProjectionProcessorTests
         });
 
     [Fact]
+    public async Task UserDataErased_ErasesTheOwner_InTheSameCommitAsTheCheckpoint()
+    {
+        var feed = new Feed();
+        var store = new Store();
+        var owner = Guid.NewGuid();
+        feed.Raw(FeedEventTypes.UserDataErased, 1, new { ownerUserId = owner });
+
+        var result = await Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+
+        Assert.Equal((1, 0), (result.Applied, result.Skipped));
+        Assert.Equal([owner], store.ErasedOwners);
+        Assert.Equal(1, store.CheckpointAtSave);
+        await Assert.ThrowsAsync<UnsupportedEventVersionException>(() =>
+        {
+            feed.Raw(FeedEventTypes.UserDataErased, 2, new { ownerUserId = owner });
+            return Processor(feed, store).ProcessNextBatchAsync(CancellationToken.None);
+        });
+    }
+
+    [Fact]
     public async Task UnknownEventType_IsSkipped_AndTheCheckpointStillAdvances()
     {
         var feed = new Feed();
@@ -785,6 +805,14 @@ public sealed class ProjectionProcessorTests
 
         public void RemoveRecurrenceOccurrence(ProjectedRecurrenceOccurrence occurrence) =>
             Occurrences.Remove((occurrence.RecurrenceId, occurrence.Period));
+
+        public List<Guid> ErasedOwners { get; } = [];
+
+        public Task EraseOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken)
+        {
+            ErasedOwners.Add(ownerUserId);
+            return Task.CompletedTask;
+        }
 
         public void SetCheckpoint(long sequence) => _pendingCheckpoint = sequence;
 

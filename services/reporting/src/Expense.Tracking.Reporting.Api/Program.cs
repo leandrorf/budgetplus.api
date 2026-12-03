@@ -4,6 +4,9 @@ using Expense.Tracking.Reporting.Infrastructure;
 using Expense.Tracking.Reporting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
+// BETA-6 (ADR-0031): "erase <id>" apaga os dados de uma pessoa e termina, sem subir o servidor nem os workers.
+var eraseOwnerId = EraseCommand.Parse(ref args);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddStructuredLogging();
 builder.AddTelemetry();
@@ -16,7 +19,7 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 
 // EVT-2/EVT-3: projecao alimentada pelo feed de eventos do transactions (ADR-0001); o resumo le dela.
 builder.Services.AddReportingInfrastructure(builder.Configuration);
-if (builder.Configuration.GetValue("Projection:Enabled", true))
+if (eraseOwnerId is null && builder.Configuration.GetValue("Projection:Enabled", true))
 {
     builder.Services.AddHostedService<ProjectionWorker>();
     // NTF-8: resumo diario de avisos por e-mail.
@@ -41,6 +44,12 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+if (eraseOwnerId is not null)
+{
+    await InitializeDatabaseAsync(app);
+    return await EraseCommand.RunAsync(app.Services, eraseOwnerId, Console.Out);
+}
 
 // Servico dependente fora do ar vira 503 com ProblemDetails (DependencyFailureHandler).
 app.UseExceptionHandler();
@@ -69,6 +78,7 @@ app.MapCategoriesEndpoints();
 await InitializeDatabaseAsync(app);
 
 app.Run();
+return 0;
 
 static async Task InitializeDatabaseAsync(WebApplication app)
 {

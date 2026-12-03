@@ -6,6 +6,9 @@ using Expense.Tracking.Transactions.Infrastructure.Persistence;
 using Expense.Tracking.Transactions.Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 
+// BETA-6 (ADR-0031): "erase <id>" apaga os dados de uma pessoa e termina, sem subir o servidor nem os workers.
+var eraseOwnerId = EraseCommand.Parse(ref args);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddStructuredLogging();
 builder.AddTelemetry();
@@ -18,17 +21,17 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 
 builder.Services.AddTransactionsInfrastructure(builder.Configuration);
 // EVT-4: completa o escopo PF/PJ dos eventos de lancamentos anteriores ao outbox.
-if (builder.Configuration.GetValue(DependencyInjection.LegacyScopeBackfillEnabledKey, true))
+if (eraseOwnerId is null && builder.Configuration.GetValue(DependencyInjection.LegacyScopeBackfillEnabledKey, true))
 {
     builder.Services.AddHostedService<AccountScopeBackfillWorker>();
 }
 // IMP-4: apaga lotes de importacao pendentes vencidos (ADR-0004, decisao 2).
-if (builder.Configuration.GetValue(ImportBatchCleanupWorker.EnabledKey, true))
+if (eraseOwnerId is null && builder.Configuration.GetValue(ImportBatchCleanupWorker.EnabledKey, true))
 {
     builder.Services.AddHostedService<ImportBatchCleanupWorker>();
 }
 // RJT-6: indices oficiais do Banco Central; padrao desligado (unica saida do sistema para a internet).
-if (builder.Configuration.GetValue(IndexFetchWorker.EnabledKey, false))
+if (eraseOwnerId is null && builder.Configuration.GetValue(IndexFetchWorker.EnabledKey, false))
 {
     builder.Services.AddHostedService<IndexFetchWorker>();
 }
@@ -48,6 +51,12 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+if (eraseOwnerId is not null)
+{
+    await InitializeDatabaseAsync(app);
+    return await EraseCommand.RunAsync(app.Services, eraseOwnerId, Console.Out);
+}
 
 // Servico dependente fora do ar vira 503 com ProblemDetails (DependencyFailureHandler).
 app.UseExceptionHandler();
@@ -73,10 +82,12 @@ app.MapCategoryRulesEndpoints();
 app.MapCatalogEndpoints();
 app.MapRecurrencesEndpoints();
 app.MapAccountingExportEndpoints();
+app.MapUserDataEndpoints();
 
 await InitializeDatabaseAsync(app);
 
 app.Run();
+return 0;
 
 static async Task InitializeDatabaseAsync(WebApplication app)
 {

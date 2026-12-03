@@ -36,6 +36,10 @@ public static class DependencyInjection
         services.AddScoped<Application.History.ListDeletedTransactionsHandler>();
         services.AddScoped<Application.History.RestoreTransactionHandler>();
 
+        // BETA-6 (ADR-0031): apagar tudo da pessoa e avisar o reporting pelo log.
+        services.AddScoped<Application.Users.IUserDataEraser, UserDataEraser>();
+        services.AddScoped<Application.Users.EraseUserDataHandler>();
+
         // CAD-2 e CAD-3 (ADR-0030): cadastro de categorias e pessoas.
         services.AddScoped<Application.Catalog.ICatalogCategoryRepository, CatalogCategoryRepository>();
         services.AddScoped<Application.Catalog.IPersonRepository, PersonRepository>();

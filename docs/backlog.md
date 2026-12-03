@@ -4517,7 +4517,7 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     Dependências: BETA-3 para o e-mail de verdade (local, o Mailpit basta).
   - ✅ **BETA-6.1** ADR: excluir minha conta. → [ADR-0031](adr/0031-excluir-minha-conta.md).
     - Estimativa: 1
-  - 🔵 **BETA-6.2** Provedor: exclusão do próprio login (`lrf.auth.api` 1.6.0).
+  - ✅ **BETA-6.2** Provedor: exclusão do próprio login (`lrf.auth.api` 1.6.0).
     - Aceite:
       - `auth_time` no token de acesso;
       - página `/account/delete`: exige login de no máximo 10 minutos (senão manda entrar de novo), pede a
@@ -4527,8 +4527,10 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
       - id e data da exclusão no arquivo `Erasure:LogPath`, quando configurado;
       - comando `erase <id>`, que roda a mesma exclusão e termina;
       - testes, README, tag `v1.6.0` e a imagem nova nos composes.
+    - Feito: [lrf.auth.api #31](https://github.com/leandrorf/lrf.auth.api/pull/31) (tag `v1.6.0`) e os composes
+      com o provedor 1.6.0 e o arquivo de exclusões (#9); E2E da SPA com o provedor 1.6.0 passou (61/61).
     - Estimativa: 5
-  - 🔵 **BETA-6.3** `transactions`: apagar tudo da pessoa e avisar o reporting.
+  - ✅ **BETA-6.3** `transactions`: apagar tudo da pessoa e avisar o reporting.
     - Aceite:
       - `DELETE /transactions/me` (204, idempotente) só com login recente; sem ele, `403`
         `auth.recent_login_required`;
@@ -4536,11 +4538,17 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
         evento `UserDataErased` v1 (só o `OwnerUserId`);
       - os dados de outra pessoa não mudam; comando `erase <id>`;
       - teste que falha se uma tabela nova com dono ficar fora da exclusão.
+    - Feito junto com o BETA-6.4 (o reporting pulava tipos de evento desconhecidos e avançava o checkpoint; sozinho,
+      o 6.3 faria o reporting nunca apagar). As tabelas com dono saem do modelo do EF (toda tabela com `OwnerUserId`);
+      as sem dono precisam estar declaradas como globais ou filhas (linhas da importação). Repetir a exclusão apaga o
+      `UserDataErased` anterior junto e grava outro.
     - Estimativa: 5 · Dependências: BETA-6.2 (`auth_time`)
-  - 🔵 **BETA-6.4** `reporting`: apagar a pessoa ao ler o `UserDataErased`.
+  - ✅ **BETA-6.4** `reporting`: apagar a pessoa ao ler o `UserDataErased`.
     - Aceite: ao ler o evento, apaga a projeção e o que a pessoa escreveu (orçamentos, metas, objetivos, lembretes,
       IR) e para os e-mails dela; idempotente; o feed com buracos na sequência segue lendo; comando `erase <id>`;
       teste que falha se uma tabela nova com dono ficar fora.
+    - Feito: o evento apaga, no mesmo commit do checkpoint, toda tabela com `OwnerUserId` (inclusive o que entrou no
+      mesmo lote); sem a configuração de lembretes, os e-mails param. O `erase <id>` faz o mesmo sem o feed.
     - Estimativa: 3 · Dependências: BETA-6.3
   - 🔵 **BETA-6.5** `accounts`: apagar contas, cartões e ciclos da pessoa.
     - Aceite: `DELETE /accounts/me` (204, idempotente) só com login recente; comando `erase <id>`.
