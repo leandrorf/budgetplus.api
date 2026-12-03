@@ -92,6 +92,8 @@ services:
       ForwardedHeaders__KnownNetworks__0: ${DOCKER_SUBNET:-172.30.0.0/24}
       Bootstrap__Clients__expense-tracking-spa__RedirectUris__0: https://${APP_DOMAIN}/callback
       Bootstrap__Clients__expense-tracking-spa__PostLogoutRedirectUris__0: https://${APP_DOMAIN}/
+      # BETA-6 (ADR-0031): o provedor volta para esta tela da SPA depois de excluir a conta.
+      Bootstrap__Clients__expense-tracking-spa__PostLogoutRedirectUris__1: https://${APP_DOMAIN}/account-deleted
       Bootstrap__Clients__expense-tracking-service__Secret: ${SERVICE_CLIENT_SECRET:?defina SERVICE_CLIENT_SECRET (32 caracteres ou mais)}
       # BETA-2: cadastro so por convite. Vazio deixaria o cadastro aberto a qualquer um: obrigatorio aqui.
       Registration__AllowedEmails: ${AUTH_ALLOWED_EMAILS:?defina AUTH_ALLOWED_EMAILS (e-mails dos testadores, separados por virgula)}
