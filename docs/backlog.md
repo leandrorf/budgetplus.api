@@ -4506,7 +4506,7 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     provedor (#5; os ids `expense-tracking-*` ficam). Compose com a SPA 1.2.1 (#6). **Falta:** o guia do testador
     (espera o dono do produto escolher o canal de feedback: e-mail, formulário ou issue).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
-- 🟡 **BETA-6** Excluir minha conta e meus dados. → [ADR-0031](adr/0031-excluir-minha-conta.md).
+- 🟢 **BETA-6** Excluir minha conta e meus dados. → [ADR-0031](adr/0031-excluir-minha-conta.md).
   - Aceite: a pessoa pede a exclusão confirmando a identidade; somem a conta no provedor e os dados dela em accounts,
     transactions e reporting; um e-mail confirma. Com dados financeiros reais de terceiros, é o caminho de saída que
     a LGPD pede.
@@ -4564,7 +4564,7 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
       real (`DELETE /api/transactions/me` e `/api/accounts/me`, depois a página `/account/delete` do provedor); depois
       da restauração, as contagens são as de depois da exclusão e a pessoa não tem linha em banco nenhum.
     - Estimativa: 2 · Dependências: BETA-6.2 a BETA-6.5
-  - 🔵 **BETA-6.7** SPA: "Excluir minha conta".
+  - ✅ **BETA-6.7** SPA: "Excluir minha conta".
     - Aceite:
       - botão perto de "Segurança"; a tela diz o que some, que é na hora e sem volta, que os backups guardam por até
         5 semanas, e oferece as exportações antes;
@@ -4572,6 +4572,9 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
         no meio deixa tentar de novo;
       - termina numa página de "conta excluída";
       - E2E: uma pessoa nova com dados exclui a conta, não consegue mais entrar e o e-mail chega no Mailpit.
+    - Feito: `budgetplus.web` 1.3.0 ([PR #5](https://github.com/leandrorf/budgetplus.web/pull/5), tag `v1.3.0`),
+      botão "Excluir conta" na barra; `/account-deleted` cadastrado como volta do cliente no provedor (#13); compose
+      com a SPA 1.3.0. E2E 62/62, com o `delete-account.cy.ts`.
     - Estimativa: 5 · Dependências: BETA-6.2 a BETA-6.5
 - 🔵 **BETA-7** Monitoramento mínimo do servidor.
   - Aceite: aviso por e-mail quando um serviço deixa de responder à saúde ou o disco passa de 80%.
