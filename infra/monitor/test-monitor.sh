@@ -79,4 +79,29 @@ round disco -e MONITOR_CHECKS= -e MONITOR_DISK_MAX_PERCENT=0 -e MONITOR_FAILURES
 [ "$(mails)" = 3 ] || fail "esperava o aviso do disco"
 last_text | grep -q "disco /: uso em" || fail "o texto nao cita o disco: $(last_text)"
 
-echo "Monitor conferido: avisa na falha seguida, nao repete, avisa a volta e o disco cheio."
+backups="$work/backups"
+backup_round() { round backup -e MONITOR_CHECKS= -e MONITOR_DISK_MAX_PERCENT=100 -e MONITOR_FAILURES_BEFORE_ALERT=1 \
+  -e MONITOR_BACKUP_DIR=/backups -e MONITOR_BACKUP_MAX_AGE_HOURS=26 -v "$backups:/backups:ro"; }
+
+echo "== instalacao nova, sem backup completo ainda: nao avisa"
+mkdir -p "$backups/daily/2026-01-01_030000"   # execucao que falhou (sem OK)
+backup_round
+[ "$(mails)" = 3 ] || fail "avisou do backup logo na instalacao"
+
+echo "== o ultimo backup completo passou de 26 h: avisa, com a ultima execucao"
+mkdir -p "$backups/daily/2025-12-30_030000"
+touch -d '30 hours ago' "$backups/daily/2025-12-30_030000/OK"
+echo "2026-01-01_030000 FALHOU" >"$backups/last-run"
+backup_round
+[ "$(mails)" = 4 ] || fail "esperava o aviso do backup atrasado"
+last_text | grep -q "backup: ultimo backup completo em" || fail "o texto nao cita o backup: $(last_text)"
+last_text | grep -q "ha 30 h" || fail "o texto nao traz a idade: $(last_text)"
+last_text | grep -q "FALHOU" || fail "o texto nao traz a ultima execucao: $(last_text)"
+
+echo "== backup novo: avisa que normalizou"
+mkdir -p "$backups/daily/2026-01-02_030000" && touch "$backups/daily/2026-01-02_030000/OK"
+backup_round
+[ "$(mails)" = 5 ] || fail "esperava o e-mail de normalizado do backup"
+last_text | grep -q "backup voltou ao normal" || fail "o texto nao cita a volta do backup: $(last_text)"
+
+echo "Monitor conferido: avisa na falha seguida, nao repete, avisa a volta, o disco cheio e o backup atrasado."

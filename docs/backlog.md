@@ -4579,8 +4579,8 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
 - 🟡 **BETA-7** Monitoramento mínimo do servidor. → [ADR-0032](adr/0032-monitoramento-minimo.md).
   - Aceite: aviso por e-mail quando um serviço deixa de responder à saúde ou o disco passa de 80%.
   - Feito até aqui: serviço `monitor` no `docker-compose.prod.yml` (`curlimages/curl` com `infra/monitor/monitor.sh`).
-    A cada minuto confere a SPA e o provedor pelo Caddy, o gateway e os serviços pelo `/health/ready` e o disco da
-    raiz. Avisa depois de 3 falhas seguidas, repete a cada 6 h e avisa a volta, pelo mesmo SMTP. `MONITOR_EMAIL_TO`
+    A cada minuto confere a SPA e o provedor pelo Caddy, o gateway e os serviços pelo `/health/ready`, o disco da
+    raiz e a idade do último backup completo (mais de 26 h avisa, com o resultado da última execução). Avisa depois de 3 falhas seguidas, repete a cada 6 h e avisa a volta, pelo mesmo SMTP. `MONITOR_EMAIL_TO`
     obrigatório; `MONITOR_HEARTBEAT_URL` opcional, para o servidor inteiro fora. Testado no CI (job `monitor`, com o
     Mailpit). **Falta:** conferir um aviso de verdade no servidor, que espera o BETA-3 (instalação) e o BETA-4 (SMTP).
   - Estimativa: 3 · **Should** · Dependências: BETA-3, BETA-4
