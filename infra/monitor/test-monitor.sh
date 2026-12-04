@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# BETA-7 (ADR-0032): teste do monitor.sh na mesma imagem do servico (curlimages/curl), com o Mailpit recebendo os
+# e-mails e um servidor HTTP no papel de um servico que cai e volta. Precisa de Docker e de python3 (CI e local).
+#
+# Confere: uma falha so nao avisa (restart); a falha seguida avisa uma vez, com o servico no texto; enquanto dura, nao
+# repete; quando volta, chega o "normalizado"; e o disco acima do limite avisa.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+IMAGE="${MONITOR_IMAGE:-curlimages/curl:8.21.0}"
+MAILPIT_IMAGE="${MAILPIT_IMAGE:-axllent/mailpit:v1.33.1}"
+WEB_PORT=18080 DOWN_PORT=18081 SMTP_PORT=11025 MAILPIT_PORT=18025
+work="$(mktemp -d)"
+servers=()
+
+cleanup() {
+  for pid in "${servers[@]}"; do kill "$pid" 2>/dev/null || true; done
+  docker rm -f monitor-test-mailpit >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+fail() { echo "FALHOU: $*" >&2; exit 1; }
+
+serve() { # porta: um servidor HTTP que responde 200 em /health
+  mkdir -p "$work/www$1" && echo ok >"$work/www$1/health"
+  python3 -m http.server "$1" --bind 127.0.0.1 --directory "$work/www$1" >/dev/null 2>&1 &
+  servers+=("$!")
+  for _ in $(seq 1 50); do curl -fs -o /dev/null "http://127.0.0.1:$1/health" && return 0; sleep 0.1; done
+  fail "o servidor de teste na porta $1 nao subiu"
+}
+
+docker run -d --name monitor-test-mailpit -p "127.0.0.1:$SMTP_PORT:1025" -p "127.0.0.1:$MAILPIT_PORT:8025" "$MAILPIT_IMAGE" >/dev/null
+for _ in $(seq 1 50); do curl -fs -o /dev/null "http://127.0.0.1:$MAILPIT_PORT/api/v1/messages" && break; sleep 0.2; done
+serve "$WEB_PORT"
+
+# Uma rodada do monitor na imagem do servico, com o estado em $work/<estado> entre as rodadas.
+round() {
+  local state="$1"; shift
+  mkdir -p "$work/$state"
+  docker run --rm --network host --user "$(id -u):$(id -g)" \
+    -v "$HERE:/opt/monitor:ro" -v "$work/$state:/state" \
+    -e MONITOR_STATE_DIR=/state -e MONITOR_FAILURES_BEFORE_ALERT=2 -e MONITOR_DISK_PATHS=/ \
+    -e SMTP_HOST=127.0.0.1 -e SMTP_PORT="$SMTP_PORT" -e SMTP_USE_TLS=false \
+    -e MONITOR_EMAIL_TO=dono@example.test -e MONITOR_EMAIL_FROM=monitor@example.test -e MONITOR_SERVER_NAME=Teste \
+    "$@" "$IMAGE" sh /opt/monitor/monitor.sh once >>"$work/monitor.log" 2>&1 || { cat "$work/monitor.log"; fail "a rodada terminou com erro"; }
+}
+
+mails() { curl -fsS "http://127.0.0.1:$MAILPIT_PORT/api/v1/messages" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])'; }
+last_subject() { curl -fsS "http://127.0.0.1:$MAILPIT_PORT/api/v1/messages" | python3 -c 'import json,sys; print(json.load(sys.stdin)["messages"][0]["Subject"])'; }
+last_text() { curl -fsS "http://127.0.0.1:$MAILPIT_PORT/api/v1/message/latest" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Text"])'; }
+
+checks=(-e "MONITOR_CHECKS=web=http://127.0.0.1:$WEB_PORT/health api=http://127.0.0.1:$DOWN_PORT/health" -e MONITOR_DISK_MAX_PERCENT=100)
+
+echo "== uma falha so nao avisa"
+round servicos "${checks[@]}"
+[ "$(mails)" = 0 ] || fail "avisou na primeira falha"
+
+echo "== a segunda falha seguida avisa, com o servico no texto"
+round servicos "${checks[@]}"
+[ "$(mails)" = 1 ] || fail "esperava 1 e-mail, veio $(mails)"
+last_subject | grep -q "ALERTA" || fail "assunto sem ALERTA: $(last_subject)"
+last_text | grep -q "api: nao respondeu" || fail "o texto nao cita o servico fora: $(last_text)"
+last_text | grep -q "web" && fail "o texto cita o servico que respondeu"
+
+echo "== enquanto dura, nao repete"
+round servicos "${checks[@]}"
+[ "$(mails)" = 1 ] || fail "repetiu o aviso"
+
+echo "== quando volta, avisa que normalizou"
+serve "$DOWN_PORT"
+round servicos "${checks[@]}"
+[ "$(mails)" = 2 ] || fail "esperava o e-mail de normalizado"
+last_subject | grep -q "OK" || fail "assunto sem OK: $(last_subject)"
+last_text | grep -q "api voltou ao normal" || fail "o texto nao cita a volta: $(last_text)"
+
+echo "== disco acima do limite avisa"
+round disco -e MONITOR_CHECKS= -e MONITOR_DISK_MAX_PERCENT=0 -e MONITOR_FAILURES_BEFORE_ALERT=1
+[ "$(mails)" = 3 ] || fail "esperava o aviso do disco"
+last_text | grep -q "disco /: uso em" || fail "o texto nao cita o disco: $(last_text)"
+
+echo "Monitor conferido: avisa na falha seguida, nao repete, avisa a volta e o disco cheio."

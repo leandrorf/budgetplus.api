@@ -4576,8 +4576,13 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
       botão "Excluir conta" na barra; `/account-deleted` cadastrado como volta do cliente no provedor (#13); compose
       com a SPA 1.3.0. E2E 62/62, com o `delete-account.cy.ts`.
     - Estimativa: 5 · Dependências: BETA-6.2 a BETA-6.5
-- 🔵 **BETA-7** Monitoramento mínimo do servidor.
+- 🟡 **BETA-7** Monitoramento mínimo do servidor. → [ADR-0032](adr/0032-monitoramento-minimo.md).
   - Aceite: aviso por e-mail quando um serviço deixa de responder à saúde ou o disco passa de 80%.
+  - Feito até aqui: serviço `monitor` no `docker-compose.prod.yml` (`curlimages/curl` com `infra/monitor/monitor.sh`).
+    A cada minuto confere a SPA e o provedor pelo Caddy, o gateway e os serviços pelo `/health/ready` e o disco da
+    raiz. Avisa depois de 3 falhas seguidas, repete a cada 6 h e avisa a volta, pelo mesmo SMTP. `MONITOR_EMAIL_TO`
+    obrigatório; `MONITOR_HEARTBEAT_URL` opcional, para o servidor inteiro fora. Testado no CI (job `monitor`, com o
+    Mailpit). **Falta:** conferir um aviso de verdade no servidor, que espera o BETA-3 (instalação) e o BETA-4 (SMTP).
   - Estimativa: 3 · **Should** · Dependências: BETA-3, BETA-4
 
 **Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.

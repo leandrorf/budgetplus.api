@@ -133,3 +133,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-03 | BETA-6.5: `DELETE /accounts/me` (login recente) apaga contas, cartões e ciclos da pessoa; comando `erase <id>` no `accounts`. | BETA-6 |
 | 2026-12-03 | BETA-6.6: o `restore.sh` reaplica o arquivo de exclusões (o `erase` de cada serviço restaurado) antes de subir os serviços; o ensaio de restauração no CI exclui uma pessoa depois do backup e confere que ela não volta. | BETA-6 |
 | 2026-12-03 | BETA-6 concluído: a SPA 1.3.0 tem "Excluir conta" (login novo, `DELETE` no `transactions` e no `accounts`, exclusão do login no provedor e a tela de conta excluída); compose com a SPA 1.3.0. | BETA-6 |
+| 2026-12-03 | BETA-7 em andamento: serviço `monitor` na produção (ADR-0032), um script que confere a saúde dos serviços e o disco a cada minuto e avisa por e-mail (com heartbeat externo opcional); testado no CI; falta o aviso de verdade no servidor (BETA-3 e BETA-4). | BETA-7 |

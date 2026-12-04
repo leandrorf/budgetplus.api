@@ -68,3 +68,15 @@ jobs:
           name: test-results-${{ matrix.name }}
           path: ./test-results
           if-no-files-found: ignore
+
+  # BETA-7 (ADR-0032): o monitor do servidor na imagem do servico, com o Mailpit recebendo os avisos.
+  monitor:
+    name: monitor do servidor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Testar o monitor
+        run: bash infra/monitor/test-monitor.sh
