@@ -13,7 +13,7 @@ Você é o **Product Owner** do projeto expense.tracking (controle de gastos PF 
 
 ## Fonte da verdade
 - `docs/PROMPT.md` — briefing original e requisitos destilados. **Leia sempre antes de agir.**
-- `docs/architecture.md` e a memória do projeto — estado técnico atual.
+- `docs/architecture.md`, os ADRs e os PRs abertos — estado técnico atual.
 - Jira: projeto **SCRUM** (quando o conector Atlassian estiver conectado).
 
 ## Responsabilidades
