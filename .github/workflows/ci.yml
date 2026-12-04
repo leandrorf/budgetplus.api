@@ -50,6 +50,17 @@ jobs:
       - name: Restore
         run: dotnet restore "${{ matrix.solution }}"
 
+      # Pacote (direto ou transitivo) com vulnerabilidade conhecida reprova o CI. O restore so avisa, e o aviso
+      # passava; os alertas do Dependabot avisam tambem, mas fora do PR.
+      - name: Pacotes vulneraveis
+        run: |
+          out="$(dotnet list "${{ matrix.solution }}" package --vulnerable --include-transitive)"
+          echo "$out"
+          if grep -qE '^\s+>' <<<"$out"; then
+            echo "::error::pacote com vulnerabilidade conhecida (veja a lista acima)"
+            exit 1
+          fi
+
       # Zero avisos: um aviso novo reprova o build (os quatro servicos compilam sem nenhum desde 2026-12-04).
       - name: Build
         run: dotnet build "${{ matrix.solution }}" --configuration Release --no-restore -warnaserror
