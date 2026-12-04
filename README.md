@@ -239,6 +239,25 @@ confere as mesmas contagens nos quatro bancos e roda o smoke test de novo com o 
 pessoa de ensaio depois do backup (`build/erasure-rehearsal.mjs`, pelas APIs e pela página do provedor) e confere que
 ela não volta com a restauração.
 
+## Monitoramento
+
+O serviço `monitor` do compose de produção ([ADR-0032](docs/adr/0032-monitoramento-minimo.md)) confere a cada minuto:
+- a SPA e o provedor pelo domínio, com o certificado de verdade;
+- o gateway e os serviços pelo `/health/ready`;
+- o uso do disco do servidor.
+
+Ele manda e-mail para `MONITOR_EMAIL_TO` quando algo fica 3 minutos fora ou o disco passa de
+`MONITOR_DISK_MAX_PERCENT` (80%), repete a cada 6 horas enquanto durar e avisa quando volta. Sai pelo mesmo SMTP dos
+serviços, com o remetente `SMTP_FROM_APP`; sem SMTP, os avisos ficam só no log (`docker compose logs monitor`).
+
+O monitor não consegue avisar com o servidor inteiro fora do ar. Para isso, crie um check num serviço de heartbeat
+(por exemplo, healthchecks.io, com período de 1 minuto e tolerância de 5) e ponha a URL em `MONITOR_HEARTBEAT_URL`. O
+monitor chama a URL a cada rodada, e o serviço externo avisa se as chamadas pararem.
+
+Para conferir o envio depois de instalar, pare um serviço por 4 minutos: `docker compose stop reporting`, espere o
+e-mail e depois `docker compose start reporting`. O teste automático é o `infra/monitor/test-monitor.sh` (job
+`monitor` do CI).
+
 ## Identity (lrf.auth.api, repositório próprio)
 
 O provedor de identidade é o [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)

@@ -332,6 +332,42 @@ services:
     networks:
       - expense-net
 
+  # BETA-7 (ADR-0032): monitoramento minimo. A cada minuto confere a saude dos servicos (a SPA e o provedor pelo
+  # Caddy, com o certificado de verdade; o resto pela rede interna) e o disco do servidor; manda e-mail quando algo cai
+  # ou passa do limite (depois de 3 rodadas seguidas) e quando volta. Usa o mesmo SMTP dos servicos (BETA-4).
+  monitor:
+    image: curlimages/curl:8.21.0
+    container_name: expense-monitor
+    restart: unless-stopped
+    entrypoint: ["sh", "/opt/monitor/monitor.sh"]
+    command: ["loop"]
+    environment:
+      MONITOR_SERVER_NAME: BudgetPlus (${APP_DOMAIN})
+      MONITOR_CHECKS: >-
+        app=https://${APP_DOMAIN}/
+        login=https://${AUTH_DOMAIN}/.well-known/openid-configuration
+        gateway=http://gateway:8080/health/ready
+        accounts=http://accounts:8080/health/ready
+        transactions=http://transactions:8080/health/ready
+        reporting=http://reporting:8080/health/ready
+      # A raiz do servidor, so leitura: o disco dos volumes do Docker e dos backups.
+      MONITOR_DISK_PATHS: /host
+      MONITOR_DISK_MAX_PERCENT: ${MONITOR_DISK_MAX_PERCENT:-80}
+      MONITOR_EMAIL_TO: ${MONITOR_EMAIL_TO:?defina MONITOR_EMAIL_TO (quem recebe os avisos do servidor)}
+      MONITOR_EMAIL_FROM: ${SMTP_FROM_APP:-}
+      # Opcional: servico externo que avisa se as chamadas param (o servidor inteiro fora do ar).
+      MONITOR_HEARTBEAT_URL: ${MONITOR_HEARTBEAT_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+    volumes:
+      - ./infra/monitor:/opt/monitor:ro
+      - /:/host:ro
+    networks:
+      - expense-net
+
   # OBS-3: telemetria como no desenvolvimento, sem porta para fora. Jaeger e Prometheus so em 127.0.0.1:
   # ssh -L 16686:localhost:16686 -L 9090:localhost:9090 <servidor>
   otel-collector:

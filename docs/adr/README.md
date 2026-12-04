@@ -37,3 +37,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0029](0029-separacao-api-e-web.md) | Separação do monorepo em budgetplus.api e budgetplus.web | Aceito | 2026-12-02 |
 | [0030](0030-cadastro-de-categorias-e-pessoas.md) | Cadastro de categorias com subcategoria e "para quem" no transactions, com o nome no lançamento (épico CAD) | Aceito | 2026-12-02 |
 | [0031](0031-excluir-minha-conta.md) | Excluir minha conta e meus dados: login recente, SPA conduz, `UserDataErased` no log e `erase` para a restauração (BETA-6) | Aceito | 2026-12-03 |
+| [0032](0032-monitoramento-minimo.md) | Monitoramento mínimo do servidor: um container com script que confere a saúde e o disco e avisa por e-mail (BETA-7) | Aceito | 2026-12-03 |
