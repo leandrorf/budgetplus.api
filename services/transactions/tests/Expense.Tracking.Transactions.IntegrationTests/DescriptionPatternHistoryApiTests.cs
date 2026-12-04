@@ -87,7 +87,8 @@ public sealed class DescriptionPatternHistoryApiTests(TransactionsApiFactory fac
         var batch = await Json(await client.PostAsync("/imports", Ofx(account, "PAG BOLETO CONDOMINIO 12/2026", "PAG BOLETO LUZ 12/2026")));
 
         var categories = batch.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("category").GetString()).ToArray();
-        Assert.Equal(["Moradia", null], categories);
+        // Pela sobrecarga de IEnumerable: a de span exige IEquatable<T>, que o string? nao cumpre (CS8631).
+        Assert.Equal<string?>(["Moradia", null], categories.AsEnumerable());
     }
 
     [Fact]
