@@ -4585,6 +4585,12 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     obrigatório; `MONITOR_HEARTBEAT_URL` opcional, para o servidor inteiro fora. Testado no CI (job `monitor`, com o
     Mailpit). **Falta:** conferir um aviso de verdade no servidor, que espera o BETA-3 (instalação) e o BETA-4 (SMTP).
   - Estimativa: 3 · **Should** · Dependências: BETA-3, BETA-4
+- ✅ **BETA-8** MySQL 8.4 LTS antes da instalação. → [ADR-0033](adr/0033-mysql-8-4.md).
+  - Aceite: bancos e backup na linha com suporte (o 8.0 saiu em abril de 2026), sem `mysql_native_password`; o stack
+    sobe, o backup restaura e o E2E passa.
+  - Feito: `mysql:8.4` nos quatro bancos e no `backup` dos dois composes, sem `--default-authentication-plugin` (que
+    o 8.4 não aceita). Volumes locais do 8.0: recriar (`docker compose down -v`), ver o ADR.
+  - Estimativa: 1 · **Must** · Dependências: nenhuma
 
 **Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.
 **Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (26 pts; o BETA-6 foi

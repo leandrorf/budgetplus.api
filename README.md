@@ -9,7 +9,7 @@ boletos — em arquitetura de microserviços, com autenticação OAuth2 própria
 
 - **Frontend:** SPA React + TypeScript em repositório próprio, [budgetplus.web](https://github.com/leandrorf/budgetplus.web), consumida pela imagem `ghcr.io/leandrorf/budgetplus.web`
 - **Backend:** .NET 10 / C# · ASP.NET Core · EF Core 10 · arquitetura hexagonal
-- **Banco:** MySQL 8 (um por serviço)
+- **Banco:** MySQL 8.4 LTS (um por serviço)
 - **Auth:** provedor de identidade OAuth 2.0 / OIDC próprio, genérico para qualquer app, em repositório
   próprio: [leandrorf/lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), consumido aqui pela imagem
   `ghcr.io/leandrorf/lrf.auth.api` com versão fixada ([ADR-0015](docs/adr/0015-lrf-auth-api-provedor-de-identidade.md))

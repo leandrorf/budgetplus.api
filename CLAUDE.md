@@ -50,6 +50,9 @@ node build/reset-demo-data.mjs --yes   # zera os dados do usuário demo
 Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração não passam pelo MySQL; mudança em
 migration, collation ou precisão de decimal precisa do stack com Docker e do smoke test.
 
+Os bancos são MySQL 8.4 (ADR-0033). Volumes locais criados ainda com o 8.0 têm usuários com `mysql_native_password`,
+que o 8.4 recusa: se os serviços não conectarem ao banco, recrie os volumes (`docker compose down -v`).
+
 ## Regras do repositório
 
 - **Tudo por PR para o `main`.** O ruleset não tem bypass, nem para o dono; os checks obrigatórios são os quatro
