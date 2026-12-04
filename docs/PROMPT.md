@@ -3,7 +3,9 @@
 > **Documento vivo.** Este é o briefing original do projeto, mantido versionado para ser
 > re-alimentado sempre que houver mudança de escopo, stack ou prioridade. Ao mudar algo
 > estrutural, **atualize este arquivo** (seção _Histórico de mudanças_ no fim) e propague para
-> a memória do projeto, o `README.md`, o `docs/architecture.md` e o backlog no Jira.
+> o `CLAUDE.md`, o `README.md`, o `docs/architecture.md`, os ADRs e o backlog no Jira. Tudo o que
+> precisa valer em outra máquina fica versionado no repositório: a memória local do Claude fica só no
+> PC onde foi gravada.
 
 ---
 
@@ -31,8 +33,8 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 - Meios de pagamento: **cartão de crédito, Pix, dinheiro, transferência, boleto**.
 - Escopo do gasto (PF/PJ) é dimensão de primeira classe em lançamentos e relatórios.
 
-### Stack (ver decisões não óbvias na memória do projeto)
-- **Frontend:** React 18 + TypeScript (Vite).
+### Stack (decisões não óbvias nos ADRs, em `docs/adr/`)
+- **Frontend:** React 19 + TypeScript + MUI (Vite), no repositório [budgetplus.web](https://github.com/leandrorf/budgetplus.web).
 - **Backend:** .NET 10 / C# · ASP.NET Core · EF Core 10 · **arquitetura hexagonal** (Domain / Application / Infrastructure / Api).
 - **Banco:** MySQL 8 — **um banco por serviço**. Provider Oracle `MySql.EntityFrameworkCore` (não Pomelo).
 - **Auth:** provedor **OAuth2/OIDC próprio e genérico** ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), sobre o OpenIddict), sem IdentityServer/Keycloak. Grants: Authorization Code + PKCE, Refresh (com rotação), Client Credentials. JWT RS256 + JWKS.
@@ -55,7 +57,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 
 ## Estado atual (snapshot)
 
-> Atualize este bloco quando o estado mudar. Fonte da verdade detalhada: memória do projeto + `docs/architecture.md`.
+> Atualize este bloco quando o estado mudar. Fonte da verdade detalhada: `docs/architecture.md`, `docs/backlog.md` e os PRs abertos nos três repositórios.
 
 - Backend: **completo** (`identity`, `accounts`, `transactions`, `reporting`, `gateway`). O `identity` é o [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api) (repositório próprio, CI com contrato OIDC, imagem `ghcr.io/leandrorf/lrf.auth.api` por tag SemVer); aqui entra pela imagem com versão fixada, atualizada por PR do Dependabot, e o monorepo declara o recurso e os clientes dele no bootstrap (`infra/identity/`).
 - Frontend (repositório budgetplus.web): **completo** (login OAuth + abas Resumo / Lançamentos / Contas / Cartões).
@@ -135,3 +137,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-03 | BETA-6 concluído: a SPA 1.3.0 tem "Excluir conta" (login novo, `DELETE` no `transactions` e no `accounts`, exclusão do login no provedor e a tela de conta excluída); compose com a SPA 1.3.0. | BETA-6 |
 | 2026-12-03 | BETA-7 em andamento: serviço `monitor` na produção (ADR-0032), um script que confere a saúde dos serviços e o disco a cada minuto e avisa por e-mail (com heartbeat externo opcional); testado no CI; falta o aviso de verdade no servidor (BETA-3 e BETA-4). | BETA-7 |
 | 2026-12-04 | O monitor (BETA-7) também avisa quando o último backup completo passa de 26 h, com o resultado da última execução. | BETA-7 |
+| 2026-12-04 | `CLAUDE.md` nos três repositórios (contexto e regras para qualquer máquina); este arquivo deixa de apontar para a memória local do Claude e passa a apontar para o `CLAUDE.md`, os ADRs, o backlog e os PRs. Frontend corrigido para React 19 + MUI. | docs |
