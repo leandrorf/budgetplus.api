@@ -36,7 +36,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 ### Stack (decisões não óbvias nos ADRs, em `docs/adr/`)
 - **Frontend:** React 19 + TypeScript + MUI (Vite), no repositório [budgetplus.web](https://github.com/leandrorf/budgetplus.web).
 - **Backend:** .NET 10 / C# · ASP.NET Core · EF Core 10 · **arquitetura hexagonal** (Domain / Application / Infrastructure / Api).
-- **Banco:** MySQL 8 — **um banco por serviço**. Provider Oracle `MySql.EntityFrameworkCore` (não Pomelo).
+- **Banco:** MySQL 8.4 LTS ([ADR-0033](adr/0033-mysql-8-4.md)) — **um banco por serviço**. Provider Oracle `MySql.EntityFrameworkCore` (não Pomelo).
 - **Auth:** provedor **OAuth2/OIDC próprio e genérico** ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), sobre o OpenIddict), sem IdentityServer/Keycloak. Grants: Authorization Code + PKCE, Refresh (com rotação), Client Credentials. JWT RS256 + JWKS.
 - **Arquitetura:** microserviços (backend) + SPA (frontend), atrás de um **API Gateway** (YARP).
 - **Infra:** Docker + Docker Compose.

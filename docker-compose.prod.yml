@@ -49,10 +49,9 @@ services:
           - ${APP_DOMAIN}
 
   identity-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-identity-db
     restart: unless-stopped
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: lrf_auth
@@ -114,10 +113,9 @@ services:
       - expense-net
 
   accounts-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-accounts-db
     restart: unless-stopped
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:?defina ACCOUNTS_DB_ROOT_PASSWORD}
       MYSQL_DATABASE: expense_accounts
@@ -154,10 +152,9 @@ services:
       - expense-net
 
   transactions-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-transactions-db
     restart: unless-stopped
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD:?defina TRANSACTIONS_DB_ROOT_PASSWORD}
       MYSQL_DATABASE: expense_transactions
@@ -202,10 +199,9 @@ services:
       - expense-net
 
   reporting-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-reporting-db
     restart: unless-stopped
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${REPORTING_DB_ROOT_PASSWORD:?defina REPORTING_DB_ROOT_PASSWORD}
       MYSQL_DATABASE: expense_reporting
@@ -298,7 +294,7 @@ services:
 
   # BETA-1 (ADR-0027): backup diario dos quatro bancos em ${BACKUP_DIR}. Restaurar: infra/backup/restore.sh.
   backup:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-backup
     restart: unless-stopped
     entrypoint: ["bash", "/opt/backup/backup.sh"]

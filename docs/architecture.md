@@ -9,7 +9,7 @@ dinheiro e boletos. Microserviços no backend, SPA no frontend, tudo em containe
 |------------|--------------------------------------------------------|
 | Frontend   | React 19 + TypeScript + MUI (Vite), repositório próprio |
 | Backend    | .NET 10 / C# · ASP.NET Core · EF Core 10               |
-| Banco      | MySQL 8 (um banco por serviço)                         |
+| Banco      | MySQL 8.4 LTS (um banco por serviço, ADR-0033)          |
 | Auth       | lrf.auth.api: provedor OAuth 2.0 / OIDC próprio (OpenIddict, Apache-2.0) |
 | Infra      | Docker + Docker Compose                                |
 | Testes     | xUnit (unitário) · WebApplicationFactory (integração) · Cypress (EndToEnd) |

@@ -2,9 +2,8 @@ name: expense-tracking
 
 services:
   identity-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-identity-db
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-lrf_auth}
@@ -69,9 +68,8 @@ services:
       - expense-net
 
   accounts-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-accounts-db
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${ACCOUNTS_DB_NAME:-expense_accounts}
@@ -121,9 +119,8 @@ services:
       - expense-net
 
   transactions-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-transactions-db
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${TRANSACTIONS_DB_NAME:-expense_transactions}
@@ -182,9 +179,8 @@ services:
 
   # EVT-2: banco proprio do reporting (projecao alimentada pelo feed de eventos do transactions).
   reporting-db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-reporting-db
-    command: --default-authentication-plugin=mysql_native_password
     environment:
       MYSQL_ROOT_PASSWORD: ${REPORTING_DB_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${REPORTING_DB_NAME:-expense_reporting}
@@ -206,7 +202,7 @@ services:
   # BETA-1 (ADR-0027): backup diario dos quatro bancos em ${BACKUP_DIR} (pasta do host, fora dos volumes do Docker).
   # Restaurar: infra/backup/restore.sh. Um backup agora: docker compose run --rm backup run-once
   backup:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: expense-backup
     entrypoint: ["bash", "/opt/backup/backup.sh"]
     command: ["schedule"]

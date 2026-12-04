@@ -15,7 +15,7 @@ uma migração ruim perdia tudo, inclusive as contas, as senhas, o MFA e as pass
 ## Decisão
 
 1. **Dump lógico diário, um por banco:** `mysqldump --single-transaction --add-drop-database`, compactado, feito por
-   um serviço `backup` do próprio compose (imagem `mysql:8.0`, a mesma dos bancos). O retrato é consistente sem
+   um serviço `backup` do próprio compose (imagem `mysql:8.4` desde o ADR-0033, a mesma dos bancos). O retrato é consistente sem
    travar as tabelas, e restaurar troca o banco inteiro.
 2. **Uma pasta por execução, com o marcador `OK`:** `backups/daily/<data_hora>/`. Só uma execução em que os quatro
    bancos deram certo é escolhida pela restauração automática. `backups/last-run` guarda o resultado da última, para
