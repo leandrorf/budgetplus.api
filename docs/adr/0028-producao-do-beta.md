@@ -19,6 +19,9 @@ geradas a cada subida, sem HTTPS), cria o usuário demo, usa o Mailpit e traz se
    que foi escrito. O preço é manter os dois em dia quando um serviço muda de configuração.
 2. **Caddy como proxy reverso**, única porta para fora (80/443): certificado do Let's Encrypt e renovação automáticos,
    HTTP redirecionado para HTTPS, configuração de poucas linhas (`infra/caddy/Caddyfile`).
+   *Acréscimo de 2026-12-04:* o Caddy manda `Strict-Transport-Security: max-age=31536000` nos dois domínios (sem
+   `includeSubDomains` nem `preload`), e o CI valida o Caddyfile com a imagem do compose. Os demais cabeçalhos de
+   segurança vêm de quem responde: o nginx da SPA (ADR-0003 do budgetplus.web) e o `lrf.auth.api`.
 3. **Dois domínios:** `APP_DOMAIN` com a SPA e, em `/api`, o gateway (mesma origem, então a API não depende de CORS);
    `AUTH_DOMAIN` com o provedor, que é um produto à parte (ADR-0015) e pode servir outros apps.
 4. **Provedor em `Production` com HTTPS obrigatório.** O TLS termina no Caddy; o provedor confia no

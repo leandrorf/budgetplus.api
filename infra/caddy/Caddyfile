@@ -8,7 +8,15 @@
 	email {$ACME_EMAIL}
 }
 
+# HSTS nos dois dominios: o navegador que ja entrou uma vez so usa HTTPS por um ano, sem passar pelo HTTP que o Caddy
+# redireciona. Sem includeSubDomains nem preload: outros subdominios do mesmo dominio nao sao deste servidor. Os demais
+# cabecalhos de seguranca vem de quem responde (o nginx da SPA, ADR-0003 do budgetplus.web, e o lrf.auth.api).
+(hsts) {
+	header Strict-Transport-Security "max-age=31536000"
+}
+
 {$APP_DOMAIN} {
+	import hsts
 	encode zstd gzip
 
 	handle /api/* {
@@ -21,6 +29,7 @@
 }
 
 {$AUTH_DOMAIN} {
+	import hsts
 	encode zstd gzip
 	reverse_proxy identity:8080
 }
