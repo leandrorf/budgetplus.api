@@ -7,7 +7,7 @@ dinheiro e boletos. Microserviços no backend, SPA no frontend, tudo em containe
 
 | Camada     | Tecnologia                                             |
 |------------|--------------------------------------------------------|
-| Frontend   | React 18 + TypeScript (Vite)                           |
+| Frontend   | React 19 + TypeScript + MUI (Vite), repositório próprio |
 | Backend    | .NET 10 / C# · ASP.NET Core · EF Core 10               |
 | Banco      | MySQL 8 (um banco por serviço)                         |
 | Auth       | lrf.auth.api: provedor OAuth 2.0 / OIDC próprio (OpenIddict, Apache-2.0) |
@@ -31,7 +31,8 @@ Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagon
 
 Frontend: SPA React + TS no repositório [budgetplus.web](https://github.com/leandrorf/budgetplus.web) (ADR-0029),
 consumida pela imagem `ghcr.io/leandrorf/budgetplus.web` com versão fixada — ✅ login OAuth2 + PKCE **e** telas de
-resumo, lançamentos, orçamentos, contas, cartões e cadastro de categorias, subcategorias e "para quem" (consome as APIs pelo gateway).
+resumo, lançamentos, orçamentos, contas, cartões, cadastro de categorias, subcategorias e "para quem" e excluir a
+própria conta (consome as APIs pelo gateway).
 
 ## Arquitetura hexagonal (ports & adapters)
 
@@ -175,7 +176,9 @@ o banco de outro serviço. Nos testes, a porta é substituída por um fake.
   o escopo da conta (`accountScope`: `Personal`/`Business`), lido do `accounts` na mesma
   validação de sempre. O escopo é imutável na conta, então a cópia não fica desatualizada.
 - **Log retido**: nada é apagado depois de lido; consumidores reconstroem projeções desde a
-  sequência 0.
+  sequência 0. A única exceção é a exclusão de conta (BETA-6, ver "Operação do beta"): os eventos da pessoa saem
+  do log junto com os dados dela, e fica um `UserDataErased`. O feed tolera buracos na sequência (o leitor usa
+  `sequence > cursor`), e uma reconstrução desde 0 não traz a pessoa de volta.
 - **Feed** `GET /events?after={seq}&limit={n}` (máx. 500): exige token com o escopo `events.read`
   (client credentials do `expense-tracking-service`) e **não passa pelo gateway**. Devolve os
   eventos em ordem, `lastSequence` (o cursor da próxima leitura) e `headSequence` (a maior
@@ -439,7 +442,58 @@ serviço, sem biblioteca compartilhada).
 - Quando o chamador não envia `X-Correlation-Id`, o correlation id dos logs é o próprio trace id,
   o que liga uma linha de log ao trace no Jaeger.
 
-## Padrões do monorepo
+## Operação do beta
+
+O beta fechado (épico BETA) roda num servidor com o `docker-compose.prod.yml`. Esta seção resume o que existe para
+operar com dados reais; o passo a passo está no README.
+
+### Produção ([ADR-0028](adr/0028-producao-do-beta.md))
+
+- Arquivo de compose próprio, não um override do de desenvolvimento: só o **Caddy** expõe portas (80/443), com
+  certificados do Let's Encrypt para `APP_DOMAIN` (SPA e, em `/api`, o gateway, na mesma origem) e `AUTH_DOMAIN` (o
+  provedor, em `Production` com HTTPS obrigatório e chaves próprias).
+- Os dois domínios são aliases do Caddy na rede do compose: os serviços validam o token e buscam os metadados pelo
+  endereço público, com o certificado de verdade.
+- Segredos e a lista de testadores só no `.env` do servidor (modelo `.env.prod.example`), com `${VAR:?}` para os
+  obrigatórios. Bancos sem porta; Jaeger e Prometheus só em `127.0.0.1`; sem o usuário demo.
+
+### Backup e restauração ([ADR-0027](adr/0027-backup-dos-bancos.md))
+
+- O serviço `backup` faz o dump dos quatro bancos todo dia (`BACKUP_TIME`) em `backups/daily/<data>/`, com o
+  marcador `OK` quando os quatro deram certo; guarda 7 diários e 4 semanais. A pasta fica no host, fora dos volumes,
+  para ser copiada para fora do servidor.
+- `infra/backup/restore.sh` troca os bancos pelos do backup e, antes de subir os serviços, reaplica as exclusões de
+  conta (abaixo).
+- O ensaio (`infra/backup/ci-restore-test.sh`, workflow `Backup`) cria dados, faz o backup, exclui uma pessoa de
+  ensaio, apaga os volumes, restaura e confere as contagens e que a pessoa excluída não volta.
+
+### Excluir minha conta ([ADR-0031](adr/0031-excluir-minha-conta.md))
+
+A SPA conduz, porque o provedor é genérico e não sabe o que cada app guarda:
+
+1. A pessoa entra de novo no provedor (`prompt=login`). O token traz o `auth_time`, e os serviços só aceitam a
+   exclusão com login de no máximo 10 minutos (senão `403 auth.recent_login_required`).
+2. `DELETE /transactions/me` apaga, num commit, as linhas da pessoa em toda tabela com `OwnerUserId` (lidas do modelo
+   do EF, então uma tabela nova entra sozinha), as linhas das importações e os eventos dela no outbox, e grava o
+   `UserDataErased` v1 (só o `ownerUserId`). O `reporting` lê o evento e apaga a projeção e o que a pessoa cadastrou
+   lá, no mesmo commit do checkpoint.
+3. `DELETE /accounts/me` apaga contas, cartões e ciclos.
+4. A página `/account/delete` do provedor apaga o login (usuário, passkeys, tokens e autorizações), manda o e-mail,
+   grava o id no arquivo de exclusões (`backups/erasures/erased-users.log`) e volta para `/account-deleted` na SPA.
+
+Os dois `DELETE` são idempotentes. Cada serviço e o provedor têm o comando `erase <id>` (a mesma exclusão, sem subir o
+servidor), que a restauração roda para cada id do arquivo. Testes em cada serviço falham se uma tabela nova ficar
+fora da exclusão sem ser declarada global.
+
+### Monitoramento ([ADR-0032](adr/0032-monitoramento-minimo.md))
+
+O serviço `monitor` (imagem `curlimages/curl` com `infra/monitor/monitor.sh`) confere a cada minuto a SPA e o
+provedor pelo Caddy, o gateway e os serviços pelo `/health/ready`, o disco do servidor e a idade do último backup
+completo. Avisa por e-mail (o mesmo SMTP dos serviços) depois de 3 falhas seguidas, repete a cada 6 h e avisa a
+volta. Um heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`) cobre o servidor inteiro fora do ar. Testado no CI
+(job `monitor`, com o Mailpit).
+
+## Padrões do repositório
 
 - **Central Package Management** (`Directory.Packages.props`) fixa versões de pacotes.
 - **`Directory.Build.props`** define TFM, nullable e implicit usings globalmente.
