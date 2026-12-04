@@ -68,7 +68,7 @@ Servidor OAuth2/OIDC sem bibliotecas de terceiros.
 - 🟢 **CI-3** Branch protection / gate de PR exigindo CI verde.
   - *Dado* um PR, *quando* o CI não está verde, *então* o merge é bloqueado.
   - Aplicado como **Ruleset Active** no `main`: 6 required status checks (`build & test (accounts|gateway|identity|reporting|transactions)` + `Cypress E2E`), `strict` (up to date), sem force-push/deleção. **Bypass:** nenhum desde 2026-11-30. Antes, o admin do repo podia contornar o gate (decisão para projeto solo), e o #133 foi mergeado com o `Cypress E2E` ainda rodando; a exceção saiu para o gate valer para todos, inclusive o dono.
-  - **Atenção (2026-12-04):** este item descreve o monorepo `expense.tracking`, arquivado. Desde a separação (ADR-0029) o `identity` tem repositório próprio e o Cypress roda no budgetplus.web, só sob demanda; o `ci.yml` deste repositório tem os 4 jobs `build & test (accounts|gateway|reporting|transactions)`. Os required checks do ruleset daqui ficam a conferir na UI do GitHub.
+  - **Atenção (2026-12-04):** este item descreve o monorepo `expense.tracking`, arquivado. Desde a separação (ADR-0029) o `identity` tem repositório próprio e o Cypress roda no budgetplus.web, só sob demanda; o ruleset `main gate (CI-3)` deste repositório exige os 4 jobs `build & test (accounts|gateway|reporting|transactions)`, sem bypass (conferido pela API do GitHub).
   - Procedência: configurado e confirmado na UI do GitHub pelo dono do repo; o token `gh` desta sessão é read-only e não inspeciona rulesets. Prova automática: os required checks aparecem no próximo PR para `main`.
   - Estimativa: 2
 
