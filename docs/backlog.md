@@ -1,4 +1,4 @@
-# Backlog — expense.tracking (projeto Jira SCRUM)
+# Backlog — BudgetPlus (antes expense.tracking; projeto Jira SCRUM)
 
 > Fonte: `docs/PROMPT.md`. Este backlog reflete o estado real (projeto já majoritariamente
 > construído). Épicos 🟢 são **retroativos** (marcar como **Done** no Jira, para rastreabilidade);

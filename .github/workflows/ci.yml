@@ -50,8 +50,9 @@ jobs:
       - name: Restore
         run: dotnet restore "${{ matrix.solution }}"
 
+      # Zero avisos: um aviso novo reprova o build (os quatro servicos compilam sem nenhum desde 2026-12-04).
       - name: Build
-        run: dotnet build "${{ matrix.solution }}" --configuration Release --no-restore
+        run: dotnet build "${{ matrix.solution }}" --configuration Release --no-restore -warnaserror
 
       - name: Test
         run: >

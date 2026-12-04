@@ -1,4 +1,4 @@
-# Prompt-fonte do projeto — expense.tracking
+# Prompt-fonte do projeto — BudgetPlus (antes expense.tracking)
 
 > **Documento vivo.** Este é o briefing original do projeto, mantido versionado para ser
 > re-alimentado sempre que houver mudança de escopo, stack ou prioridade. Ao mudar algo
