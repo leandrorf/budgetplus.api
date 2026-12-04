@@ -1,6 +1,6 @@
 #!/bin/sh
-# BETA-7 (ADR-0032): monitoramento minimo do servidor. Confere a saude dos servicos e o uso do disco e manda e-mail
-# quando algo cai ou volta. Roda no servico "monitor" do docker-compose.prod.yml (imagem curlimages/curl: so sh, curl
+# BETA-7 (ADR-0032): monitoramento minimo do servidor. Confere a saude dos servicos, o uso do disco e a idade do
+# ultimo backup completo e manda e-mail quando algo cai ou volta. Roda no servico "monitor" do docker-compose.prod.yml (imagem curlimages/curl: so sh, curl
 # e df).
 #
 #   monitor.sh loop   confere a cada MONITOR_INTERVAL segundos (o comando do servico)
@@ -10,6 +10,8 @@
 #   MONITOR_CHECKS                 "nome=url nome=url ...": cada url precisa responder 2xx em ate 10 s
 #   MONITOR_DISK_PATHS             caminhos cujo disco e conferido (padrao /host, a raiz do servidor montada so leitura)
 #   MONITOR_DISK_MAX_PERCENT       uso maximo do disco (padrao 80)
+#   MONITOR_BACKUP_DIR             pasta dos backups (ADR-0027), so leitura; vazio: nao confere o backup
+#   MONITOR_BACKUP_MAX_AGE_HOURS   idade maxima do ultimo backup completo (padrao 26: um diario mais folga)
 #   MONITOR_FAILURES_BEFORE_ALERT  rodadas seguidas com falha antes do aviso (padrao 3: um restart nao avisa)
 #   MONITOR_REMIND_HOURS           repete o aviso enquanto o problema durar (padrao 6; 0 desliga)
 #   MONITOR_INTERVAL               segundos entre as rodadas (padrao 60)
@@ -22,6 +24,8 @@ set -eu
 MONITOR_CHECKS="${MONITOR_CHECKS:-}"
 MONITOR_DISK_PATHS="${MONITOR_DISK_PATHS:-/host}"
 MONITOR_DISK_MAX_PERCENT="${MONITOR_DISK_MAX_PERCENT:-80}"
+MONITOR_BACKUP_DIR="${MONITOR_BACKUP_DIR:-}"
+MONITOR_BACKUP_MAX_AGE_HOURS="${MONITOR_BACKUP_MAX_AGE_HOURS:-26}"
 MONITOR_FAILURES_BEFORE_ALERT="${MONITOR_FAILURES_BEFORE_ALERT:-3}"
 MONITOR_REMIND_HOURS="${MONITOR_REMIND_HOURS:-6}"
 MONITOR_INTERVAL="${MONITOR_INTERVAL:-60}"
@@ -100,6 +104,35 @@ check_disks() {
   done
 }
 
+# O backup diario (ADR-0027) grava o marcador OK em daily/<data>/ quando os quatro bancos deram certo. Avisa se o mais
+# novo com OK passou de MONITOR_BACKUP_MAX_AGE_HOURS; sem nenhum, conta desde a primeira rodada do monitor (instalacao
+# nova ainda sem o primeiro backup). O last-run diz se a ultima execucao falhou.
+check_backup() {
+  [ -n "$MONITOR_BACKUP_DIR" ] || return 0
+  now="$(date +%s)"
+  newest=""
+  for dir in $(ls -1d "$MONITOR_BACKUP_DIR"/daily/*/ 2>/dev/null | sort -r); do
+    if [ -f "${dir}OK" ]; then newest="${dir}OK"; break; fi
+  done
+
+  if [ -n "$newest" ]; then
+    since="$(date -r "$newest" +%s)"
+    what="ultimo backup completo em $(date -r "$newest" '+%Y-%m-%d %H:%M %Z')"
+  else
+    [ -f "$STATE_DIR/started" ] || echo "$now" >"$STATE_DIR/started"
+    since="$(cat "$STATE_DIR/started")"
+    what="nenhum backup completo em $MONITOR_BACKUP_DIR/daily"
+  fi
+
+  age_hours=$(( (now - since) / 3600 ))
+  if [ "$age_hours" -ge "$MONITOR_BACKUP_MAX_AGE_HOURS" ]; then
+    last="$(cat "$MONITOR_BACKUP_DIR/last-run" 2>/dev/null || true)"
+    record "backup" "$what, ha ${age_hours} h (limite ${MONITOR_BACKUP_MAX_AGE_HOURS} h)${last:+; ultima execucao: $last}"
+  else
+    record "backup" ok
+  fi
+}
+
 send_email() {
   subject="$1" body_file="$2"
   if [ -z "$MONITOR_EMAIL_TO" ] || [ -z "$SMTP_HOST" ] || [ -z "$MONITOR_EMAIL_FROM" ]; then
@@ -141,6 +174,7 @@ round() {
   rm -f "$STATE_DIR/round.problems" "$STATE_DIR/round.recovered"
   check_urls
   check_disks
+  check_backup
 
   if [ -f "$STATE_DIR/round.problems" ] || [ -f "$STATE_DIR/round.recovered" ]; then
     body="$STATE_DIR/body.txt"

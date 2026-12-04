@@ -32,7 +32,9 @@ A opção 3, com o heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`):
 
 - confere, a cada `MONITOR_INTERVAL` (60 s), a SPA e o provedor **pelo Caddy**, com o domínio e o certificado de
   verdade (os dois domínios são aliases do Caddy na rede do compose); o gateway e os três serviços pelo
-  `/health/ready` interno; e o uso do disco da raiz do servidor, montada só para leitura;
+  `/health/ready` interno; o uso do disco da raiz do servidor, montada só para leitura; e a idade do último backup
+  completo (o marcador `OK` do ADR-0027), com limite de `MONITOR_BACKUP_MAX_AGE_HOURS` (26 h: um diário mais folga).
+  Sem nenhum backup ainda, conta desde a primeira rodada do monitor, para uma instalação nova não avisar na hora;
 - só avisa depois de `MONITOR_FAILURES_BEFORE_ALERT` (3) rodadas seguidas com falha: um restart ou uma atualização de
   versão não vira e-mail;
 - um e-mail por rodada com tudo o que caiu e tudo o que voltou; enquanto o problema dura, repete a cada
@@ -50,5 +52,6 @@ A opção 3, com o heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`):
   heartbeat externo, que depende de uma conta (recomendado na instalação). Reiniciar o monitor esquece os avisos já
   dados: um problema que continua é avisado de novo. Não há histórico nem gráfico: para isso ficam o Prometheus e o
   Jaeger.
-- **Fora de escopo:** alertas de desempenho (latência, erros 5xx) e a idade do último backup; se forem precisos,
-  entram como verificações novas no mesmo script ou levam ao Alertmanager.
+- **Fora de escopo:** alertas de desempenho (latência, erros 5xx); se forem precisos, entram como verificações novas
+  no mesmo script ou levam ao Alertmanager. A idade do backup, que estava aqui, entrou em 2026-12-04: um backup que
+  falha em silêncio só apareceria na hora de restaurar.

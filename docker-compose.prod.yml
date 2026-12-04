@@ -333,8 +333,9 @@ services:
       - expense-net
 
   # BETA-7 (ADR-0032): monitoramento minimo. A cada minuto confere a saude dos servicos (a SPA e o provedor pelo
-  # Caddy, com o certificado de verdade; o resto pela rede interna) e o disco do servidor; manda e-mail quando algo cai
-  # ou passa do limite (depois de 3 rodadas seguidas) e quando volta. Usa o mesmo SMTP dos servicos (BETA-4).
+  # Caddy, com o certificado de verdade; o resto pela rede interna), o disco do servidor e a idade do ultimo backup
+  # completo; manda e-mail quando algo cai ou passa do limite (depois de 3 rodadas seguidas) e quando volta. Usa o
+  # mesmo SMTP dos servicos (BETA-4).
   monitor:
     image: curlimages/curl:8.21.0
     container_name: expense-monitor
@@ -353,6 +354,9 @@ services:
       # A raiz do servidor, so leitura: o disco dos volumes do Docker e dos backups.
       MONITOR_DISK_PATHS: /host
       MONITOR_DISK_MAX_PERCENT: ${MONITOR_DISK_MAX_PERCENT:-80}
+      # O backup diario (ADR-0027): avisa se o ultimo completo (marcador OK) passou do limite.
+      MONITOR_BACKUP_DIR: /backups
+      MONITOR_BACKUP_MAX_AGE_HOURS: ${MONITOR_BACKUP_MAX_AGE_HOURS:-26}
       MONITOR_EMAIL_TO: ${MONITOR_EMAIL_TO:?defina MONITOR_EMAIL_TO (quem recebe os avisos do servidor)}
       MONITOR_EMAIL_FROM: ${SMTP_FROM_APP:-}
       # Opcional: servico externo que avisa se as chamadas param (o servidor inteiro fora do ar).
@@ -365,6 +369,7 @@ services:
     volumes:
       - ./infra/monitor:/opt/monitor:ro
       - /:/host:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
     networks:
       - expense-net
 

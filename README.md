@@ -244,10 +244,12 @@ ela não volta com a restauração.
 O serviço `monitor` do compose de produção ([ADR-0032](docs/adr/0032-monitoramento-minimo.md)) confere a cada minuto:
 - a SPA e o provedor pelo domínio, com o certificado de verdade;
 - o gateway e os serviços pelo `/health/ready`;
-- o uso do disco do servidor.
+- o uso do disco do servidor;
+- a idade do último backup completo (o marcador `OK` em `backups/daily/<data>/`).
 
-Ele manda e-mail para `MONITOR_EMAIL_TO` quando algo fica 3 minutos fora ou o disco passa de
-`MONITOR_DISK_MAX_PERCENT` (80%), repete a cada 6 horas enquanto durar e avisa quando volta. Sai pelo mesmo SMTP dos
+Ele manda e-mail para `MONITOR_EMAIL_TO` quando algo fica 3 minutos fora, quando o disco passa de
+`MONITOR_DISK_MAX_PERCENT` (80%) ou quando o último backup completo tem mais de `MONITOR_BACKUP_MAX_AGE_HOURS` (26 h).
+O aviso do backup traz o resultado da última execução. Repete a cada 6 horas enquanto durar e avisa quando volta. Sai pelo mesmo SMTP dos
 serviços, com o remetente `SMTP_FROM_APP`; sem SMTP, os avisos ficam só no log (`docker compose logs monitor`).
 
 O monitor não consegue avisar com o servidor inteiro fora do ar. Para isso, crie um check num serviço de heartbeat
