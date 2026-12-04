@@ -92,3 +92,21 @@ jobs:
 
       - name: Testar o monitor
         run: bash infra/monitor/test-monitor.sh
+
+  caddy:
+    name: caddyfile da producao
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # O Caddyfile so roda no servidor (docker-compose.prod.yml): aqui confere a sintaxe e as diretivas com a mesma
+      # imagem do compose, sem subir servidor nem pedir certificado.
+      - name: Validar o Caddyfile
+        run: |
+          image=$(grep -oE 'caddy:[0-9][^ ]*' docker-compose.prod.yml | head -1)
+          docker run --rm \
+            -e APP_DOMAIN=app.example.test -e AUTH_DOMAIN=auth.example.test -e ACME_EMAIL=ops@example.test \
+            -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
