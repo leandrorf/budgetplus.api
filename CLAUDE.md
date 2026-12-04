@@ -1,0 +1,80 @@
+# CLAUDE.md — budgetplus.api
+
+Backend do BudgetPlus (controle de gastos PF e PJ): microserviços .NET 10 com arquitetura hexagonal, MySQL e
+gateway YARP. Faz parte de três repositórios que trabalham juntos:
+
+| Repositório | Papel | Entra aqui como |
+|---|---|---|
+| `budgetplus.api` (este) | serviços, gateway, composes, infra, docs, ADRs, backlog | — |
+| `budgetplus.web` | SPA React + Cypress | imagem `ghcr.io/leandrorf/budgetplus.web:<versão>` fixada nos dois composes |
+| `lrf.auth.api` | provedor OAuth2/OIDC genérico | imagem `ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada nos dois composes |
+
+Os três ficam clonados lado a lado na mesma pasta (o `npm run e2e:reset` do web usa `../budgetplus.api`). O
+monorepo de origem, `expense.tracking`, está arquivado: trabalho novo vai sempre para estes repositórios.
+
+## Ao começar uma sessão (em qualquer máquina)
+
+O trabalho em andamento fica no GitHub e nos docs, não na conversa nem na memória local do Claude. Antes de
+continuar algo:
+
+1. `git pull` nos três repositórios.
+2. `gh pr list` nos três: PR aberto é trabalho em andamento; a descrição e os checks dizem onde parou.
+3. `docs/backlog.md`: itens 🟡 estão em andamento, 🔵 são o próximo trabalho.
+
+## Onde está cada coisa
+
+- `docs/PROMPT.md`: briefing, requisitos e restrições (documento vivo; atualize o "Estado atual" quando mudar).
+- `docs/architecture.md`: desenho e estado de cada serviço.
+- `docs/backlog.md`: épicos e histórias, com critérios de aceite e o que foi entregue.
+- `docs/adr/`: decisões (ADR-NNNN). Decisão nova ou mudança de uma antiga vira ADR.
+- `.claude/agents/`: papéis PO, PMO, Scrum Master, Dev e QA.
+- `services/<serviço>/`: `src/` (Domain, Application, Infrastructure, Api) e `tests/` (UnitTests, IntegrationTests).
+- `infra/identity/`: recurso, clientes OAuth e usuário demo que este repositório declara no provedor (bootstrap).
+
+## Comandos
+
+```bash
+# Testes de um serviço (os mesmos do CI; os de integração usam EF InMemory, sem Docker)
+dotnet test services/accounts/Expense.Tracking.Accounts.slnx
+dotnet test services/gateway/Expense.Tracking.Gateway.slnx
+dotnet test services/reporting/Expense.Tracking.Reporting.slnx
+dotnet test services/transactions/Expense.Tracking.Transactions.slnx
+
+# Stack completo e smoke test pelo gateway (precisa de Docker e Node 20+)
+cp .env.example .env
+docker compose up -d --build
+node build/smoke-test.mjs
+node build/reset-demo-data.mjs --yes   # zera os dados do usuário demo
+```
+
+Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração não passam pelo MySQL; mudança em
+migration, collation ou precisão de decimal precisa do stack com Docker e do smoke test.
+
+## Regras do repositório
+
+- **Tudo por PR para o `main`.** O ruleset não tem bypass, nem para o dono; os checks obrigatórios são os quatro
+  `build & test (accounts|gateway|reporting|transactions)`. Sem push direto no `main`.
+- **O Claude não faz merge.** Abre o PR e espera o dono. Merge é squash, com título `<tipo>: <descrição> (#N)`.
+- **Antes de apagar uma branch depois de um merge**, confira que o PR está `MERGED`
+  (`[ "$(gh pr view N --json state -q .state)" = MERGED ] || exit 1`), mesmo que o dono diga que já mergeou: com
+  check pendente o merge não acontece, e apagar a branch fecha o PR.
+- **Commits** no padrão Conventional Commits, em português e sem acento no título (`feat:`, `fix:`, `docs:`,
+  `chore:`, `ci:`), com o código do item do backlog quando houver (ex.: `(BETA-6.5)`).
+- **Docs e ADRs em português.** Entrega muda o backlog (e o `architecture.md`/`PROMPT.md` quando for estrutural).
+- **Sem bibliotecas pagas:** nada de FluentAssertions v8 nem MediatR. MySQL pelo provider da Oracle
+  (`MySql.EntityFrameworkCore`), não Pomelo. Versões de pacote só no `Directory.Packages.props`.
+- **Isolamento por dono:** toda consulta de dado de usuário filtra pelo `sub` do token. Endpoints `/internal/**` são
+  só para tokens de serviço e o gateway os bloqueia.
+- **Nomes internos antigos ficam como estão** até haver uma decisão à parte: o cliente `expense-tracking-spa`, o
+  recurso `expense-tracking-api`, os bancos `expense_*`, os containers `expense-*` e os namespaces
+  `Expense.Tracking.*`.
+- **E2E (Cypress, no budgetplus.web) e o ensaio de restauração (workflow `Backup`) rodam só sob demanda** até o
+  produto ser validado. Mudança que afeta o stack (compose, Dockerfile, bootstrap do provedor) pede um dos dois, ou
+  o smoke test local, antes do merge.
+- **Subir a versão do web ou do provedor** é um PR que troca a tag nos dois composes (`docker-compose.yml` e
+  `docker-compose.prod.yml`); o Dependabot costuma abrir sozinho.
+
+## Windows (Git Bash)
+
+A conversão de caminhos do MSYS estraga valores como `TZ=America/Sao_Paulo` passados a programas Windows: use
+`MSYS_NO_PATHCONV=1` ou defina o valor dentro do programa.
