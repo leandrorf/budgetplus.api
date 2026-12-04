@@ -281,7 +281,7 @@ services:
 
   web:
     # ADR-0029: imagem publicada do budgetplus.web, a mesma do desenvolvimento, configurada em tempo de execucao.
-    image: ghcr.io/leandrorf/budgetplus.web:1.3.1
+    image: ghcr.io/leandrorf/budgetplus.web:1.4.0
     environment:
       APP_IDENTITY_AUTHORITY: https://${AUTH_DOMAIN}
       APP_CLIENT_ID: expense-tracking-spa
