@@ -17,4 +17,7 @@ EXPOSE 8080
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production
 
+# Roda sem root: usuario "app" (UID 1654) que a imagem aspnet ja traz; a porta 8080 nao exige privilegio.
+USER $APP_UID
+
 ENTRYPOINT ["dotnet", "Expense.Tracking.Accounts.Api.dll"]
