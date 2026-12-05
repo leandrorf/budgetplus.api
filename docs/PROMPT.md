@@ -52,6 +52,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 | `reporting` | Consolidação de gastos (projeção alimentada pelos eventos do `transactions`) | `expense_reporting` |
 | `gateway` | Entrada única das APIs de recurso sob `/api/**` | — |
 | SPA ([budgetplus.web](https://github.com/leandrorf/budgetplus.web)) | React + TS, imagem `ghcr.io/leandrorf/budgetplus.web` | — |
+| Front de contas ([budgetplus.account.web](https://github.com/leandrorf/budgetplus.account.web)) | Perfil, Contas e Cartões em `/conta/`, mesmo login da SPA; imagem `ghcr.io/leandrorf/budgetplus.account.web` | — |
 
 ---
 
@@ -139,3 +140,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-04 | O monitor (BETA-7) também avisa quando o último backup completo passa de 26 h, com o resultado da última execução. | BETA-7 |
 | 2026-12-04 | `CLAUDE.md` nos três repositórios (contexto e regras para qualquer máquina); este arquivo deixa de apontar para a memória local do Claude e passa a apontar para o `CLAUDE.md`, os ADRs, o backlog e os PRs. Frontend corrigido para React 19 + MUI. | docs |
 | 2026-12-05 | Serviço de contas sai para o repositório [budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api) e entra pela imagem com versão fixada (serviço `account`, banco `budgetplus_account`); ganha o perfil da pessoa (`/profile/me`: nome completo, CPF e moeda padrão). | ADR-0034, MSV |
+| 2026-12-05 | Front do serviço de contas ([budgetplus.account.web](https://github.com/leandrorf/budgetplus.account.web)) em `/conta/`: Caddy e o `edge` do desenvolvimento mandam `/conta/*` para ele; mesmo cliente OAuth com `/conta/callback`. | ADR-0035, MSV-4 |

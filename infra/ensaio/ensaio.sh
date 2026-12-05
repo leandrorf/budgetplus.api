@@ -95,6 +95,7 @@ wait_for() {
 }
 wait_for "provedor" "https://$AUTH/.well-known/openid-configuration" 200
 wait_for "SPA" "https://$APP/" 200
+wait_for "front de contas" "https://$APP/conta/perfil" 200
 wait_for "gateway (sem token)" "https://$APP/api/accounts" 401
 
 # 4. Conferencias da producao.

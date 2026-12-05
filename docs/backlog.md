@@ -4696,10 +4696,18 @@ mais microservices possível. Vamos começar por hora com o módulo de account d
     `budgetplus_account`; `transactions`, `reporting`, gateway, backup, restauração, monitor e ensaio com os nomes
     novos; Dependabot da imagem; smoke test passa, com o perfil pelo gateway.
   - Estimativa: 3 · **Must** · Dependências: MSV-1
-- 🔵 **MSV-4** Front do serviço de contas: `budgetplus.account.web`, que só fala com a API de contas.
-  - A decidir: como ele se compõe com a SPA atual (rota própria no mesmo domínio, micro-front-end ou outra forma) e o
-    que sai do `budgetplus.web`.
-  - Estimativa: a refinar · **Must** · Dependências: MSV-3
+- 🟡 **MSV-4** Front do serviço de contas: `budgetplus.account.web`, em `/conta/` no mesmo domínio e com o mesmo
+  login da SPA principal. → [ADR-0035](adr/0035-front-do-servico-de-contas-em-conta.md), ADR-0001 de lá.
+  - Decisões do dono do produto (2026-12-05): caminho no mesmo domínio; Perfil, Contas e Cartões na primeira versão;
+    mesmo cliente OAuth; visual copiado no começo; Contas e Cartões lá são só cadastro, e o saldo do dia, o limite
+    disponível e as faturas ficam na SPA principal (aba Faturas).
+  - Aceite:
+    - repositório com CI (typecheck, build, auditoria e o container em `/conta/`), release por tag e ruleset;
+    - composes com o `account-web` e o `edge` (desenvolvimento) e a rota `/conta/*` no Caddy; `/conta/callback` no
+      cliente OAuth; monitor e ensaio conferem `/conta/`;
+    - SPA principal: as abas Contas e Cartões levam para `/conta/`, aba Faturas nova e o saldo do dia por conta;
+    - jornadas do Cypress passam pelos dois apps, com uma spec do login compartilhado.
+  - Estimativa: 8 · **Must** · Dependências: MSV-3
 
 ## 🔵 Dívida técnica
 

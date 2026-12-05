@@ -109,3 +109,9 @@ jobs:
             -e APP_DOMAIN=app.example.test -e AUTH_DOMAIN=auth.example.test -e ACME_EMAIL=ops@example.test \
             -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      # ADR-0035: o edge do desenvolvimento (docker-compose.yml), que junta a SPA e o /conta/ na porta 5173.
+      - name: Validar o Caddyfile do edge
+        run: |
+          image=$(grep -oE 'caddy:[0-9][^ ]*' docker-compose.yml | head -1)
+          docker run --rm -v "$PWD/infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

@@ -127,6 +127,9 @@ separado — um banco por serviço). Desde a ADR-0034 vive no repositório
 - **Cartões de crédito** (`/credit-cards`): vinculados a uma conta, com ciclo (fechamento/vencimento) e limite.
 - **Perfil** (`/profile/me`, PRF-1): nome completo, CPF e moeda padrão da pessoa, um por dono (ADR-0002 do
   budgetplus.account.api); pelo gateway, `/api/profile/me`, no catch-all do `accounts`.
+- **Front:** as telas de cadastro (perfil, contas e cartões) ficam no
+  [budgetplus.account.web](https://github.com/leandrorf/budgetplus.account.web), em `/conta/` no mesmo domínio da SPA
+  principal (ADR-0035).
 - **Meios de pagamento** (`/payment-methods`): catálogo (dinheiro, Pix, boleto, crédito, débito, transferência).
 
 Segurança e isolamento:

@@ -1,0 +1,21 @@
+# ADR-0035: entrada da SPA no desenvolvimento (porta 5173), como o Caddy da producao faz no APP_DOMAIN: /conta/ vai para
+# o front do servico de contas (budgetplus.account.web) e o resto para a SPA principal (budgetplus.web). Os dois ficam
+# na mesma origem e dividem o login (os tokens no sessionStorage). So HTTP: o TLS e coisa da producao.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	handle /conta/* {
+		reverse_proxy account-web:80
+	}
+
+	handle /conta {
+		reverse_proxy account-web:80
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}

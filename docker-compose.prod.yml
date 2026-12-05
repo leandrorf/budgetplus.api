@@ -39,6 +39,7 @@ services:
       - identity
       - gateway
       - web
+      - account-web
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
       AUTH_DOMAIN: ${AUTH_DOMAIN}
@@ -102,6 +103,8 @@ services:
       # esquema e o IP do cliente, que o HTTPS obrigatorio e o limite de requisicoes usam.
       ForwardedHeaders__KnownNetworks__0: ${DOCKER_SUBNET:-172.30.0.0/24}
       Bootstrap__Clients__expense-tracking-spa__RedirectUris__0: https://${APP_DOMAIN}/callback
+      # ADR-0035: o front do servico de contas, em /conta/, usa o mesmo cliente.
+      Bootstrap__Clients__expense-tracking-spa__RedirectUris__1: https://${APP_DOMAIN}/conta/callback
       Bootstrap__Clients__expense-tracking-spa__PostLogoutRedirectUris__0: https://${APP_DOMAIN}/
       # BETA-6 (ADR-0031): o provedor volta para esta tela da SPA depois de excluir a conta.
       Bootstrap__Clients__expense-tracking-spa__PostLogoutRedirectUris__1: https://${APP_DOMAIN}/account-deleted
@@ -311,6 +314,24 @@ services:
     networks:
       - expense-net
 
+  # ADR-0035: front do servico de contas (budgetplus.account.web), em https://APP_DOMAIN/conta/ (o Caddy manda /conta/*
+  # para ca), com o mesmo cliente OAuth e o mesmo login da SPA principal.
+  account-web:
+    image: ghcr.io/leandrorf/budgetplus.account.web:1.0.0
+    environment:
+      APP_IDENTITY_AUTHORITY: https://${AUTH_DOMAIN}
+      APP_CLIENT_ID: expense-tracking-spa
+      APP_REDIRECT_URI: https://${APP_DOMAIN}/conta/callback
+      APP_POST_LOGOUT_REDIRECT_URI: https://${APP_DOMAIN}/
+      APP_SCOPE: "openid profile expenses.read expenses.write offline_access"
+      APP_API_BASE_URL: https://${APP_DOMAIN}
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-America/Sao_Paulo}
+    container_name: budgetplus-account-web
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - expense-net
+
   # BETA-1 (ADR-0027): backup diario dos quatro bancos em ${BACKUP_DIR}. Restaurar: infra/backup/restore.sh.
   backup:
     image: mysql:8.4
@@ -363,6 +384,7 @@ services:
       MONITOR_SERVER_NAME: BudgetPlus (${APP_DOMAIN})
       MONITOR_CHECKS: >-
         app=https://${APP_DOMAIN}/
+        conta=https://${APP_DOMAIN}/conta/
         login=https://${AUTH_DOMAIN}/.well-known/openid-configuration
         gateway=http://gateway:8080/health/ready
         account=http://account:8080/health/ready

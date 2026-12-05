@@ -40,3 +40,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0032](0032-monitoramento-minimo.md) | Monitoramento mínimo do servidor: um container com script que confere a saúde e o disco e avisa por e-mail (BETA-7) | Aceito | 2026-12-03 |
 | [0033](0033-mysql-8-4.md) | MySQL 8.4 LTS nos bancos e no backup, sem `mysql_native_password` | Aceito | 2026-12-04 |
 | [0034](0034-servico-de-contas-em-repositorio-proprio.md) | Serviço de contas em repositório próprio (budgetplus.account.api), consumido como imagem versionada | Aceito | 2026-12-05 |
+| [0035](0035-front-do-servico-de-contas-em-conta.md) | Front do serviço de contas (budgetplus.account.web) em /conta/, no mesmo domínio e com o mesmo login da SPA principal | Aceito | 2026-12-05 |
