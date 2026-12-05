@@ -2,7 +2,7 @@
 # BETA-1 (ADR-0027): restaura um backup feito por backup.sh. Roda no servidor, na raiz do repositorio, com o compose
 # no ar (pelo menos os bancos).
 #
-#   infra/backup/restore.sh [--from <diretorio>] [--yes] [all|identity|accounts|transactions|reporting ...]
+#   infra/backup/restore.sh [--from <diretorio>] [--yes] [all|identity|account|transactions|reporting ...]
 #
 # Sem --from, usa o backup diario mais recente que terminou bem (com o marcador OK). Sem banco, restaura os quatro
 # (o recomendado: o reporting le o feed do transactions, e misturar momentos diferentes deixa a projecao fora de
@@ -20,13 +20,13 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --from) from="$2"; shift 2 ;;
     --yes) yes=1; shift ;;
-    all) names+=(identity accounts transactions reporting); shift ;;
-    identity|accounts|transactions|reporting) names+=("$1"); shift ;;
+    all) names+=(identity account transactions reporting); shift ;;
+    identity|account|transactions|reporting) names+=("$1"); shift ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "argumento desconhecido: $1" >&2; exit 2 ;;
   esac
 done
-[ ${#names[@]} -gt 0 ] || names=(identity accounts transactions reporting)
+[ ${#names[@]} -gt 0 ] || names=(identity account transactions reporting)
 
 if [ -z "$from" ]; then
   from="$(ls -1d "$BACKUP_DIR"/daily/*/ 2>/dev/null | sort -r | while read -r d; do [ -f "$d/OK" ] && { echo "${d%/}"; break; }; done || true)"
@@ -44,8 +44,8 @@ if [ "$yes" -ne 1 ]; then
   [ "$answer" = "restaurar" ] || { echo "cancelado"; exit 1; }
 fi
 
-declare -A DB_SERVICE=([identity]=identity-db [accounts]=accounts-db [transactions]=transactions-db [reporting]=reporting-db)
-declare -A APP_SERVICE=([identity]=identity [accounts]=accounts [transactions]=transactions [reporting]=reporting)
+declare -A DB_SERVICE=([identity]=identity-db [account]=account-db [transactions]=transactions-db [reporting]=reporting-db)
+declare -A APP_SERVICE=([identity]=identity [account]=account [transactions]=transactions [reporting]=reporting)
 
 apps=()
 for name in "${names[@]}"; do apps+=("${APP_SERVICE[$name]}"); done

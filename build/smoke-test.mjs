@@ -87,6 +87,23 @@ async function main() {
   const account = await accRes.json();
   ok(accRes.status === 201 && !!account.id, `POST /api/accounts criou conta (${account.id})`);
 
+  // 5b) PRF-1 (ADR-0034): perfil no servico de contas pelo catch-all do gateway; volta ao que era no fim.
+  const profileBefore = await (await fetch(`${GATEWAY}/api/profile/me`, { headers: auth })).json();
+  const profilePut = await fetch(`${GATEWAY}/api/profile/me`, {
+    method: 'PUT', headers: auth,
+    body: JSON.stringify({ fullName: 'Pessoa Smoke', cpf: '529.982.247-25', defaultCurrency: 'brl' }),
+  });
+  const profileBad = await fetch(`${GATEWAY}/api/profile/me`, {
+    method: 'PUT', headers: auth, body: JSON.stringify({ cpf: '529.982.247-24' }),
+  });
+  const profile = await (await fetch(`${GATEWAY}/api/profile/me`, { headers: auth })).json();
+  await fetch(`${GATEWAY}/api/profile/me`, {
+    method: 'PUT', headers: auth,
+    body: JSON.stringify({ fullName: profileBefore.fullName, cpf: profileBefore.cpf, defaultCurrency: profileBefore.defaultCurrency }),
+  });
+  ok(profilePut.status === 200 && profileBad.status === 400 && profile.cpf === '52998224725' && profile.defaultCurrency === 'BRL',
+    `PUT/GET /api/profile/me (status ${profilePut.status}, CPF invalido ${profileBad.status}, cpf ${profile.cpf}, moeda ${profile.defaultCurrency})`);
+
   // 6) Criar lançamento (transactions valida a conta no accounts)
   const txRes = await fetch(`${GATEWAY}/api/transactions`, {
     method: 'POST', headers: auth,

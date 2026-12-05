@@ -36,8 +36,8 @@ if (!/^[0-9a-f-]{36}$/i.test(owner)) {
 
 const mine = `owner_user_id = '${owner}'`;
 const counts = () => ({
-  contas: sql('expense-accounts-db', `select count(*) from accounts where ${mine};`),
-  cartoes: sql('expense-accounts-db', `select count(*) from credit_cards where ${mine};`),
+  contas: sql('budgetplus-account-db', `select count(*) from accounts where ${mine};`),
+  cartoes: sql('budgetplus-account-db', `select count(*) from credit_cards where ${mine};`),
   lancamentos: sql('expense-transactions-db', `select count(*) from transactions where ${mine};`),
   recorrencias: sql('expense-transactions-db', `select count(*) from recurrences where ${mine};`),
   transferencias: sql('expense-transactions-db', `select count(*) from transfers where ${mine};`),
@@ -58,7 +58,7 @@ if (!APPLY) {
 }
 
 // Filhos antes dos pais; cada banco numa transacao.
-sql('expense-accounts-db', `start transaction;
+sql('budgetplus-account-db', `start transaction;
 delete from credit_cards where ${mine};
 delete from accounts where ${mine};
 commit;`);
