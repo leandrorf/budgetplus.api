@@ -30,6 +30,8 @@ continuar algo:
 - `docs/backlog.md`: épicos e histórias, com critérios de aceite e o que foi entregue.
 - `docs/adr/`: decisões (ADR-NNNN). Decisão nova ou mudança de uma antiga vira ADR.
 - `.claude/agents/`: papéis PO, PMO, Scrum Master, Dev e QA.
+- `deploy/`: chart Helm (`deploy/helm/budgetplus`) e o cluster local (`deploy/kind`), do ADR-0036. Peça nova ou
+  variável nova no compose entra também no chart.
 - `services/<serviço>/`: `src/` (Domain, Application, Infrastructure, Api) e `tests/` (UnitTests, IntegrationTests).
 - `infra/identity/`: recurso, clientes OAuth e usuário demo que este repositório declara no provedor (bootstrap).
 
@@ -46,6 +48,10 @@ cp .env.example .env
 docker compose up -d --build
 node build/smoke-test.mjs
 node build/reset-demo-data.mjs --yes   # zera os dados do usuário demo
+
+# O mesmo stack em Kubernetes local (kind + Helm; ADR-0036), nas mesmas portas: pare o compose antes
+bash deploy/kind/up.sh                 # cria o cluster, constrói as imagens daqui e instala o chart
+bash deploy/kind/down.sh               # apaga o cluster
 ```
 
 Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração não passam pelo MySQL; mudança em

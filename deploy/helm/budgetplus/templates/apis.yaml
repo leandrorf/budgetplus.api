@@ -1,0 +1,70 @@
+{{/*
+ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do compose. Os endereços entre elas
+(http://account:8080, http://transactions:8080...) são os mesmos do docker-compose.yml.
+*/}}
+{{- $account := `
+- name: ConnectionStrings__AccountsDb
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: account-connection-string }
+- name: TimeZone
+  value: %s
+` }}
+{{ include "budgetplus.api" (dict "root" . "name" "account" "image" .Values.images.account "db" "account" "env" (printf $account (.Values.timeZone | quote))) }}
+---
+{{- $transactions := `
+- name: ConnectionStrings__TransactionsDb
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: transactions-connection-string }
+- name: Services__AccountsBaseUrl
+  value: http://account:8080
+- name: TimeZone
+  value: %s
+- name: Indexes__Fetch__Enabled
+  value: %s
+- name: Indexes__Fetch__BaseUrl
+  value: https://api.bcb.gov.br/
+` }}
+{{ include "budgetplus.api" (dict "root" . "name" "transactions" "image" .Values.images.transactions "db" "transactions" "env" (printf "%s%s" (printf $transactions (.Values.timeZone | quote) (.Values.transactions.indexesFetchEnabled | toString | quote)) (include "budgetplus.serviceAuthEnv" .))) }}
+---
+{{- $reporting := `
+- name: ConnectionStrings__ReportingDb
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: reporting-connection-string }
+- name: Services__TransactionsBaseUrl
+  value: http://transactions:8080
+- name: Services__AccountsBaseUrl
+  value: http://account:8080
+- name: ServiceAuth__Scope
+  value: "events.read accounts.cards.read"
+- name: Reports__TimeZone
+  value: %s
+- name: App__PublicUrl
+  value: %s
+- name: Smtp__Host
+  value: %s
+- name: Smtp__Port
+  value: %s
+- name: Smtp__From
+  value: avisos@expense.local
+- name: Reminders__Digest__IntervalSeconds
+  value: %s
+- name: Reminders__Digest__FirstDelaySeconds
+  value: %s
+- name: Reminders__BudgetAlerts__IntervalSeconds
+  value: %s
+- name: Reminders__BudgetAlerts__FirstDelaySeconds
+  value: %s
+` }}
+{{- $r := .Values.reporting }}
+{{- $reportingEnv := printf $reporting (.Values.timeZone | quote) (printf "%s/" (trimSuffix "/" .Values.public.appUrl) | quote) (.Values.smtp.host | quote) (.Values.smtp.port | toString | quote) ($r.digestIntervalSeconds | toString | quote) ($r.digestFirstDelaySeconds | toString | quote) ($r.budgetAlertIntervalSeconds | toString | quote) ($r.budgetAlertFirstDelaySeconds | toString | quote) }}
+{{ include "budgetplus.api" (dict "root" . "name" "reporting" "image" .Values.images.reporting "db" "reporting" "env" (printf "%s%s" $reportingEnv (include "budgetplus.serviceAuthEnv" .))) }}
+---
+{{- $gateway := `
+- name: ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address
+  value: http://account:8080/
+- name: ReverseProxy__Clusters__transactions__Destinations__transactions-1__Address
+  value: http://transactions:8080/
+- name: ReverseProxy__Clusters__reporting__Destinations__reporting-1__Address
+  value: http://reporting:8080/
+` }}
+{{ include "budgetplus.api" (dict "root" . "name" "gateway" "image" .Values.images.gateway "db" "" "nodePort" .Values.nodePorts.gateway "env" $gateway) }}

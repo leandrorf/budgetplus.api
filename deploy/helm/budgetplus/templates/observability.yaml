@@ -1,0 +1,83 @@
+{{/*
+Mailpit (SMTP de desenvolvimento) e a observabilidade do compose: OpenTelemetry Collector, Jaeger e Prometheus, com
+as mesmas configurações (infra/observability/, passadas pelo up.sh com --set-file).
+*/}}
+{{- define "budgetplus.simple" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .name }}
+  labels: {{- include "budgetplus.labels" .name | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "budgetplus.labels" .name | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" .name | nindent 8 }}
+      {{- with .checksum }}
+      annotations:
+        checksum/config: {{ . | sha256sum }}
+      {{- end }}
+    spec:
+      containers:
+        - name: {{ .name }}
+          image: {{ .image }}
+          imagePullPolicy: {{ .root.Values.imagePullPolicy }}
+          {{- with .args }}
+          args: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            {{- range .ports }}
+            - { name: {{ .name }}, containerPort: {{ .port }} }
+            {{- end }}
+          {{- with .config }}
+          volumeMounts:
+            - { name: config, mountPath: {{ .path }}, subPath: {{ .file }}, readOnly: true }
+          {{- end }}
+      {{- with .config }}
+      volumes:
+        - name: config
+          configMap: { name: {{ .configMap }} }
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+  labels: {{- include "budgetplus.labels" .name | nindent 4 }}
+spec:
+  type: {{ if .nodePort }}NodePort{{ else }}ClusterIP{{ end }}
+  selector: {{- include "budgetplus.labels" .name | nindent 4 }}
+  ports:
+    {{- range .ports }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .name }}
+      {{- if and $.nodePort (eq .name $.nodePortName) }}
+      nodePort: {{ $.nodePort }}
+      {{- end }}
+    {{- end }}
+{{- end }}
+
+{{- if .Values.smtp.mailpit }}
+{{ include "budgetplus.simple" (dict "root" . "name" "mailpit" "image" .Values.images.mailpit "ports" (list (dict "name" "smtp" "port" 1025) (dict "name" "ui" "port" 8025)) "nodePort" .Values.nodePorts.mailpit "nodePortName" "ui") }}
+{{- end }}
+
+{{- if .Values.observability.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: observability-config
+  labels: {{- include "budgetplus.labels" "observability" | nindent 4 }}
+data:
+  otel-collector.yaml: {{ required "observability.otelCollectorConfig: passe com --set-file observability.otelCollectorConfig=infra/observability/otel-collector.yaml" .Values.observability.otelCollectorConfig | quote }}
+  prometheus.yml: {{ required "observability.prometheusConfig: passe com --set-file observability.prometheusConfig=infra/observability/prometheus.yml" .Values.observability.prometheusConfig | quote }}
+---
+{{ include "budgetplus.simple" (dict "root" . "name" "otel-collector" "image" .Values.images.otelCollector "args" (list "--config=/etc/otelcol/config.yaml") "ports" (list (dict "name" "otlp-grpc" "port" 4317) (dict "name" "otlp-http" "port" 4318) (dict "name" "metrics" "port" 8889)) "config" (dict "configMap" "observability-config" "file" "otel-collector.yaml" "path" "/etc/otelcol/config.yaml") "checksum" .Values.observability.otelCollectorConfig) }}
+---
+{{ include "budgetplus.simple" (dict "root" . "name" "jaeger" "image" .Values.images.jaeger "ports" (list (dict "name" "ui" "port" 16686) (dict "name" "otlp-grpc" "port" 4317)) "nodePort" .Values.nodePorts.jaeger "nodePortName" "ui") }}
+---
+{{ include "budgetplus.simple" (dict "root" . "name" "prometheus" "image" .Values.images.prometheus "ports" (list (dict "name" "ui" "port" 9090)) "config" (dict "configMap" "observability-config" "file" "prometheus.yml" "path" "/etc/prometheus/prometheus.yml") "checksum" .Values.observability.prometheusConfig "nodePort" .Values.nodePorts.prometheus "nodePortName" "ui") }}
+{{- end }}

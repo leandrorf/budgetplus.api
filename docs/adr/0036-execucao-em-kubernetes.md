@@ -132,6 +132,19 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
     O `docker-compose.yml` continua sendo o ambiente de desenvolvimento e do E2E. O `docker-compose.prod.yml` e o
     Caddy ficam até o cluster entrar em produção, e saem depois disso, num PR próprio.
 
+## Implementação
+
+- **Chart** em `deploy/helm/budgetplus`, com todas as peças do `docker-compose.yml`, menos o backup:
+  - uma réplica de cada;
+  - bancos em StatefulSet;
+  - Ingress para `/`, `/conta` e `/api`;
+  - Secret com as senhas de desenvolvimento;
+  - o bootstrap do provedor e as configurações da observabilidade lidos dos mesmos arquivos do compose
+    (`--set-file`).
+- **Cluster local** com kind (`deploy/kind/up.sh` e `down.sh`), com o Traefik como controlador do Ingress. Usa as
+  mesmas portas do compose, então o smoke test e o Cypress do `budgetplus.web` rodam sem mudança.
+- **CI:** o job `chart do kubernetes` roda o `helm lint --strict` e o render do chart.
+
 ## Consequências
 
 - Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.

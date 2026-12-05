@@ -30,9 +30,6 @@ budgetplus.api/
 ├── infra/identity/appsettings.Development.json         # recurso, clientes OAuth e usuário demo deste repo (bootstrap)
 ├── docs/architecture.md
 ├── services/
-│   ├── accounts/          # Contas PF/PJ + cartões + meios de pagamento — IMPLEMENTADO
-│   │   ├── src/ Domain | Application | Infrastructure | Api
-│   │   └── tests/ UnitTests | IntegrationTests
 │   ├── transactions/      # Lançamentos de gastos (valida contas/cartões no accounts) — IMPLEMENTADO
 │   │   ├── src/ Domain | Application | Infrastructure | Api
 │   │   └── tests/ UnitTests | IntegrationTests
@@ -40,6 +37,7 @@ budgetplus.api/
 │   │   ├── src/ Domain | Application | Infrastructure | Api
 │   │   └── tests/ UnitTests | IntegrationTests
 │   └── gateway/           # API Gateway (YARP) — IMPLEMENTADO
+├── deploy/                # Kubernetes (ADR-0036): chart Helm e o cluster local (kind)
 └── build/                 # smoke test e reset dos dados do usuário demo
 ```
 
@@ -133,6 +131,32 @@ node build/reset-demo-data.mjs --yes    # apaga (accounts, transactions com o ou
 
 Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local via `docker exec`; o CI
 não precisa, porque sobe o stack do zero e o derruba com `down -v`.
+
+## Kubernetes local (kind)
+
+O mesmo stack num cluster Kubernetes local, pelo chart `deploy/helm/budgetplus` (ADR-0036). Os endereços são os do
+compose (app em `localhost:5173`, login em `:5080`, gateway em `:8080`, Mailpit em `:8025`), então o smoke test e o
+Cypress do budgetplus.web rodam sem mudança. Precisa de Docker, [kind](https://kind.sigs.k8s.io/), `kubectl` e
+[Helm](https://helm.sh/) (no Windows: `winget install Kubernetes.kind Helm.Helm`).
+
+```bash
+docker compose stop              # o cluster usa as mesmas portas
+bash deploy/kind/up.sh           # cria o cluster, constrói gateway/transactions/reporting e instala tudo
+node build/smoke-test.mjs
+kubectl --context kind-budgetplus -n budgetplus get pods
+bash deploy/kind/up.sh --no-build   # reinstala o chart depois de mudar values ou templates
+bash deploy/kind/down.sh         # apaga o cluster e os dados
+```
+
+O que o cluster tem:
+- **Peças:** cada peça do compose vira um Deployment com um Service do mesmo nome (`account`, `transactions`,
+  `identity`...), então os endereços internos são os mesmos.
+- **Bancos:** os quatro bancos rodam em StatefulSet, com volume.
+- **Entrada:** o Ingress (Traefik) faz `/conta` → account-web, `/api` → gateway e `/` → web, como o Caddy da produção.
+- **Segredos:** as senhas de desenvolvimento ficam num Secret.
+
+Ainda não há backup, monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
+começar do zero, apague e recrie o cluster.
 
 ## Produção (beta fechado)
 

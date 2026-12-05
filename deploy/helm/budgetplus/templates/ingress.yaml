@@ -1,0 +1,41 @@
+{{/*
+ADR-0036, decisão 2: a entrada do app, com as regras do Caddy da produção (infra/caddy/Caddyfile) e do edge do
+desenvolvimento: /conta -> account-web, /api -> gateway, o resto -> web. O login fica no host próprio, quando houver
+(no kind, o provedor sai pela porta 5080 do host, como no compose).
+*/}}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: budgetplus
+  labels: {{- include "budgetplus.labels" "ingress" | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - {{- with .Values.ingress.appHost }}
+      host: {{ . }}
+      {{- end }}
+      http:
+        paths:
+          - path: /conta
+            pathType: Prefix
+            backend:
+              service: { name: account-web, port: { name: http } }
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: gateway, port: { name: http } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: web, port: { name: http } }
+    {{- with .Values.ingress.identityHost }}
+    - host: {{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: identity, port: { name: http } }
+    {{- end }}
+{{- end }}

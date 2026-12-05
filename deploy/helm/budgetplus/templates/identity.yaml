@@ -1,0 +1,110 @@
+{{/*
+Provedor de login (lrf.auth.api). O bootstrap (recurso, clientes, usuário demo) vem do mesmo arquivo do compose
+(infra/identity/appsettings.Development.json), montado como no compose; os segredos, das variáveis.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: identity-bootstrap
+  labels: {{- include "budgetplus.labels" "identity" | nindent 4 }}
+data:
+  appsettings.Development.json: {{ required "identity.bootstrapJson: passe com --set-file identity.bootstrapJson=infra/identity/appsettings.Development.json" .Values.identity.bootstrapJson | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity
+  labels: {{- include "budgetplus.labels" "identity" | nindent 4 }}
+spec:
+  # Uma réplica: em Development as chaves de assinatura são temporárias, de cada processo. Com Keys__SigningKeyPem
+  # (Production), o provedor aguenta várias (Data Protection no banco).
+  replicas: 1
+  selector:
+    matchLabels: {{- include "budgetplus.labels" "identity" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" "identity" | nindent 8 }}
+      annotations:
+        checksum/bootstrap: {{ .Values.identity.bootstrapJson | sha256sum }}
+    spec:
+      initContainers:
+        - name: wait-db
+          image: {{ .Values.images.wait }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["sh", "-c", "until nc -z {{ .Values.databases.identity.host }} 3306; do echo esperando o banco; sleep 2; done"]
+      containers:
+        - name: identity
+          image: {{ .Values.images.identity }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: {{ .Values.identity.environment | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector:4317
+            - name: OTEL_METRIC_EXPORT_INTERVAL
+              value: "15000"
+            - name: ConnectionStrings__AuthDb
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: identity-connection-string }
+            - name: Server__Issuer
+              value: {{ trimSuffix "/" .Values.public.identityUrl | quote }}
+            - name: Server__RequireHttps
+              value: {{ hasPrefix "https://" .Values.public.identityUrl | ternary "true" "false" | quote }}
+            - name: Bootstrap__Clients__expense-tracking-service__Secret
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: service-client-secret }
+            - name: Bootstrap__Users__demo__Password
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: demo-password }
+            - name: Registration__AllowedEmails
+              value: {{ .Values.identity.allowedEmails | quote }}
+            - name: Smtp__Host
+              value: {{ .Values.smtp.host | quote }}
+            - name: Smtp__Port
+              value: {{ .Values.smtp.port | quote }}
+            - name: Smtp__From
+              value: nao-responda@expense.local
+            # ADR-0031: o registro das exclusões vai para a pasta dos backups no compose. No cluster ainda não há
+            # backup (ADR-0036, decisão 4): fica num volume temporário.
+            - name: Erasure__LogPath
+              value: /erasures/erased-users.log
+          volumeMounts:
+            - name: bootstrap
+              mountPath: /app/appsettings.Development.json
+              subPath: appsettings.Development.json
+              readOnly: true
+            - { name: erasures, mountPath: /erasures }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources: {{- toYaml .Values.apiResources | nindent 12 }}
+      volumes:
+        - name: bootstrap
+          configMap: { name: identity-bootstrap }
+        - name: erasures
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity
+  labels: {{- include "budgetplus.labels" "identity" | nindent 4 }}
+spec:
+  type: {{ if .Values.nodePorts.identity }}NodePort{{ else }}ClusterIP{{ end }}
+  selector: {{- include "budgetplus.labels" "identity" | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      {{- with .Values.nodePorts.identity }}
+      nodePort: {{ . }}
+      {{- end }}

@@ -1,0 +1,57 @@
+{{/*
+As duas SPAs (nginx na porta 80), com a configuração em tempo de execução (variáveis APP_*), como no compose.
+Ficam atrás do Ingress: / para a web e /conta para a account-web (ADR-0035).
+*/}}
+{{- $app := trimSuffix "/" .Values.public.appUrl }}
+{{- range $spa := list (dict "name" "web" "image" $.Values.images.web "redirect" (printf "%s/callback" $app) "postLogout" "") (dict "name" "account-web" "image" $.Values.images.accountWeb "redirect" (printf "%s/conta/callback" $app) "postLogout" (printf "%s/" $app)) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $spa.name }}
+  labels: {{- include "budgetplus.labels" $spa.name | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "budgetplus.labels" $spa.name | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" $spa.name | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ $spa.name }}
+          image: {{ $spa.image }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          ports:
+            - { name: http, containerPort: 80 }
+          env:
+            - name: APP_IDENTITY_AUTHORITY
+              value: {{ trimSuffix "/" $.Values.public.identityUrl | quote }}
+            - name: APP_CLIENT_ID
+              value: expense-tracking-spa
+            - name: APP_REDIRECT_URI
+              value: {{ $spa.redirect | quote }}
+            {{- if $spa.postLogout }}
+            - name: APP_POST_LOGOUT_REDIRECT_URI
+              value: {{ $spa.postLogout | quote }}
+            {{- end }}
+            - name: APP_SCOPE
+              value: "openid profile expenses.read expenses.write offline_access"
+            - name: APP_API_BASE_URL
+              value: {{ trimSuffix "/" $.Values.public.apiUrl | quote }}
+            - name: APP_TIME_ZONE
+              value: {{ $.Values.timeZone | quote }}
+          readinessProbe:
+            httpGet: { path: {{ if eq $spa.name "web" }}/{{ else }}/conta/{{ end }}, port: http }
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $spa.name }}
+  labels: {{- include "budgetplus.labels" $spa.name | nindent 4 }}
+spec:
+  selector: {{- include "budgetplus.labels" $spa.name | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
+{{- end }}
