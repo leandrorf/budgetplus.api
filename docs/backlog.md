@@ -4491,6 +4491,9 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     do Caddy na rede); segredos e testadores com `${VAR:?}` no `.env` (modelo `.env.prod.example`, com `COMPOSE_FILE`);
     Jaeger e Prometheus só em `127.0.0.1`; roteiro de instalação e atualização no README. **Falta:** a primeira
     instalação no servidor (espera o servidor e o domínio do dono do produto) e conferir o que o ADR-0028 lista.
+  - Ensaio no CI (2026-12-05): workflow `Ensaio da produção` (`infra/ensaio/ensaio.sh`, sob demanda) sobe o
+    `docker-compose.prod.yml` inteiro com domínios de teste e a autoridade de certificados do Caddy; smoke test pelo
+    Caddy em HTTPS e as conferências do ADR-0028 que não dependem do servidor.
   - Estimativa: 8 · **Must** · Dependências: BETA-1, BETA-2
 - 🔵 **BETA-4** E-mail de verdade (SMTP).
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,

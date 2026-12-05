@@ -3,10 +3,13 @@ import crypto from 'node:crypto';
 
 const IDENTITY = process.env.IDENTITY ?? 'http://localhost:5080';
 const GATEWAY = process.env.GATEWAY ?? 'http://localhost:8080';
-const EMAIL = 'demo@expense.local';
-const PASSWORD = 'Password123!';
+// O usuario demo do desenvolvimento. O ensaio da producao (infra/ensaio) nao tem demo: passa um e-mail convidado e
+// SMOKE_REGISTER=1, para o teste criar a conta antes do login, e o redirect da SPA com o dominio.
+const EMAIL = process.env.SMOKE_EMAIL ?? 'demo@expense.local';
+const PASSWORD = process.env.SMOKE_PASSWORD ?? 'Password123!';
+const REGISTER = process.env.SMOKE_REGISTER === '1';
 const CLIENT_ID = 'expense-tracking-spa';
-const REDIRECT = 'http://localhost:5173/callback';
+const REDIRECT = process.env.SMOKE_REDIRECT ?? 'http://localhost:5173/callback';
 
 // "Hoje" no fuso do app (APP_TIME_ZONE, padrao America/Sao_Paulo), como a SPA e os servicos, nao em UTC nem no fuso
 // da maquina: das 21h a meia-noite de Brasilia a data UTC ja e amanha, e o servidor recusaria datas como futuras ou
@@ -25,13 +28,23 @@ let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { console.log(`  ✓ ${msg}`); pass++; } else { console.log(`  ✗ ${msg}`); fail++; } };
 
 async function main() {
+  // 0) Cadastro (so no ensaio da producao, sem o usuario demo)
+  if (REGISTER) {
+    const registerRes = await fetch(`${IDENTITY}/account/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, password: PASSWORD, displayName: 'Ensaio' }),
+    });
+    ok(registerRes.status === 201, `cadastro do usuario convidado (status ${registerRes.status})`);
+  }
+
   // 1) Login (cookie de sessão)
   const loginRes = await fetch(`${IDENTITY}/account/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
   });
-  ok(loginRes.status === 200, `login do usuario demo (status ${loginRes.status})`);
+  ok(loginRes.status === 200, `login de ${EMAIL} (status ${loginRes.status})`);
   const setCookies = loginRes.headers.getSetCookie?.() ?? [];
   const cookie = setCookies.map((c) => c.split(';')[0]).join('; ');
   ok(cookie.length > 0, 'cookie de sessao recebido');
