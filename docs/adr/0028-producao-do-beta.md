@@ -36,6 +36,9 @@ geradas a cada subida, sem HTTPS), cria o usuário demo, usa o Mailpit e traz se
 8. **Imagens dos serviços construídas no servidor** a partir do código (`up --build`), como no desenvolvimento.
    Atualizar é trocar o código (tag ou commit) e subir de novo, com um backup antes.
 9. **Telemetria mantida, sem porta para fora:** Jaeger e Prometheus só em `127.0.0.1` (túnel SSH).
+   *Acréscimo de 2026-12-05:* os logs dos containers têm tamanho máximo (`json-file`, 3 arquivos de 10 MB por
+   serviço, os antigos compactados). Sem isso o Docker guarda tudo e o disco enche; o monitor (ADR-0032) só avisa
+   depois de 80%.
 10. **SMTP opcional até o BETA-4:** vazio, os e-mails não saem e os serviços registram um aviso.
 
 ## Consequências

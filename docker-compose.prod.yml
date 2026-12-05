@@ -8,6 +8,15 @@
 # Para fora so o Caddy (80/443). Jaeger e Prometheus ficam em 127.0.0.1 (acesso por tunel SSH); bancos sem porta.
 name: expense-tracking
 
+# Logs dos containers com tamanho maximo: o Docker guarda tudo sem limite e enche o disco. Ate 3 arquivos de 10 MB
+# por servico (os antigos compactados): uns 30 MB por servico, menos de 500 MB no total. docker compose logs le igual.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+    compress: "true"
+
 x-otel: &otel
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
   OTEL_METRIC_EXPORT_INTERVAL: "15000"
@@ -25,6 +34,7 @@ services:
     image: caddy:2.11.3-alpine
     container_name: expense-caddy
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - identity
       - gateway
@@ -52,6 +62,7 @@ services:
     image: mysql:8.4
     container_name: expense-identity-db
     restart: unless-stopped
+    logging: *logging
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: lrf_auth
@@ -72,6 +83,7 @@ services:
     image: ghcr.io/leandrorf/lrf.auth.api:1.6.1
     container_name: expense-identity
     restart: unless-stopped
+    logging: *logging
     depends_on:
       identity-db:
         condition: service_healthy
@@ -116,6 +128,7 @@ services:
     image: mysql:8.4
     container_name: expense-accounts-db
     restart: unless-stopped
+    logging: *logging
     environment:
       MYSQL_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:?defina ACCOUNTS_DB_ROOT_PASSWORD}
       MYSQL_DATABASE: expense_accounts
@@ -138,6 +151,7 @@ services:
       dockerfile: services/accounts/Dockerfile
     container_name: expense-accounts
     restart: unless-stopped
+    logging: *logging
     depends_on:
       accounts-db:
         condition: service_healthy
@@ -155,6 +169,7 @@ services:
     image: mysql:8.4
     container_name: expense-transactions-db
     restart: unless-stopped
+    logging: *logging
     environment:
       MYSQL_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD:?defina TRANSACTIONS_DB_ROOT_PASSWORD}
       MYSQL_DATABASE: expense_transactions
@@ -177,6 +192,7 @@ services:
       dockerfile: services/transactions/Dockerfile
     container_name: expense-transactions
     restart: unless-stopped
+    logging: *logging
     depends_on:
       transactions-db:
         condition: service_healthy
@@ -202,6 +218,7 @@ services:
     image: mysql:8.4
     container_name: expense-reporting-db
     restart: unless-stopped
+    logging: *logging
     environment:
       MYSQL_ROOT_PASSWORD: ${REPORTING_DB_ROOT_PASSWORD:?defina REPORTING_DB_ROOT_PASSWORD}
       MYSQL_DATABASE: expense_reporting
@@ -224,6 +241,7 @@ services:
       dockerfile: services/reporting/Dockerfile
     container_name: expense-reporting
     restart: unless-stopped
+    logging: *logging
     depends_on:
       reporting-db:
         condition: service_healthy
@@ -261,6 +279,7 @@ services:
       dockerfile: services/gateway/Dockerfile
     container_name: expense-gateway
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - identity
       - accounts
@@ -289,6 +308,7 @@ services:
       APP_TIME_ZONE: ${APP_TIME_ZONE:-America/Sao_Paulo}
     container_name: expense-web
     restart: unless-stopped
+    logging: *logging
     networks:
       - expense-net
 
@@ -297,6 +317,7 @@ services:
     image: mysql:8.4
     container_name: expense-backup
     restart: unless-stopped
+    logging: *logging
     entrypoint: ["bash", "/opt/backup/backup.sh"]
     command: ["schedule"]
     depends_on:
@@ -336,6 +357,7 @@ services:
     image: curlimages/curl:8.21.0
     container_name: expense-monitor
     restart: unless-stopped
+    logging: *logging
     entrypoint: ["sh", "/opt/monitor/monitor.sh"]
     command: ["loop"]
     environment:
@@ -375,6 +397,7 @@ services:
     image: otel/opentelemetry-collector-contrib:0.165.0
     container_name: expense-otel-collector
     restart: unless-stopped
+    logging: *logging
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./infra/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
@@ -387,6 +410,7 @@ services:
     image: jaegertracing/jaeger:2.23.0
     container_name: expense-jaeger
     restart: unless-stopped
+    logging: *logging
     ports:
       - "127.0.0.1:16686:16686"
     networks:
@@ -396,6 +420,7 @@ services:
     image: prom/prometheus:v3.16.0
     container_name: expense-prometheus
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
