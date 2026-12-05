@@ -4696,8 +4696,9 @@ mais microservices possível. Vamos começar por hora com o módulo de account d
     `budgetplus_account`; `transactions`, `reporting`, gateway, backup, restauração, monitor e ensaio com os nomes
     novos; Dependabot da imagem; smoke test passa, com o perfil pelo gateway.
   - Estimativa: 3 · **Must** · Dependências: MSV-1
-- 🟡 **MSV-4** Front do serviço de contas: `budgetplus.account.web`, em `/conta/` no mesmo domínio e com o mesmo
-  login da SPA principal. → [ADR-0035](adr/0035-front-do-servico-de-contas-em-conta.md), ADR-0001 de lá.
+- ✅ **MSV-4** Front do serviço de contas: `budgetplus.account.web`, em `/conta/` no mesmo domínio e com o mesmo
+  login da SPA principal. → [ADR-0035](adr/0035-front-do-servico-de-contas-em-conta.md), ADR-0001 de lá, ADR-0004 do
+  `budgetplus.web`; `budgetplus.account.web` `v1.0.0` e `budgetplus.web` `v1.5.0`.
   - Decisões do dono do produto (2026-12-05): caminho no mesmo domínio; Perfil, Contas e Cartões na primeira versão;
     mesmo cliente OAuth; visual copiado no começo; Contas e Cartões lá são só cadastro, e o saldo do dia, o limite
     disponível e as faturas ficam na SPA principal (aba Faturas).
@@ -4713,9 +4714,9 @@ mais microservices possível. Vamos começar por hora com o módulo de account d
 
 Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.
 
-- 🔵 **DT-1** Máscara de CPF e CNPJ nos campos do front (`budgetplus.web`).
+- 🔵 **DT-1** Máscara de CPF e CNPJ nos campos do front (`budgetplus.account.web` e `budgetplus.web`).
   - Problema: os campos de documento aceitam texto livre, sem máscara. Em **Contas**, o CPF (PF) ou CNPJ (PJ) da conta
-    não tem máscara, limite de tamanho nem teclado numérico (`AccountsView.tsx`), e a coluna "Documento" da lista
+    não tem máscara, limite de tamanho nem teclado numérico (`AccountsView.tsx`, hoje no `budgetplus.account.web`), e a coluna "Documento" da lista
     mostra só os dígitos. Em **Imposto de renda**, o CPF/CNPJ da fonte pagadora ou do beneficiário limita o tamanho
     (18) e pede teclado numérico, mas também não tem máscara (`TaxView.tsx`). Registrado pelo dono do produto na
     validação local de 2026-12-05.
