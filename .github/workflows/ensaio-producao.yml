@@ -1,0 +1,41 @@
+name: Ensaio da producao
+
+# BETA-3 (ADR-0028): sobe o docker-compose.prod.yml inteiro com dominios de teste e confere o que o ADR deixava para a
+# primeira instalacao no servidor (login em HTTPS pelo Caddy, token de servico pelo AUTH_DOMAIN, HTTPS visto pelo
+# provedor, cabecalhos, portas expostas), mais o smoke test completo. So sob demanda (Actions > Ensaio da producao >
+# Run workflow), como o E2E e o Backup: rode antes do merge de mudanca no compose de producao, no Caddyfile ou no
+# bootstrap do provedor.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ensaio-producao-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ensaio:
+    name: Ensaio da producao
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node (smoke test)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Dominios de teste no /etc/hosts
+        run: echo '127.0.0.1 app.budgetplus.test auth.budgetplus.test' | sudo tee -a /etc/hosts
+
+      - name: Subir a producao e conferir
+        run: bash infra/ensaio/ensaio.sh
+
+      - name: Logs (em falha)
+        if: failure()
+        run: bash infra/ensaio/ensaio.sh logs
+
+      - name: Derrubar
+        if: always()
+        run: bash infra/ensaio/ensaio.sh down

@@ -1,0 +1,21 @@
+# Ensaio da producao (infra/ensaio/ensaio.sh): o docker-compose.prod.yml inteiro, com dominios de teste. So muda o que
+# depende de um servidor de verdade: o certificado. Sem DNS publico o Let's Encrypt nao emite, entao o Caddy usa a
+# propria autoridade (local_certs, no Caddyfile gerado em .ensaio/) e os servicos .NET passam a confiar nela pelo
+# SSL_CERT_FILE. Nunca use este arquivo no servidor.
+x-confia-no-caddy: &confia-no-caddy
+  environment:
+    SSL_CERT_FILE: /etc/ssl/ensaio/ca-bundle.pem
+  volumes:
+    - ./.ensaio/ca-bundle.pem:/etc/ssl/ensaio/ca-bundle.pem:ro
+
+services:
+  caddy:
+    volumes:
+      - ./.ensaio/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  # Quem chama o provedor por https://AUTH_DOMAIN (metadados do token e token de servico).
+  identity: *confia-no-caddy
+  accounts: *confia-no-caddy
+  transactions: *confia-no-caddy
+  reporting: *confia-no-caddy
+  gateway: *confia-no-caddy
