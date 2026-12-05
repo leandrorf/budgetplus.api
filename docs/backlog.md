@@ -4504,8 +4504,11 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     tag `v1.2.1`): o `package.json` é a fonte da versão, gravada no build pelo Vite; aparece na ajuda de cada tela
     ("BudgetPlus versão X.Y.Z") e no nome do app no cabeçalho; o release reprova tag diferente do `package.json`; E2E
     no guia de uso. Junto, o nome "BudgetPlus" no lugar de "Expense Tracking" na SPA, nos e-mails do `reporting` e no
-    provedor (#5; os ids `expense-tracking-*` ficam). Compose com a SPA 1.2.1 (#6). **Falta:** o guia do testador
-    (espera o dono do produto escolher o canal de feedback: e-mail, formulário ou issue).
+    provedor (#5; os ids `expense-tracking-*` ficam). Compose com a SPA 1.2.1 (#6). Guia do testador em
+    [`docs/guia-do-testador.md`](guia-do-testador.md): por onde começar, o que testar (extrato e fatura reais
+    primeiro), as limitações conhecidas, como mandar o retorno (versão, passos, print sem dados sensíveis) e como sair.
+    **Falta:** preencher o endereço do site e o canal de feedback no guia (espera o servidor e a escolha do dono do
+    produto: e-mail, formulário ou issue).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟢 **BETA-6** Excluir minha conta e meus dados. → [ADR-0031](adr/0031-excluir-minha-conta.md).
   - Aceite: a pessoa pede a exclusão confirmando a identidade; somem a conta no provedor e os dados dela em accounts,
