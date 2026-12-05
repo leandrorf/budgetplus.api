@@ -1,0 +1,6 @@
+apiVersion: v2
+name: budgetplus
+description: BudgetPlus completo (APIs, gateway, provedor de login, SPAs, bancos e observabilidade) num cluster Kubernetes (ADR-0036)
+type: application
+version: 0.1.0
+appVersion: "beta"

@@ -1,0 +1,66 @@
+{{/*
+ADR-0036, decisão 4: um MySQL 8.4 por serviço, em StatefulSet com volume persistente. Com banco gerenciado, o
+`enabled: false` do banco tira o StatefulSet e o `host` aponta para fora.
+*/}}
+{{- range $key, $db := .Values.databases }}
+{{- if $db.enabled }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $db.host }}
+  labels: {{- include "budgetplus.labels" $db.host | nindent 4 }}
+spec:
+  serviceName: {{ $db.host }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "budgetplus.labels" $db.host | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" $db.host | nindent 8 }}
+    spec:
+      containers:
+        - name: mysql
+          image: {{ $.Values.images.mysql }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          ports:
+            - { name: mysql, containerPort: 3306 }
+          env:
+            - name: MYSQL_DATABASE
+              value: {{ $db.name | quote }}
+            - name: MYSQL_USER
+              value: {{ $db.user | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: {{ $key }}-db-password }
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: {{ $key }}-db-root-password }
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ $db.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $db.host }}
+  labels: {{- include "budgetplus.labels" $db.host | nindent 4 }}
+spec:
+  selector: {{- include "budgetplus.labels" $db.host | nindent 4 }}
+  ports:
+    - { name: mysql, port: 3306, targetPort: mysql }
+{{- end }}
+{{- end }}

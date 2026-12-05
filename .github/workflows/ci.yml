@@ -115,3 +115,24 @@ jobs:
         run: |
           image=$(grep -oE 'caddy:[0-9][^ ]*' docker-compose.yml | head -1)
           docker run --rm -v "$PWD/infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  helm:
+    name: chart do kubernetes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      # ADR-0036: confere o chart com os mesmos arquivos que o deploy/kind/up.sh passa (bootstrap do provedor e
+      # observabilidade). O cluster local (kind) roda so na maquina de quem desenvolve.
+      - name: Lint e render do chart
+        run: |
+          files=(--set-file identity.bootstrapJson=infra/identity/appsettings.Development.json
+                 --set-file observability.otelCollectorConfig=infra/observability/otel-collector.yaml
+                 --set-file observability.prometheusConfig=infra/observability/prometheus.yml)
+          helm lint --strict deploy/helm/budgetplus "${files[@]}"
+          helm template budgetplus deploy/helm/budgetplus "${files[@]}" > /dev/null

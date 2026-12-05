@@ -1,0 +1,97 @@
+# ADR-0036: valores do chart. Os padrões são os do docker-compose.yml (desenvolvimento): os mesmos endereços públicos
+# (localhost:5173, :5080 e :8080), as mesmas senhas de desenvolvimento e as mesmas imagens com versão fixada. Para
+# outro ambiente, um arquivo de valores próprio troca o que for preciso (domínios, senhas, réplicas, banco gerenciado).
+
+# Endereços que o navegador vê. O issuer é o do provedor; o do token sai com barra final (o do discovery).
+public:
+  appUrl: http://localhost:5173
+  apiUrl: http://localhost:8080
+  identityUrl: http://localhost:5080
+  # Origens extras aceitas no CORS das APIs (o npm run dev do budgetplus.account.web, por exemplo).
+  extraCorsOrigins:
+    - http://localhost:5174
+
+timeZone: America/Sao_Paulo
+
+# Imagens. As de fora deste repositório estão fixadas como nos composes; as daqui (gateway, transactions, reporting)
+# são construídas e carregadas no cluster pelo deploy/kind/up.sh.
+images:
+  identity: ghcr.io/leandrorf/lrf.auth.api:1.6.1
+  account: ghcr.io/leandrorf/budgetplus.account.api:1.1.0
+  transactions: budgetplus/transactions:local
+  reporting: budgetplus/reporting:local
+  gateway: budgetplus/gateway:local
+  web: ghcr.io/leandrorf/budgetplus.web:1.5.0
+  accountWeb: ghcr.io/leandrorf/budgetplus.account.web:1.0.0
+  mysql: mysql:8.4
+  mailpit: axllent/mailpit:v1.33.1
+  otelCollector: otel/opentelemetry-collector-contrib:0.165.0
+  jaeger: jaegertracing/jaeger:2.23.0
+  prometheus: prom/prometheus:v3.16.0
+  # Espera o banco abrir a porta antes de a API subir (a API aplica as migrations ao subir).
+  wait: busybox:1.37
+
+imagePullPolicy: IfNotPresent
+
+# Segredos de desenvolvimento (os mesmos do compose). Em outro ambiente, troque todos.
+secrets:
+  serviceClientSecret: dev-service-secret-local-only-32-chars
+  demoPassword: Password123!
+
+# Um MySQL 8.4 por serviço (ADR-0033), em StatefulSet com volume. Com banco gerenciado, desligue (`enabled: false`) e
+# aponte `host` para ele.
+databases:
+  identity: { enabled: true, host: identity-db, name: lrf_auth, user: expense, password: expense, rootPassword: root, storage: 1Gi }
+  account: { enabled: true, host: account-db, name: budgetplus_account, user: account, password: expense, rootPassword: root, storage: 1Gi }
+  transactions: { enabled: true, host: transactions-db, name: expense_transactions, user: expense, password: expense, rootPassword: root, storage: 1Gi }
+  reporting: { enabled: true, host: reporting-db, name: expense_reporting, user: expense, password: expense, rootPassword: root, storage: 1Gi }
+
+# Provedor de login. Development: chaves de assinatura temporárias (como no compose). O bootstrap (recurso, clientes e
+# usuário demo) vem do infra/identity/appsettings.Development.json, passado pelo up.sh com --set-file.
+identity:
+  environment: Development
+  bootstrapJson: ""
+  allowedEmails: ""
+
+# Jobs periódicos em intervalos curtos, como no compose (o E2E não espera uma hora).
+reporting:
+  digestIntervalSeconds: 20
+  digestFirstDelaySeconds: 10
+  budgetAlertIntervalSeconds: 20
+  budgetAlertFirstDelaySeconds: 10
+
+transactions:
+  indexesFetchEnabled: true
+
+# SMTP: o Mailpit do cluster em desenvolvimento.
+smtp:
+  host: mailpit
+  port: 1025
+  mailpit: true
+
+# Recursos por container de API (.NET). Os bancos e o resto usam os padrões do cluster.
+apiResources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+# Entrada (ADR-0036, decisão 2): /conta -> account-web, /api -> gateway, / -> web, no host do app. O controlador
+# (Traefik no kind) é instalado à parte pelo up.sh.
+ingress:
+  enabled: true
+  className: traefik
+  # Vazio: qualquer host (localhost no kind). Em outro ambiente, o domínio do app e o do login.
+  appHost: ""
+  identityHost: ""
+
+# Portas no nó, só para o cluster local (deploy/kind/cluster.yaml). Vazio: Service ClusterIP, sem porta para fora.
+nodePorts:
+  identity: 30080
+  gateway: 30081
+  mailpit: 30825
+  jaeger: 31686
+  prometheus: 30090
+
+observability:
+  enabled: true
+  otelCollectorConfig: ""
+  prometheusConfig: ""
