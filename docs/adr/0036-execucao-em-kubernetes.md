@@ -1,0 +1,152 @@
+# ADR-0036: Execução em Kubernetes: rede entre os serviços, entrada, segredos e réplicas
+
+- **Status:** Proposto
+- **Data:** 2026-12-05
+- **Decisores:** dono do produto/repositório
+- **Relacionados:** ADR-0028 (produção do beta num servidor com Caddy), ADR-0032 (monitoramento mínimo), ADR-0034
+  (serviço de contas em repositório próprio), ADR-0035 (front do serviço de contas em /conta/)
+
+## Contexto
+
+Hoje a produção é um servidor com Docker Compose e Caddy (ADR-0028). Com o épico MSV, cada serviço passa a ter
+repositório e imagem próprios. O `budgetplus.api` só monta o conjunto pelas imagens com versão fixada. O próximo passo
+natural é rodar essas imagens num cluster Kubernetes, para escalar cada serviço sozinho e trocar versões sem parar o
+resto.
+
+Peças que existem hoje e que o cluster precisa acomodar:
+
+| Peça | Imagem / origem | Fala com |
+|---|---|---|
+| `web` (SPA principal) | `budgetplus.web` | gateway, identity (pelo navegador) |
+| `account-web` (Minha conta, `/conta/`) | `budgetplus.account.web` | gateway, identity (pelo navegador) |
+| `gateway` (YARP) | `services/gateway` | account, transactions, reporting, identity (chaves) |
+| `account` | `budgetplus.account.api` | MySQL próprio, identity (chaves) |
+| `transactions` | `services/transactions` | MySQL próprio, account, identity (chaves e token de serviço) |
+| `reporting` | `services/reporting` | MySQL próprio, transactions (feed), account, identity, SMTP |
+| `identity` | `lrf.auth.api` | MySQL próprio, SMTP |
+| observabilidade | otel-collector, Prometheus, Jaeger | recebe das APIs |
+
+Tudo o que um serviço precisa saber do outro já vem por variável de ambiente
+(`Services__AccountsBaseUrl`, `Services__TransactionsBaseUrl`, `Jwt__MetadataAddress`,
+`ServiceAuth__TokenEndpoint`, `ReverseProxy__Clusters__*__Destinations__*__Address`, connection strings,
+`OTEL_EXPORTER_OTLP_ENDPOINT`). No compose, esses endereços usam o nome do serviço na rede do Docker
+(`http://account:8080`, `http://identity:8080`...).
+
+Algumas coisas que no servidor único não importam passam a importar quando um serviço tem mais de uma réplica:
+
+- **Worker de projeção:** o `reporting` lê o feed de eventos do `transactions` num worker em segundo plano
+  (`ProjectionWorker`, EVT-2) e grava um checkpoint. Duas réplicas leriam o mesmo lote ao mesmo tempo.
+- **Jobs periódicos:** o `reporting` tem o `BudgetAlertWorker` (ALR-5) e o `ReminderDigestWorker` (NTF-8), que mandam
+  e-mail. O `transactions` tem o `ImportBatchCleanupWorker` (IMP-4), o `IndexFetchWorker` (RJT-6) e o
+  `AccountScopeBackfillWorker` (EVT-4). Com duas réplicas, cada um roda duas vezes, e um e-mail pode sair repetido.
+- **Migrations:** cada API aplica as migrations ao subir (`Database.MigrateAsync()` no `Program.cs`). Várias réplicas
+  subindo juntas tentariam migrar ao mesmo tempo.
+- **Provedor de login:** este já está pronto para várias réplicas. As chaves de Data Protection ficam no banco
+  (`PersistKeysToDbContext`), e a chave de assinatura dos tokens vem da configuração, igual em todas as réplicas.
+
+## Decisão
+
+1. **Um Deployment e um Service por peça.** Cada serviço da tabela vira um *Deployment* com um *Service* `ClusterIP`
+   de mesmo nome (`account`, `transactions`, `reporting`, `identity`, `gateway`, `web`, `account-web`,
+   `otel-collector`), todos no mesmo *namespace* (`budgetplus`). O DNS do cluster resolve `account` para o Service,
+   que divide as chamadas entre as réplicas. Assim, **as variáveis de hoje valem sem mudança**: o
+   `Services__AccountsBaseUrl` continua `http://account:8080`, e o destino do gateway para `accounts` continua um
+   só, porque quem divide entre réplicas é o Service, não o YARP.
+
+2. **Entrada só pelo Ingress.** O Ingress (ou a Gateway API do Kubernetes) faz o papel do Caddy da produção e do
+   `edge` do desenvolvimento, com as mesmas regras:
+
+   | Host / caminho | Service |
+   |---|---|
+   | `${APP_DOMAIN}/conta`, `/conta/*` | `account-web` |
+   | `${APP_DOMAIN}/api/*` | `gateway` |
+   | `${APP_DOMAIN}/` | `web` |
+   | `${AUTH_DOMAIN}` | `identity` |
+
+   O certificado HTTPS é emitido no Ingress (cert-manager com Let's Encrypt). Nenhuma API tem Service do tipo
+   `NodePort` ou `LoadBalancer`: tudo o que vem de fora passa pelo Ingress, e o gateway continua sendo a única porta
+   das APIs.
+
+3. **Token do usuário validado com as chaves do endereço interno.** O `Jwt__MetadataAddress` de cada API aponta para
+   `http://identity:8080/.well-known/openid-configuration`: as chaves são baixadas sem sair do cluster. O documento de
+   descoberta traz o emissor público (`Server__Issuer = https://${AUTH_DOMAIN}`), que é o `iss` dos tokens. Por isso a
+   validação do emissor continua certa mesmo com o endereço interno. A chamada entre serviços continua com token de
+   serviço (`ServiceAuth__TokenEndpoint = http://identity:8080/oauth/token`). Os navegadores continuam usando só o
+   endereço público.
+
+4. **Bancos fora dos Deployments.** Cada serviço continua com o seu MySQL 8.4 (ADR-0033). A recomendação é um MySQL
+   gerenciado do provedor de nuvem, com backup e restauração do próprio provedor, um banco e um usuário por serviço.
+   Se o cluster não tiver um, o MySQL roda como *StatefulSet* com volume persistente, um por serviço, e o backup do
+   ADR-0028 vira um *CronJob*.
+
+5. **Configuração e segredos.** O que hoje está no `.env` da produção se divide em dois:
+   - **ConfigMap:** endereços, domínios, fuso e intervalos;
+   - **Secret:** connection strings, senhas, segredos dos clientes OAuth, chave de assinatura do provedor e SMTP.
+
+   Os dois são entregues como as mesmas variáveis de ambiente de hoje, e nenhuma imagem muda. Os Secrets não vão para
+   o Git: ficam no cluster, ou num cofre do provedor de nuvem via External Secrets.
+
+6. **Migrations num Job antes do deploy.** Cada API ganha um modo "só migrar e sair", a ser criado, como já existe o
+   modo de apagar os dados de uma pessoa usado na restauração (ADR-0031). Esse modo roda num *Job* (ou *init
+   container* com trava) antes de trocar a versão do Deployment. Na subida normal, a API deixa de migrar quando uma
+   variável disser que a migration é externa. Sem a variável, o comportamento de hoje continua, para o compose.
+
+7. **Workers com uma réplica só, separados da API.** O worker de projeção e os jobs periódicos não podem rodar em
+   paralelo. Enquanto não houver trava distribuída, cada serviço com worker sobe em dois Deployments da mesma imagem:
+   - **API:** com várias réplicas e os workers desligados por variável;
+   - **Workers:** com `replicas: 1`, estratégia `Recreate` (a versão velha para antes de a nova subir) e os workers
+     ligados.
+
+   Todo worker já tem a chave para desligar, então isso é só configuração:
+
+   | Serviço | Chaves |
+   |---|---|
+   | `reporting` | `Projection__Enabled`, `Reminders__BudgetAlerts__Enabled`, `Reminders__Digest__Enabled` |
+   | `transactions` | `Imports__Cleanup__Enabled`, `Indexes__Fetch__Enabled`, `Events__LegacyScopeBackfill__Enabled` |
+
+   O Deployment de workers continua atendendo HTTP só para as probes; o Service aponta para o da API. Se mais tarde a projeção precisar de mais vazão, a alternativa é uma
+   trava no MySQL (`GET_LOCK`) em volta de cada lote, num ADR próprio.
+
+8. **Saúde, recursos e restrição de rede.**
+   - **Probes:** todas as APIs já têm `/health/ready` (confere o banco e as dependências), que vira a
+     *readinessProbe*, e `/health/live` (só "o processo responde"), que vira a *livenessProbe*.
+   - **Recursos:** cada container declara `requests` e `limits` de CPU e memória.
+   - **Escala:** as APIs sem estado (gateway, account, transactions, reporting e identity, na parte da API) podem
+     ter *HorizontalPodAutoscaler* por CPU.
+   - **NetworkPolicy**, por padrão negando tudo:
+     - o Ingress fala com `web`, `account-web`, `gateway` e `identity`;
+     - o gateway fala com `account`, `transactions` e `reporting`;
+     - `transactions` fala com `account`;
+     - `reporting` fala com `transactions` e `account`;
+     - todos falam com `identity` e `otel-collector`;
+     - cada API fala com o próprio banco.
+
+9. **Observabilidade dentro do cluster.**
+   - **Coleta:** o `otel-collector` vira um Service, e as APIs mandam para `http://otel-collector:4317`, como hoje.
+   - **Métricas:** o Prometheus lê as métricas pelos Services (ou pelo operador do Prometheus).
+   - **Monitor do servidor:** o monitor do ADR-0032 perde o sentido no cluster. A saúde passa a vir das probes, e os
+     avisos por e-mail passam a vir de alertas do Prometheus (Alertmanager).
+
+10. **Manifests num Helm chart no `budgetplus.api`.** Fica em `deploy/helm/budgetplus/`: um chart com um valor de
+    imagem por serviço, fixado como nos composes, para o Dependabot e os PRs de troca de versão continuarem iguais.
+    O `docker-compose.yml` continua sendo o ambiente de desenvolvimento e do E2E. O `docker-compose.prod.yml` e o
+    Caddy ficam até o cluster entrar em produção, e saem depois disso, num PR próprio.
+
+## Consequências
+
+- Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.
+- Uma mudança de código antes de mais de uma réplica: o modo "só migrar", com o desligamento da migration na subida
+  (decisão 6), nas quatro APIs com banco (`account`, `transactions`, `reporting` e `identity`). Os workers e as
+  probes já estão prontos. Com uma réplica de cada serviço, o cluster funciona sem essa mudança, como o compose de
+  hoje.
+- O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
+  atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
+  ou quando as trocas de versão sem parada importarem.
+- O ensaio da produção (`infra/ensaio`) e a restauração do backup (ADR-0028) precisam de versões para o cluster.
+
+## Em aberto (para o dono do produto)
+
+- **Onde roda o cluster:** gerenciado (AKS, EKS, GKE, DigitalOcean Kubernetes) ou próprio (k3s num servidor). Isso
+  decide o banco gerenciado, o cofre de segredos e o Ingress.
+- **Quando migrar:** já, ou quando o beta pedir escala. Até lá, este ADR serve de guia para não criar dependência
+  que impeça o cluster, como estado em disco local, worker sem chave para desligar ou endereço fixo no código.

@@ -41,3 +41,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0033](0033-mysql-8-4.md) | MySQL 8.4 LTS nos bancos e no backup, sem `mysql_native_password` | Aceito | 2026-12-04 |
 | [0034](0034-servico-de-contas-em-repositorio-proprio.md) | Serviço de contas em repositório próprio (budgetplus.account.api), consumido como imagem versionada | Aceito | 2026-12-05 |
 | [0035](0035-front-do-servico-de-contas-em-conta.md) | Front do serviço de contas (budgetplus.account.web) em /conta/, no mesmo domínio e com o mesmo login da SPA principal | Aceito | 2026-12-05 |
+| [0036](0036-execucao-em-kubernetes.md) | Execução em Kubernetes: um Service por peça com os nomes do compose, entrada pelo Ingress, segredos em Secret, migrations num Job e workers com uma réplica | Proposto | 2026-12-05 |
