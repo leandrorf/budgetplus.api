@@ -147,10 +147,49 @@ O servidor do beta roda o `docker-compose.prod.yml` ([ADR-0028](docs/adr/0028-pr
   e-mails de `AUTH_ALLOWED_EMAILS`.
 - **Segredos só no `.env`**, sem valor padrão: faltando um, o compose não sobe e diz qual falta.
 
+### Preparar o servidor
+
+Uma vez, num servidor novo com Ubuntu 24.04 LTS (sugestão: 2 vCPU, 4 GB de RAM, 40 GB de disco), antes da instalação.
+Os comandos supõem acesso como `root` pelo painel do provedor ou por SSH.
+
+```bash
+# 1. Usuário próprio, com sudo. Do seu computador, copie a chave SSH (ssh-copy-id deploy@<servidor>) e confira que
+#    entra com ela ANTES do passo 2, que desliga a senha.
+adduser deploy && usermod -aG sudo deploy
+
+# 2. SSH só por chave e sem root. Arquivo próprio, lido antes dos outros: no Ubuntu, o 50-cloud-init.conf costuma
+#    religar a senha, e no sshd vale o primeiro valor lido.
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' \
+  > /etc/ssh/sshd_config.d/00-budgetplus.conf
+sshd -t && systemctl reload ssh      # com outra sessão aberta, confira que ainda entra como deploy
+
+# 3. Firewall: SSH, HTTP e HTTPS (443 também em UDP, o HTTP/3 do Caddy).
+ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw enable
+
+# 4. Atualizações de segurança automáticas (no Ubuntu já vêm instaladas; isto confirma que estão ligadas).
+apt update && apt install -y unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades
+
+# 5. Swap de 2 GB: folga para o build das imagens .NET no servidor (up --build) junto com o stack no ar.
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+# 6. Docker e o plugin Compose, pelo script oficial (ou pelo repositório apt, em docs.docker.com/engine/install/ubuntu).
+curl -fsSL https://get.docker.com | sh
+usermod -aG docker deploy            # entre de novo como deploy para valer
+```
+
+- **O `ufw` não bloqueia porta publicada pelo Docker**, que escreve as próprias regras no firewall. Por isso o compose
+  de produção não publica nada além de 80 e 443 (Jaeger e Prometheus só em `127.0.0.1`). Não acrescente `ports:` a
+  outro serviço.
+- **O grupo `docker` equivale a `root`** no servidor: só o usuário que opera o sistema entra nele.
+- **Reinício:** as atualizações automáticas não reiniciam o servidor. Quando existir `/var/run/reboot-required`,
+  reinicie num horário calmo, depois do backup; o Docker sobe com o servidor e os containers voltam sozinhos
+  (`restart: unless-stopped`). O app fica fora do ar enquanto o servidor reinicia.
+
 ### Instalação
 
-Pré-requisitos (do dono do produto): um servidor Linux com Docker e o plugin Compose (sugestão: 2 vCPU, 4 GB de RAM,
-40 GB de disco), os registros DNS dos dois domínios apontando para o IP dele e as portas 80 e 443 liberadas no firewall.
+Pré-requisitos (do dono do produto): o servidor preparado como acima, com Docker e o plugin Compose, os registros DNS
+dos dois domínios apontando para o IP dele e as portas 80 e 443 liberadas no firewall.
 
 ```bash
 # 1. Código (a versão é a tag ou o commit do main que vai para o ar)
