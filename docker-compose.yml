@@ -335,7 +335,7 @@ services:
     # ADR-0029: a SPA vive no budgetplus.web (github.com/leandrorf/budgetplus.web) e entra pela imagem publicada,
     # com versao fixada (troca de versao por PR). Para testar uma imagem local da SPA:
     # BUDGETPLUS_WEB_IMAGE=budgetplus.web:local docker compose up -d web
-    image: ${BUDGETPLUS_WEB_IMAGE:-ghcr.io/leandrorf/budgetplus.web:1.4.1}
+    image: ${BUDGETPLUS_WEB_IMAGE:-ghcr.io/leandrorf/budgetplus.web:1.5.0}
     # Configuracao em tempo de execucao (o container gera o /config.js ao subir; ADR-0001 do budgetplus.web).
     environment:
       APP_IDENTITY_AUTHORITY: ${IDENTITY_ISSUER:-http://localhost:5080}
