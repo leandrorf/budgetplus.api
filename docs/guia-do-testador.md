@@ -6,7 +6,7 @@ cartões, faturas, orçamentos, metas e a previsão de quanto vai sobrar nos pr�
 Este é um **beta fechado**: poucas pessoas, convidadas, usando os próprios dados. O app ainda vai mudar, e o seu
 retorno é o que decide o quê.
 
-> **Para quem envia este guia:** preencha os dois campos marcados com ✏️ (o endereço do site e o canal de
+> **Para quem envia este guia:** preencha os dois campos marcados com ✏️ (o endereço do site e o e-mail de
 > feedback) antes de mandar.
 
 ## Antes de começar
@@ -63,7 +63,8 @@ renda**.
 
 ## Como mandar o seu retorno
 
-✏️ **Canal:** _a definir_ (e-mail, formulário ou issue)
+Por **e-mail**, para ✏️ `beta@<domínio>`. Comece o assunto com **[BudgetPlus beta]**; um assunto por problema
+ajuda a acompanhar cada um.
 
 Qualquer coisa serve: um erro, uma tela confusa, algo que faltou, algo de que você gostou. Para um erro, ajuda muito
 mandar:
