@@ -7,6 +7,8 @@ name: Ensaio da producao
 # bootstrap do provedor.
 on:
   workflow_dispatch:
+  push:  # TEMPORARIO: so para testar antes do merge
+    branches: [ci/ensaio-da-producao]
 
 concurrency:
   group: ensaio-producao-${{ github.ref }}
