@@ -433,3 +433,6 @@ FodyWeavers.xsd
 # BETA-1: backups dos bancos (pasta do host montada no servico backup)
 /backups/
 !/infra/backup/
+
+# Ensaio da producao (infra/ensaio/ensaio.sh): .env com segredos de teste, Caddyfile e certificados gerados
+/.ensaio/

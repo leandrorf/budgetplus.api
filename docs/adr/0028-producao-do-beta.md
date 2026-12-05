@@ -49,3 +49,9 @@ geradas a cada subida, sem HTTPS), cria o usuário demo, usa o Mailpit e traz se
   servidor precisa resolver o próprio domínio: o alias resolve isso dentro da rede do compose.
 - **A conferir na primeira instalação:** a emissão dos certificados, o login pela SPA, o token de serviço do reporting
   e do transactions pelo `AUTH_DOMAIN` e o IP real do cliente nos logs do provedor.
+  *Acréscimo de 2026-12-05:* o workflow `Ensaio da produção` (`infra/ensaio/ensaio.sh`, sob demanda) sobe este compose
+  inteiro com domínios de teste e a autoridade de certificados do próprio Caddy, e confere antes do servidor o login
+  pela SPA em HTTPS, o token de serviço pelo `AUTH_DOMAIN` (smoke test completo), o provedor enxergando o HTTPS atrás
+  do Caddy, o HSTS, a CSP com os domínios, o cadastro só por convite e as portas expostas (só 80 e 443). Na primeira
+  instalação sobram a emissão do certificado do Let's Encrypt e o IP real (o provedor não o registra em log; ele vale
+  no limite de requisições).
