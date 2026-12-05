@@ -4489,7 +4489,8 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     `Production` (HTTPS obrigatório, `X-Forwarded-*` só da rede do compose, bootstrap de
     `infra/identity/appsettings.Production.json` sem o demo); serviços chamam o provedor por `https://AUTH_DOMAIN` (alias
     do Caddy na rede); segredos e testadores com `${VAR:?}` no `.env` (modelo `.env.prod.example`, com `COMPOSE_FILE`);
-    Jaeger e Prometheus só em `127.0.0.1`; roteiro de instalação e atualização no README. **Falta:** a primeira
+    Jaeger e Prometheus só em `127.0.0.1`; roteiro de preparação do servidor (SSH só por chave, firewall, atualizações
+    automáticas, swap, Docker), de instalação e de atualização no README. **Falta:** a primeira
     instalação no servidor (espera o servidor e o domínio do dono do produto) e conferir o que o ADR-0028 lista.
   - Estimativa: 8 · **Must** · Dependências: BETA-1, BETA-2
 - 🔵 **BETA-4** E-mail de verdade (SMTP).
