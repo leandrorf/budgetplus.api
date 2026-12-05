@@ -118,11 +118,15 @@ propósito em `Pacific/Kiritimati` (UTC+14): quem voltar a usar o relógio do na
 ## Serviço `accounts` (recurso) — implementado
 
 Primeiro serviço de recurso, protegido por **JWT Bearer** validado contra o JWKS do
-`identity`. Mesma divisão hexagonal. Banco próprio `expense_accounts` (container MySQL
-separado — um banco por serviço).
+`identity`. Mesma divisão hexagonal. Banco próprio `budgetplus_account` (container MySQL
+separado — um banco por serviço). Desde a ADR-0034 vive no repositório
+[budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api) e entra aqui pela imagem
+`ghcr.io/leandrorf/budgetplus.account.api` com versão fixada; no compose, o serviço se chama `account`.
 
 - **Contas** (`/accounts`): PF/PJ, com validação de CPF/CNPJ coerente ao escopo, moeda ISO.
 - **Cartões de crédito** (`/credit-cards`): vinculados a uma conta, com ciclo (fechamento/vencimento) e limite.
+- **Perfil** (`/profile/me`, PRF-1): nome completo, CPF e moeda padrão da pessoa, um por dono (ADR-0002 do
+  budgetplus.account.api); pelo gateway, `/api/profile/me`, no catch-all do `accounts`.
 - **Meios de pagamento** (`/payment-methods`): catálogo (dinheiro, Pix, boleto, crédito, débito, transferência).
 
 Segurança e isolamento:
@@ -430,7 +434,7 @@ serviço, sem biblioteca compartilhada).
   (`OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317`); ele repassa os traces ao Jaeger e
   expõe as métricas em `:8889` para o **Prometheus** (`infra/observability/prometheus.yml`, UI em
   `http://localhost:9090`). No Prometheus, o label `job` é o nome do serviço
-  (ex.: `expense-tracking-accounts`). Os serviços não dependem do collector para subir.
+  (ex.: `budgetplus.account.api`). Os serviços não dependem do collector para subir.
 - **Health padronizado (OBS-3):** health checks do ASP.NET Core, públicos e com resposta JSON
   (só nome, status e duração de cada check; nenhum detalhe de exceção).
   - `/health/live`: o processo responde. Não roda checks.

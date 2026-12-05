@@ -1,15 +1,16 @@
 # CLAUDE.md — budgetplus.api
 
 Backend do BudgetPlus (controle de gastos PF e PJ): microserviços .NET 10 com arquitetura hexagonal, MySQL e
-gateway YARP. Faz parte de três repositórios que trabalham juntos:
+gateway YARP. Faz parte de quatro repositórios que trabalham juntos:
 
 | Repositório | Papel | Entra aqui como |
 |---|---|---|
 | `budgetplus.api` (este) | serviços, gateway, composes, infra, docs, ADRs, backlog | — |
 | `budgetplus.web` | SPA React + Cypress | imagem `ghcr.io/leandrorf/budgetplus.web:<versão>` fixada nos dois composes |
 | `lrf.auth.api` | provedor OAuth2/OIDC genérico | imagem `ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada nos dois composes |
+| `budgetplus.account.api` | serviço de contas, cartões e perfil (ADR-0034) | imagem `ghcr.io/leandrorf/budgetplus.account.api:<versão>` fixada nos dois composes |
 
-Os três ficam clonados lado a lado na mesma pasta (o `npm run e2e:reset` do web usa `../budgetplus.api`). O
+Os quatro ficam clonados lado a lado na mesma pasta (o `npm run e2e:reset` do web usa `../budgetplus.api`). O
 monorepo de origem, `expense.tracking`, está arquivado: trabalho novo vai sempre para estes repositórios.
 
 ## Ao começar uma sessão (em qualquer máquina)
@@ -17,8 +18,8 @@ monorepo de origem, `expense.tracking`, está arquivado: trabalho novo vai sempr
 O trabalho em andamento fica no GitHub e nos docs, não na conversa nem na memória local do Claude. Antes de
 continuar algo:
 
-1. `git pull` nos três repositórios.
-2. `gh pr list` nos três: PR aberto é trabalho em andamento; a descrição e os checks dizem onde parou.
+1. `git pull` nos quatro repositórios.
+2. `gh pr list` nos quatro: PR aberto é trabalho em andamento; a descrição e os checks dizem onde parou.
 3. `docs/backlog.md`: itens 🟡 estão em andamento, 🔵 são o próximo trabalho.
 
 ## Onde está cada coisa
@@ -35,7 +36,6 @@ continuar algo:
 
 ```bash
 # Testes de um serviço (os mesmos do CI; os de integração usam EF InMemory, sem Docker)
-dotnet test services/accounts/Expense.Tracking.Accounts.slnx
 dotnet test services/gateway/Expense.Tracking.Gateway.slnx
 dotnet test services/reporting/Expense.Tracking.Reporting.slnx
 dotnet test services/transactions/Expense.Tracking.Transactions.slnx
@@ -55,8 +55,8 @@ que o 8.4 recusa: se os serviços não conectarem ao banco, recrie os volumes (`
 
 ## Regras do repositório
 
-- **Tudo por PR para o `main`.** O ruleset não tem bypass, nem para o dono; os checks obrigatórios são os quatro
-  `build & test (accounts|gateway|reporting|transactions)`. Sem push direto no `main`.
+- **Tudo por PR para o `main`.** O ruleset não tem bypass, nem para o dono; os checks obrigatórios são os três
+  `build & test (gateway|reporting|transactions)`. Sem push direto no `main`.
 - **O Claude não faz merge.** Abre o PR e espera o dono. Merge é squash, com título `<tipo>: <descrição> (#N)`.
 - **Antes de apagar uma branch depois de um merge**, confira que o PR está `MERGED`
   (`[ "$(gh pr view N --json state -q .state)" = MERGED ] || exit 1`), mesmo que o dono diga que já mergeou: com
@@ -69,13 +69,13 @@ que o 8.4 recusa: se os serviços não conectarem ao banco, recrie os volumes (`
 - **Isolamento por dono:** toda consulta de dado de usuário filtra pelo `sub` do token. Endpoints `/internal/**` são
   só para tokens de serviço e o gateway os bloqueia.
 - **Nomes internos antigos ficam como estão** até haver uma decisão à parte: o cliente `expense-tracking-spa`, o
-  recurso `expense-tracking-api`, os bancos `expense_*`, os containers `expense-*` e os namespaces
-  `Expense.Tracking.*`.
+  recurso `expense-tracking-api`, os bancos `expense_*`, os containers `expense-*` e os namespaces `Expense.Tracking.*`.
+  O serviço de contas já usa os nomes novos (`account`, `budgetplus_account`, `budgetplus-account`; ADR-0034).
 - **E2E (Cypress, no budgetplus.web) e o ensaio de restauração (workflow `Backup`) rodam só sob demanda** até o
   produto ser validado. Mudança que afeta o stack (compose, Dockerfile, bootstrap do provedor) pede um dos dois, ou
   o smoke test local, antes do merge.
-- **Subir a versão do web ou do provedor** é um PR que troca a tag nos dois composes (`docker-compose.yml` e
-  `docker-compose.prod.yml`); o Dependabot costuma abrir sozinho.
+- **Subir a versão do web, do provedor ou do serviço de contas** é um PR que troca a tag nos dois composes
+  (`docker-compose.yml` e `docker-compose.prod.yml`); o Dependabot costuma abrir sozinho.
 
 ## Windows (Git Bash)
 

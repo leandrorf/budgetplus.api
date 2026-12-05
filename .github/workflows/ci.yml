@@ -1,7 +1,8 @@
 name: CI
 
 # CI-1: a cada push e pull request, compila e roda os testes (unit + integracao)
-# de todos os servicos. Qualquer falha reprova o job. A SPA tem o proprio CI no budgetplus.web (ADR-0029).
+# de todos os servicos deste repositorio (o de contas tem CI proprio no budgetplus.account.api, ADR-0034).
+# Qualquer falha reprova o job. A SPA tem o proprio CI no budgetplus.web (ADR-0029).
 on:
   push:
   pull_request:
@@ -21,8 +22,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: accounts
-            solution: services/accounts/Expense.Tracking.Accounts.slnx
           - name: gateway
             solution: services/gateway/Expense.Tracking.Gateway.slnx
           - name: reporting

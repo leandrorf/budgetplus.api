@@ -4675,6 +4675,32 @@ recomendação):**
 **Fora (candidatos a épico):** a regra definir subcategoria ou pessoa; a revisão da importação escolher subcategoria
 ou pessoa; orçamento por subcategoria ou por pessoa.
 
+## 🟡 EPIC MSV — Cada serviço em repositório próprio  · *In Progress*
+**Problema:** os serviços vivem num repositório só, com um CI e um ciclo de versão para todos; uma mudança num
+serviço roda e publica o conjunto.
+**Objetivo (outcome):** cada módulo tem repositório, CI, imagem e banco próprios, e o `budgetplus.api` só monta o
+conjunto pelas imagens com versão fixada. Começa pelo serviço de contas (backend e depois o front).
+**Rastreabilidade:** pedido do dono do produto (2026-12-05): "para deixar o projeto mais escalonável vamos deixá-lo o
+mais microservices possível. Vamos começar por hora com o módulo de account do usuário".
+
+- ✅ **MSV-1** Repositório `budgetplus.account.api` com o código de `services/accounts`. → ADR-0001 de lá.
+  - Aceite: CI com `build & test`, `docker image` e `container smoke`; release por tag publica
+    `ghcr.io/leandrorf/budgetplus.account.api:X.Y.Z`; ruleset no `main`; `v1.0.0` publicada.
+  - Estimativa: 3 · **Must** · Dependências: —
+- ✅ **MSV-2** Perfil da pessoa no serviço de contas (PRF-1). → ADR-0002 de lá, `v1.1.0`.
+  - Aceite: `GET/PUT /profile/me` com nome completo, CPF (dígitos verificadores) e moeda padrão, todos opcionais; só o
+    perfil de quem chama; a exclusão de dados apaga o perfil.
+  - Estimativa: 3 · **Must** · Dependências: MSV-1
+- ✅ **MSV-3** `budgetplus.api` consome o serviço de contas pela imagem. → [ADR-0034](adr/0034-servico-de-contas-em-repositorio-proprio.md).
+  - Aceite: sem `services/accounts`; serviço `account` com a imagem fixada nos dois composes, banco
+    `budgetplus_account`; `transactions`, `reporting`, gateway, backup, restauração, monitor e ensaio com os nomes
+    novos; Dependabot da imagem; smoke test passa, com o perfil pelo gateway.
+  - Estimativa: 3 · **Must** · Dependências: MSV-1
+- 🔵 **MSV-4** Front do serviço de contas: `budgetplus.account.web`, que só fala com a API de contas.
+  - A decidir: como ele se compõe com a SPA atual (rota própria no mesmo domínio, micro-front-end ou outra forma) e o
+    que sai do `budgetplus.web`.
+  - Estimativa: a refinar · **Must** · Dependências: MSV-3
+
 ## 🔵 Dívida técnica
 
 Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.

@@ -67,20 +67,20 @@ services:
     networks:
       - expense-net
 
-  accounts-db:
+  account-db:
     image: mysql:8.4
-    container_name: expense-accounts-db
+    container_name: budgetplus-account-db
     environment:
-      MYSQL_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: ${ACCOUNTS_DB_NAME:-expense_accounts}
-      MYSQL_USER: ${ACCOUNTS_DB_USER:-expense}
-      MYSQL_PASSWORD: ${ACCOUNTS_DB_PASSWORD:-expense}
+      MYSQL_ROOT_PASSWORD: ${ACCOUNT_DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${ACCOUNT_DB_NAME:-budgetplus_account}
+      MYSQL_USER: ${ACCOUNT_DB_USER:-account}
+      MYSQL_PASSWORD: ${ACCOUNT_DB_PASSWORD:-expense}
     ports:
       - "3308:3306"
     volumes:
-      - accounts-db-data:/var/lib/mysql
+      - account-db-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${ACCOUNTS_DB_ROOT_PASSWORD:-root}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${ACCOUNT_DB_ROOT_PASSWORD:-root}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -88,13 +88,12 @@ services:
     networks:
       - expense-net
 
-  accounts:
-    build:
-      context: .
-      dockerfile: services/accounts/Dockerfile
-    container_name: expense-accounts
+  account:
+    # ADR-0034: imagem publicada do budgetplus.account.api (repositorio proprio), versao fixada.
+    image: ghcr.io/leandrorf/budgetplus.account.api:1.1.0
+    container_name: budgetplus-account
     depends_on:
-      accounts-db:
+      account-db:
         condition: service_healthy
       identity:
         condition: service_started
@@ -103,7 +102,7 @@ services:
       # OBS-2/OBS-3: traces e metricas via OTLP/gRPC para o OpenTelemetry Collector.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-15000}
-      ConnectionStrings__AccountsDb: "server=accounts-db;port=3306;database=${ACCOUNTS_DB_NAME:-expense_accounts};user=${ACCOUNTS_DB_USER:-expense};password=${ACCOUNTS_DB_PASSWORD:-expense};"
+      ConnectionStrings__AccountsDb: "server=account-db;port=3306;database=${ACCOUNT_DB_NAME:-budgetplus_account};user=${ACCOUNT_DB_USER:-account};password=${ACCOUNT_DB_PASSWORD:-expense};"
       # CYC-3 (ADR-0012, decisao 3): "hoje" no mesmo fuso do transactions e do reporting (troca de ciclo do cartao).
       TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
       # Issuer publico (para validar o 'iss' do token) + metadados pela rede interna. IDP-11: o lrf.auth.api
@@ -114,7 +113,7 @@ services:
       Jwt__Audience: expense-tracking-api
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
     ports:
-      - "${ACCOUNTS_HTTP_PORT:-5090}:8080"
+      - "${ACCOUNT_HTTP_PORT:-5090}:8080"
     networks:
       - expense-net
 
@@ -149,7 +148,7 @@ services:
         condition: service_healthy
       identity:
         condition: service_started
-      accounts:
+      account:
         condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -160,7 +159,7 @@ services:
       Jwt__Authority: ${IDENTITY_TOKEN_ISSUER:-http://localhost:5080/}
       Jwt__MetadataAddress: "http://identity:8080/.well-known/openid-configuration"
       Jwt__Audience: expense-tracking-api
-      Services__AccountsBaseUrl: "http://accounts:8080"
+      Services__AccountsBaseUrl: "http://account:8080"
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
       # EVT-4: token de servico para buscar no accounts o escopo dos lancamentos legados.
       ServiceAuth__TokenEndpoint: "http://identity:8080/oauth/token"
@@ -209,7 +208,7 @@ services:
     depends_on:
       identity-db:
         condition: service_healthy
-      accounts-db:
+      account-db:
         condition: service_healthy
       transactions-db:
         condition: service_healthy
@@ -223,8 +222,8 @@ services:
       BACKUP_WEEKLY_DAY: ${BACKUP_WEEKLY_DAY:-7}
       IDENTITY_DB_NAME: ${MYSQL_DATABASE:-lrf_auth}
       IDENTITY_DB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      ACCOUNTS_DB_NAME: ${ACCOUNTS_DB_NAME:-expense_accounts}
-      ACCOUNTS_DB_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:-root}
+      ACCOUNT_DB_NAME: ${ACCOUNT_DB_NAME:-budgetplus_account}
+      ACCOUNT_DB_ROOT_PASSWORD: ${ACCOUNT_DB_ROOT_PASSWORD:-root}
       TRANSACTIONS_DB_NAME: ${TRANSACTIONS_DB_NAME:-expense_transactions}
       TRANSACTIONS_DB_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD:-root}
       REPORTING_DB_NAME: ${REPORTING_DB_NAME:-expense_reporting}
@@ -259,7 +258,7 @@ services:
       transactions:
         condition: service_started
       # INV-4: a fatura le o ciclo do cartao no accounts, com o token do usuario.
-      accounts:
+      account:
         condition: service_started
       mailpit:
         condition: service_started
@@ -272,7 +271,7 @@ services:
       Jwt__MetadataAddress: "http://identity:8080/.well-known/openid-configuration"
       Jwt__Audience: expense-tracking-api
       Services__TransactionsBaseUrl: "http://transactions:8080"
-      Services__AccountsBaseUrl: "http://accounts:8080"
+      Services__AccountsBaseUrl: "http://account:8080"
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
       # EVT-2: projecao em banco proprio, lendo o feed /events do transactions com token de servico.
       ConnectionStrings__ReportingDb: "server=reporting-db;port=3306;database=${REPORTING_DB_NAME:-expense_reporting};user=${REPORTING_DB_USER:-expense};password=${REPORTING_DB_PASSWORD:-expense};"
@@ -306,7 +305,7 @@ services:
     depends_on:
       identity:
         condition: service_started
-      accounts:
+      account:
         condition: service_started
       transactions:
         condition: service_started
@@ -322,7 +321,7 @@ services:
       Jwt__Audience: expense-tracking-api
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
       # Destinos dos clusters na rede interna.
-      ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address: "http://accounts:8080/"
+      ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address: "http://account:8080/"
       ReverseProxy__Clusters__transactions__Destinations__transactions-1__Address: "http://transactions:8080/"
       ReverseProxy__Clusters__reporting__Destinations__reporting-1__Address: "http://reporting:8080/"
     ports:
@@ -394,7 +393,7 @@ services:
 
 volumes:
   auth-db-data:
-  accounts-db-data:
+  account-db-data:
   transactions-db-data:
   reporting-db-data:
 

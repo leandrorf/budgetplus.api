@@ -26,7 +26,7 @@ query() {
 
 snapshot() {
   echo "identity.users=$(query identity-db 'SELECT COUNT(*) FROM lrf_auth.users')"
-  echo "accounts.accounts=$(query accounts-db 'SELECT COUNT(*) FROM expense_accounts.accounts')"
+  echo "accounts.accounts=$(query account-db 'SELECT COUNT(*) FROM budgetplus_account.accounts')"
   echo "transactions.transactions=$(query transactions-db 'SELECT COUNT(*) FROM expense_transactions.transactions')"
   echo "transactions.history=$(query transactions-db 'SELECT COUNT(*) FROM expense_transactions.transaction_history')"
   echo "reporting.budgets=$(query reporting-db 'SELECT COUNT(*) FROM expense_reporting.budgets')"
@@ -37,7 +37,7 @@ snapshot() {
 person_rows() {
   local id="$1"
   echo "identity.users=$(query identity-db "SELECT COUNT(*) FROM lrf_auth.users WHERE id = '$id'")"
-  echo "accounts.accounts=$(query accounts-db "SELECT COUNT(*) FROM expense_accounts.accounts WHERE owner_user_id = '$id'")"
+  echo "accounts.accounts=$(query account-db "SELECT COUNT(*) FROM budgetplus_account.accounts WHERE owner_user_id = '$id'")"
   echo "transactions.transactions=$(query transactions-db "SELECT COUNT(*) FROM expense_transactions.transactions WHERE owner_user_id = '$id'")"
   echo "reporting.budgets=$(query reporting-db "SELECT COUNT(*) FROM expense_reporting.budgets WHERE owner_user_id = '$id'")"
   echo "reporting.projected=$(query reporting-db "SELECT COUNT(*) FROM expense_reporting.projected_transactions WHERE owner_user_id = '$id'")"
@@ -73,7 +73,7 @@ wait_for() {
 
 wait_ready() {
   wait_for "identity" "http://localhost:5080/.well-known/openid-configuration"
-  wait_for "accounts" "http://localhost:5090/health/ready"
+  wait_for "account" "http://localhost:5090/health/ready"
   wait_for "transactions" "http://localhost:5100/health/ready"
   wait_for "reporting" "http://localhost:5110/health/ready"
   wait_for "gateway" "http://localhost:8080/health/ready"

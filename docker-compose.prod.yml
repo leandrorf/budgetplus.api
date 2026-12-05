@@ -124,18 +124,18 @@ services:
     networks:
       - expense-net
 
-  accounts-db:
+  account-db:
     image: mysql:8.4
-    container_name: expense-accounts-db
+    container_name: budgetplus-account-db
     restart: unless-stopped
     logging: *logging
     environment:
-      MYSQL_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD:?defina ACCOUNTS_DB_ROOT_PASSWORD}
-      MYSQL_DATABASE: expense_accounts
-      MYSQL_USER: expense
-      MYSQL_PASSWORD: ${ACCOUNTS_DB_PASSWORD:?defina ACCOUNTS_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${ACCOUNT_DB_ROOT_PASSWORD:?defina ACCOUNT_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: budgetplus_account
+      MYSQL_USER: account
+      MYSQL_PASSWORD: ${ACCOUNT_DB_PASSWORD:?defina ACCOUNT_DB_PASSWORD}
     volumes:
-      - accounts-db-data:/var/lib/mysql
+      - account-db-data:/var/lib/mysql
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -uroot"]
       interval: 10s
@@ -145,22 +145,21 @@ services:
     networks:
       - expense-net
 
-  accounts:
-    build:
-      context: .
-      dockerfile: services/accounts/Dockerfile
-    container_name: expense-accounts
+  account:
+    # ADR-0034: imagem publicada do budgetplus.account.api (repositorio proprio), versao fixada.
+    image: ghcr.io/leandrorf/budgetplus.account.api:1.1.0
+    container_name: budgetplus-account
     restart: unless-stopped
     logging: *logging
     depends_on:
-      accounts-db:
+      account-db:
         condition: service_healthy
       identity:
         condition: service_started
     environment:
       <<: [*otel, *jwt]
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__AccountsDb: "server=accounts-db;port=3306;database=expense_accounts;user=expense;password=${ACCOUNTS_DB_PASSWORD};"
+      ConnectionStrings__AccountsDb: "server=account-db;port=3306;database=budgetplus_account;user=account;password=${ACCOUNT_DB_PASSWORD};"
       TimeZone: ${APP_TIME_ZONE:-America/Sao_Paulo}
     networks:
       - expense-net
@@ -198,13 +197,13 @@ services:
         condition: service_healthy
       identity:
         condition: service_started
-      accounts:
+      account:
         condition: service_started
     environment:
       <<: [*otel, *jwt]
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__TransactionsDb: "server=transactions-db;port=3306;database=expense_transactions;user=expense;password=${TRANSACTIONS_DB_PASSWORD};"
-      Services__AccountsBaseUrl: "http://accounts:8080"
+      Services__AccountsBaseUrl: "http://account:8080"
       ServiceAuth__TokenEndpoint: https://${AUTH_DOMAIN}/oauth/token
       ServiceAuth__ClientId: expense-tracking-service
       ServiceAuth__ClientSecret: ${SERVICE_CLIENT_SECRET}
@@ -249,14 +248,14 @@ services:
         condition: service_started
       transactions:
         condition: service_started
-      accounts:
+      account:
         condition: service_started
     environment:
       <<: [*otel, *jwt]
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__ReportingDb: "server=reporting-db;port=3306;database=expense_reporting;user=expense;password=${REPORTING_DB_PASSWORD};"
       Services__TransactionsBaseUrl: "http://transactions:8080"
-      Services__AccountsBaseUrl: "http://accounts:8080"
+      Services__AccountsBaseUrl: "http://account:8080"
       ServiceAuth__TokenEndpoint: https://${AUTH_DOMAIN}/oauth/token
       ServiceAuth__ClientId: expense-tracking-service
       ServiceAuth__ClientSecret: ${SERVICE_CLIENT_SECRET}
@@ -282,13 +281,13 @@ services:
     logging: *logging
     depends_on:
       - identity
-      - accounts
+      - account
       - transactions
       - reporting
     environment:
       <<: [*otel, *jwt]
       ASPNETCORE_ENVIRONMENT: Production
-      ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address: "http://accounts:8080/"
+      ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address: "http://account:8080/"
       ReverseProxy__Clusters__transactions__Destinations__transactions-1__Address: "http://transactions:8080/"
       ReverseProxy__Clusters__reporting__Destinations__reporting-1__Address: "http://reporting:8080/"
     networks:
@@ -323,7 +322,7 @@ services:
     depends_on:
       identity-db:
         condition: service_healthy
-      accounts-db:
+      account-db:
         condition: service_healthy
       transactions-db:
         condition: service_healthy
@@ -337,8 +336,8 @@ services:
       BACKUP_WEEKLY_DAY: ${BACKUP_WEEKLY_DAY:-7}
       IDENTITY_DB_NAME: lrf_auth
       IDENTITY_DB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      ACCOUNTS_DB_NAME: expense_accounts
-      ACCOUNTS_DB_ROOT_PASSWORD: ${ACCOUNTS_DB_ROOT_PASSWORD}
+      ACCOUNT_DB_NAME: budgetplus_account
+      ACCOUNT_DB_ROOT_PASSWORD: ${ACCOUNT_DB_ROOT_PASSWORD}
       TRANSACTIONS_DB_NAME: expense_transactions
       TRANSACTIONS_DB_ROOT_PASSWORD: ${TRANSACTIONS_DB_ROOT_PASSWORD}
       REPORTING_DB_NAME: expense_reporting
@@ -366,7 +365,7 @@ services:
         app=https://${APP_DOMAIN}/
         login=https://${AUTH_DOMAIN}/.well-known/openid-configuration
         gateway=http://gateway:8080/health/ready
-        accounts=http://accounts:8080/health/ready
+        account=http://account:8080/health/ready
         transactions=http://transactions:8080/health/ready
         reporting=http://reporting:8080/health/ready
       # A raiz do servidor, so leitura: o disco dos volumes do Docker e dos backups.
@@ -432,7 +431,7 @@ services:
 
 volumes:
   auth-db-data:
-  accounts-db-data:
+  account-db-data:
   transactions-db-data:
   reporting-db-data:
   caddy-data:

@@ -47,7 +47,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 | Serviço | Papel | Banco |
 |---|---|---|
 | `identity` | Provedor OAuth2/OIDC genérico, em repositório próprio ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api)), consumido como imagem versionada | `lrf_auth` |
-| `accounts` | Contas PF/PJ, cartões, catálogo de meios de pagamento | `expense_accounts` |
+| `accounts` | Contas PF/PJ, cartões, catálogo de meios de pagamento e perfil, em repositório próprio ([budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api)), consumido como imagem versionada | `budgetplus_account` |
 | `transactions` | Lançamentos de gastos (valida conta/cartão no accounts) | `expense_transactions` |
 | `reporting` | Consolidação de gastos (projeção alimentada pelos eventos do `transactions`) | `expense_reporting` |
 | `gateway` | Entrada única das APIs de recurso sob `/api/**` | — |
@@ -59,7 +59,7 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 
 > Atualize este bloco quando o estado mudar. Fonte da verdade detalhada: `docs/architecture.md`, `docs/backlog.md` e os PRs abertos nos três repositórios.
 
-- Backend: **completo** (`identity`, `accounts`, `transactions`, `reporting`, `gateway`). O `identity` é o [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api) (repositório próprio, CI com contrato OIDC, imagem `ghcr.io/leandrorf/lrf.auth.api` por tag SemVer); aqui entra pela imagem com versão fixada, atualizada por PR do Dependabot, e o monorepo declara o recurso e os clientes dele no bootstrap (`infra/identity/`).
+- Backend: **completo** (`identity`, `accounts`, `transactions`, `reporting`, `gateway`). O `identity` é o [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api) (repositório próprio, CI com contrato OIDC, imagem `ghcr.io/leandrorf/lrf.auth.api` por tag SemVer); aqui entra pela imagem com versão fixada, atualizada por PR do Dependabot, e o monorepo declara o recurso e os clientes dele no bootstrap (`infra/identity/`). O `accounts` também vem por imagem, do [budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api) (ADR-0034), primeiro passo para ter cada serviço em repositório próprio.
 - Frontend (repositório budgetplus.web): **completo** (login OAuth + abas Resumo / Lançamentos / Contas / Cartões).
 - Testes E2E (Cypress): **completos** (jornadas PF/Pix e PJ/cartão).
 - Contrato de meios de pagamento: **unificado** (code canônico = nome do enum).
@@ -138,3 +138,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-03 | BETA-7 em andamento: serviço `monitor` na produção (ADR-0032), um script que confere a saúde dos serviços e o disco a cada minuto e avisa por e-mail (com heartbeat externo opcional); testado no CI; falta o aviso de verdade no servidor (BETA-3 e BETA-4). | BETA-7 |
 | 2026-12-04 | O monitor (BETA-7) também avisa quando o último backup completo passa de 26 h, com o resultado da última execução. | BETA-7 |
 | 2026-12-04 | `CLAUDE.md` nos três repositórios (contexto e regras para qualquer máquina); este arquivo deixa de apontar para a memória local do Claude e passa a apontar para o `CLAUDE.md`, os ADRs, o backlog e os PRs. Frontend corrigido para React 19 + MUI. | docs |
+| 2026-12-05 | Serviço de contas sai para o repositório [budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api) e entra pela imagem com versão fixada (serviço `account`, banco `budgetplus_account`); ganha o perfil da pessoa (`/profile/me`: nome completo, CPF e moeda padrão). | ADR-0034, MSV |

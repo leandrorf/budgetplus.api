@@ -96,6 +96,28 @@ public sealed class GatewayRoutingTests(GatewayRoutingTests.Factory factory) : I
         Assert.Contains("import.file_too_large", await response.Content.ReadAsStringAsync());
     }
 
+    [Theory]
+    [InlineData("/api/accounts")]
+    [InlineData("/api/credit-cards/abc")]
+    [InlineData("/api/payment-methods")]
+    [InlineData("/api/profile/me")]
+    public void AccountServicePaths_FallToTheAccountsCatchAll(string path)
+    {
+        // ADR-0034: o servico de contas (budgetplus.account.api) recebe tudo o que nenhuma rota especifica pega,
+        // inclusive o perfil (PRF-1, /profile/me no servico). Uma rota nova nao pode tomar estes caminhos.
+        var config = _factory.Services.GetRequiredService<IProxyConfigProvider>().GetConfig();
+
+        var catchAll = Assert.Single(config.Routes, r => r.RouteId == "accounts-api");
+        Assert.Equal("/api/{**catch-all}", catchAll.Match.Path);
+        Assert.Equal("accounts", catchAll.ClusterId);
+        Assert.Equal("authenticated", catchAll.AuthorizationPolicy);
+        var taken = config.Routes
+            .Where(r => r.RouteId != catchAll.RouteId)
+            .Select(r => r.Match.Path!.Replace("/{**catch-all}", "", StringComparison.Ordinal))
+            .Where(prefix => path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal));
+        Assert.Empty(taken);
+    }
+
     [Fact]
     public async Task UnknownRoute_ReturnsNotFound()
     {

@@ -1,5 +1,5 @@
 # OBS-3: o Prometheus coleta as metricas que o OpenTelemetry Collector expoe em :8889.
-# honor_labels mantem o job = service.name (ex.: expense-tracking-accounts) definido pelo
+# honor_labels mantem o job = service.name (ex.: budgetplus.account.api) definido pelo
 # collector, em vez de sobrescrever com o nome do job de scrape.
 global:
   scrape_interval: 15s

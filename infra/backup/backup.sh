@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BETA-1 (ADR-0027): backup dos quatro bancos (identidade, accounts, transactions, reporting).
+# BETA-1 (ADR-0027): backup dos quatro bancos (identidade, account, transactions, reporting).
 #
 #   backup.sh schedule   roda todo dia em BACKUP_TIME (fuso TZ); e o comando do servico "backup" do compose
 #   backup.sh run-once   um backup agora (sai com erro se algum banco falhar)
@@ -17,17 +17,17 @@ BACKUP_KEEP_WEEKLY="${BACKUP_KEEP_WEEKLY:-4}"
 BACKUP_WEEKLY_DAY="${BACKUP_WEEKLY_DAY:-7}"
 
 # nome do arquivo, host do banco, nome do banco e senha do root (variaveis do compose).
-TARGETS=(identity accounts transactions reporting)
-declare -A HOST=([identity]=identity-db [accounts]=accounts-db [transactions]=transactions-db [reporting]=reporting-db)
+TARGETS=(identity account transactions reporting)
+declare -A HOST=([identity]=identity-db [account]=account-db [transactions]=transactions-db [reporting]=reporting-db)
 declare -A DB=(
   [identity]="${IDENTITY_DB_NAME:-lrf_auth}"
-  [accounts]="${ACCOUNTS_DB_NAME:-expense_accounts}"
+  [account]="${ACCOUNT_DB_NAME:-budgetplus_account}"
   [transactions]="${TRANSACTIONS_DB_NAME:-expense_transactions}"
   [reporting]="${REPORTING_DB_NAME:-expense_reporting}"
 )
 declare -A PASSWORD=(
   [identity]="${IDENTITY_DB_ROOT_PASSWORD:-}"
-  [accounts]="${ACCOUNTS_DB_ROOT_PASSWORD:-}"
+  [account]="${ACCOUNT_DB_ROOT_PASSWORD:-}"
   [transactions]="${TRANSACTIONS_DB_ROOT_PASSWORD:-}"
   [reporting]="${REPORTING_DB_ROOT_PASSWORD:-}"
 )

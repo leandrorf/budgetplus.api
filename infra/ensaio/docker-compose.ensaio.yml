@@ -15,7 +15,7 @@ services:
 
   # Quem chama o provedor por https://AUTH_DOMAIN (metadados do token e token de servico).
   identity: *confia-no-caddy
-  accounts: *confia-no-caddy
+  account: *confia-no-caddy
   transactions: *confia-no-caddy
   reporting: *confia-no-caddy
   gateway: *confia-no-caddy
