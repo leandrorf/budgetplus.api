@@ -38,6 +38,7 @@ const mine = `owner_user_id = '${owner}'`;
 const counts = () => ({
   contas: sql('budgetplus-account-db', `select count(*) from accounts where ${mine};`),
   cartoes: sql('budgetplus-account-db', `select count(*) from credit_cards where ${mine};`),
+  perfil: sql('budgetplus-account-db', `select count(*) from user_profiles where ${mine};`),
   lancamentos: sql('expense-transactions-db', `select count(*) from transactions where ${mine};`),
   recorrencias: sql('expense-transactions-db', `select count(*) from recurrences where ${mine};`),
   transferencias: sql('expense-transactions-db', `select count(*) from transfers where ${mine};`),
@@ -61,6 +62,7 @@ if (!APPLY) {
 sql('budgetplus-account-db', `start transaction;
 delete from credit_cards where ${mine};
 delete from accounts where ${mine};
+delete from user_profiles where ${mine};
 commit;`);
 
 const myRules = `select id from recurrences where ${mine}`;

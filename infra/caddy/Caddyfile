@@ -1,6 +1,7 @@
 # BETA-3 (ADR-0028): proxy reverso de producao. Unica porta para fora (80 e 443). O Caddy pede e renova sozinho os
 # certificados do Let's Encrypt para os dois dominios e redireciona HTTP para HTTPS.
-#   APP_DOMAIN:  a SPA e, em /api, o gateway (mesma origem: a SPA nao precisa de CORS para a API)
+#   APP_DOMAIN:  a SPA e, em /api, o gateway (mesma origem: a SPA nao precisa de CORS para a API); em /conta, o front
+#                do servico de contas (budgetplus.account.web, ADR-0035)
 #   AUTH_DOMAIN: o provedor de identidade (lrf.auth.api)
 # O reverse_proxy repassa X-Forwarded-For/-Proto/-Host; o provedor confia neles so vindos da rede do compose
 # (ForwardedHeaders__KnownNetworks), e assim enxerga o HTTPS e o IP real de quem acessa.
@@ -21,6 +22,15 @@
 
 	handle /api/* {
 		reverse_proxy gateway:8080
+	}
+
+	# ADR-0035: o front do servico de contas (budgetplus.account.web) vive em /conta/.
+	handle /conta/* {
+		reverse_proxy account-web:80
+	}
+
+	handle /conta {
+		reverse_proxy account-web:80
 	}
 
 	handle {

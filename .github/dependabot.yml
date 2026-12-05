@@ -17,6 +17,8 @@ updates:
       - dependency-name: ghcr.io/leandrorf/budgetplus.web
       # ADR-0034: versao nova do servico de contas (ghcr.io/leandrorf/budgetplus.account.api).
       - dependency-name: ghcr.io/leandrorf/budgetplus.account.api
+      # ADR-0035: e o front dele (ghcr.io/leandrorf/budgetplus.account.web).
+      - dependency-name: ghcr.io/leandrorf/budgetplus.account.web
     commit-message:
       prefix: "chore(deps)"
 

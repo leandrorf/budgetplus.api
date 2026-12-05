@@ -1,7 +1,7 @@
 # CLAUDE.md — budgetplus.api
 
 Backend do BudgetPlus (controle de gastos PF e PJ): microserviços .NET 10 com arquitetura hexagonal, MySQL e
-gateway YARP. Faz parte de quatro repositórios que trabalham juntos:
+gateway YARP. Faz parte de cinco repositórios que trabalham juntos:
 
 | Repositório | Papel | Entra aqui como |
 |---|---|---|
@@ -9,8 +9,9 @@ gateway YARP. Faz parte de quatro repositórios que trabalham juntos:
 | `budgetplus.web` | SPA React + Cypress | imagem `ghcr.io/leandrorf/budgetplus.web:<versão>` fixada nos dois composes |
 | `lrf.auth.api` | provedor OAuth2/OIDC genérico | imagem `ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada nos dois composes |
 | `budgetplus.account.api` | serviço de contas, cartões e perfil (ADR-0034) | imagem `ghcr.io/leandrorf/budgetplus.account.api:<versão>` fixada nos dois composes |
+| `budgetplus.account.web` | front do serviço de contas, em `/conta/` (ADR-0035) | imagem `ghcr.io/leandrorf/budgetplus.account.web:<versão>` fixada nos dois composes |
 
-Os quatro ficam clonados lado a lado na mesma pasta (o `npm run e2e:reset` do web usa `../budgetplus.api`). O
+Os cinco ficam clonados lado a lado na mesma pasta (o `npm run e2e:reset` do web usa `../budgetplus.api`). O
 monorepo de origem, `expense.tracking`, está arquivado: trabalho novo vai sempre para estes repositórios.
 
 ## Ao começar uma sessão (em qualquer máquina)
@@ -18,8 +19,8 @@ monorepo de origem, `expense.tracking`, está arquivado: trabalho novo vai sempr
 O trabalho em andamento fica no GitHub e nos docs, não na conversa nem na memória local do Claude. Antes de
 continuar algo:
 
-1. `git pull` nos quatro repositórios.
-2. `gh pr list` nos quatro: PR aberto é trabalho em andamento; a descrição e os checks dizem onde parou.
+1. `git pull` nos cinco repositórios.
+2. `gh pr list` nos cinco: PR aberto é trabalho em andamento; a descrição e os checks dizem onde parou.
 3. `docs/backlog.md`: itens 🟡 estão em andamento, 🔵 são o próximo trabalho.
 
 ## Onde está cada coisa
@@ -74,7 +75,7 @@ que o 8.4 recusa: se os serviços não conectarem ao banco, recrie os volumes (`
 - **E2E (Cypress, no budgetplus.web) e o ensaio de restauração (workflow `Backup`) rodam só sob demanda** até o
   produto ser validado. Mudança que afeta o stack (compose, Dockerfile, bootstrap do provedor) pede um dos dois, ou
   o smoke test local, antes do merge.
-- **Subir a versão do web, do provedor ou do serviço de contas** é um PR que troca a tag nos dois composes
+- **Subir a versão do web, do provedor, do serviço de contas ou do front dele** é um PR que troca a tag nos dois composes
   (`docker-compose.yml` e `docker-compose.prod.yml`); o Dependabot costuma abrir sozinho.
 
 ## Windows (Git Bash)
