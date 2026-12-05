@@ -105,6 +105,8 @@ echo; echo "Producao:"
 app_headers=$(https -D - -o /dev/null "https://$APP/" | tr -d '\r')
 auth_headers=$(https -D - -o /dev/null "https://$AUTH/.well-known/openid-configuration" | tr -d '\r')
 discovery=$(https "https://$AUTH/.well-known/openid-configuration")
+json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[process.argv[1]] ?? ""))' "$1" <<<"$discovery"; }
+issuer=$(json issuer); token_endpoint=$(json token_endpoint)
 redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$APP/")
 not_invited=$(https -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
   -d '{"email":"intruso@budgetplus.test","password":"Ensaio-Intruso-2026!","displayName":"Intruso"}' \
@@ -113,8 +115,8 @@ exposed=$(docker ps --filter "label=com.docker.compose.project=budgetplus-ensaio
   | grep -oE '(0\.0\.0\.0|\[::\]):[0-9]+->' | sed -E 's/.*:([0-9]+)->/\1/' | sort -u | tr '\n' ' ')
 
 ok '[[ "$redirect" == 30[18]\ https://$APP/ ]]' "HTTP redireciona para HTTPS ($redirect)"
-ok 'grep -q "\"issuer\":\"https://$AUTH/\?\"" <<<"$discovery"' "issuer do provedor em https://$AUTH"
-ok 'grep -q "\"token_endpoint\":\"https://$AUTH/" <<<"$discovery"' "endpoints do provedor em HTTPS (X-Forwarded-Proto do Caddy aceito)"
+ok '[[ "$issuer" =~ ^https://$AUTH/?$ ]]' "issuer do provedor em https://$AUTH ($issuer)"
+ok '[[ "$token_endpoint" == https://$AUTH/* ]]' "endpoints do provedor em HTTPS, X-Forwarded-Proto do Caddy aceito ($token_endpoint)"
 ok 'grep -qi "^strict-transport-security: max-age=31536000" <<<"$app_headers"' "HSTS na SPA"
 ok 'grep -qi "^strict-transport-security: max-age=31536000" <<<"$auth_headers"' "HSTS no provedor"
 ok 'grep -i "^content-security-policy:" <<<"$app_headers" | grep -q "connect-src .*https://$AUTH"' "CSP da SPA libera o provedor (https://$AUTH)"

@@ -190,6 +190,23 @@ versão nova já migrou os bancos, restaure também o backup feito antes da atua
 
 Incluir ou tirar um testador é só editar `AUTH_ALLOWED_EMAILS` no `.env` e rodar `docker compose up -d identity`.
 
+### Ensaio da produção (sem servidor)
+
+O workflow **Ensaio da produção** (Actions → Run workflow, sob demanda) sobe este `docker-compose.prod.yml` inteiro
+com os domínios de teste `app.budgetplus.test` e `auth.budgetplus.test`. Só o certificado é de teste: sem DNS público
+o Let's Encrypt não emite, e o Caddy usa a própria autoridade (`infra/ensaio/docker-compose.ensaio.yml`). Confere o
+login PKCE e o smoke test completo pelo Caddy em HTTPS, o token de serviço pelo `AUTH_DOMAIN`, o HSTS, a CSP com os
+domínios, o cadastro só por convite e que só 80 e 443 ficam expostos. Rode antes do merge de mudança no compose de
+produção, no Caddyfile ou em `infra/identity/appsettings.Production.json`.
+
+Localmente (Linux ou WSL, com o stack de desenvolvimento parado, porque os containers têm os mesmos nomes):
+
+```bash
+echo '127.0.0.1 app.budgetplus.test auth.budgetplus.test' | sudo tee -a /etc/hosts
+bash infra/ensaio/ensaio.sh        # sobe e confere; segredos de teste em .ensaio/ (fora do git)
+bash infra/ensaio/ensaio.sh down   # derruba e apaga os volumes do ensaio
+```
+
 ## Backup e restauração
 
 O serviço `backup` do compose ([ADR-0027](docs/adr/0027-backup-dos-bancos.md)) faz um dump diário dos quatro bancos
