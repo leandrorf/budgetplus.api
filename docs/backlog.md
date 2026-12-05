@@ -4511,7 +4511,8 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     provedor (#5; os ids `expense-tracking-*` ficam). Compose com a SPA 1.2.1 (#6). Guia do testador em
     [`docs/guia-do-testador.md`](guia-do-testador.md): por onde começar, o que testar (extrato e fatura reais
     primeiro), as limitações conhecidas, como mandar o retorno (versão, passos, print sem dados sensíveis) e como sair.
-    Canal de feedback: e-mail (decisão do dono do produto em 2026-12-05). **Falta:** preencher no guia o endereço
+    Canal de feedback: e-mail (decisão do dono do produto em 2026-12-05). Texto do convite em
+    [`docs/convite-do-testador.md`](convite-do-testador.md), com o que fazer antes de mandar (lista de convidados). **Falta:** preencher no guia o endereço
     do site e o e-mail de feedback (espera o servidor e o domínio, BETA-3).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟢 **BETA-6** Excluir minha conta e meus dados. → [ADR-0031](adr/0031-excluir-minha-conta.md).

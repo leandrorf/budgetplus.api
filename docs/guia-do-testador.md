@@ -7,7 +7,7 @@ Este é um **beta fechado**: poucas pessoas, convidadas, usando os próprios dad
 retorno é o que decide o quê.
 
 > **Para quem envia este guia:** preencha os dois campos marcados com ✏️ (o endereço do site e o e-mail de
-> feedback) antes de mandar.
+> feedback) antes de mandar. Ele vai junto do [convite](convite-do-testador.md).
 
 ## Antes de começar
 
