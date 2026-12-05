@@ -4675,6 +4675,44 @@ recomendação):**
 **Fora (candidatos a épico):** a regra definir subcategoria ou pessoa; a revisão da importação escolher subcategoria
 ou pessoa; orçamento por subcategoria ou por pessoa.
 
+## 🔵 Dívida técnica
+
+Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.
+
+- 🔵 **DT-1** Máscara de CPF e CNPJ nos campos do front (`budgetplus.web`).
+  - Problema: os campos de documento aceitam texto livre, sem máscara. Em **Contas**, o CPF (PF) ou CNPJ (PJ) da conta
+    não tem máscara, limite de tamanho nem teclado numérico (`AccountsView.tsx`), e a coluna "Documento" da lista
+    mostra só os dígitos. Em **Imposto de renda**, o CPF/CNPJ da fonte pagadora ou do beneficiário limita o tamanho
+    (18) e pede teclado numérico, mas também não tem máscara (`TaxView.tsx`). Registrado pelo dono do produto na
+    validação local de 2026-12-05.
+  - Hoje funciona porque o backend descarta o que não é dígito e confere só o tamanho (11 ou 14): quem digita com ou
+    sem pontuação consegue salvar, mas não vê o formato enquanto digita e só descobre um número com dígitos a mais ou
+    a menos depois de enviar. (No imposto, o `reporting` aceita só dígitos e a pontuação `.`, `-`, `/` e espaço.)
+  - Aceite: máscara enquanto digita (`000.000.000-00` e `00.000.000/0000-00`) nos dois campos, escolhida pelo escopo da
+    conta em Contas e pelo tamanho em Imposto de renda; colar um número com ou sem pontuação funciona; a lista de
+    Contas mostra o documento formatado (como o `taxIdLabel` da tela do imposto, que pode virar um utilitário comum);
+    o que vai para a API continua só o documento, sem pontuação; specs do Cypress ajustadas (`account-taxid`,
+    `tax-mapping-party-tax-id`).
+  - A decidir junto: o **CNPJ alfanumérico**, que a Receita Federal emite desde julho de 2026 (letras nas 12
+    primeiras posições). Uma máscara só de números recusaria esses CNPJs, e o backend também: o `accounts`
+    (`TaxId.Create`) descarta o que não é dígito, e o `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras.
+    Também em aberto: conferir os dígitos verificadores, que hoje ninguém confere.
+  - Estimativa: 2 (só a máscara; o CNPJ alfanumérico mexe no backend e pede estimativa própria) · **Should**
+- 🔵 **DT-2** Máscara de dinheiro nos campos de valor do front (`budgetplus.web`).
+  - Problema: os campos de valor são campos numéricos do navegador (`type="number"`), sem formatação: `100000` não
+    aparece como `100.000,00`, e fica fácil digitar um zero a mais ou a menos sem perceber. São 11 campos: Saldo
+    (Contas), Valor mensal e Novo valor (Orçamentos), Limite (Cartões, ao criar e ao editar), Valor do pagamento e
+    Total da fatura do banco (Faturas e conciliação), Valor (Lançamentos) e Valor estimado, Valor real e Novo valor
+    (Recorrências). Só a tela Metas usa o `MoneyField` (`src/ui/Field.tsx`), que aceita vírgula e mostra `0,00`, mas
+    também não separa os milhares. Registrado pelo dono do produto na validação local de 2026-12-05.
+  - Aceite: um campo de dinheiro só (o `MoneyField` evoluído) em todos esses lugares, com a máscara do real enquanto
+    digita (`1.234,56`: ponto nos milhares, vírgula nos centavos, no máximo 2 casas); colar um valor com ou sem
+    pontuação funciona; o que vai para a API continua o número (`1234.56`); campos que aceitam valor negativo (o saldo
+    de uma conta pode ser negativo) continuam aceitando; specs do Cypress ajustadas onde digitam nesses campos.
+  - Fora: percentuais, dias e anos (Atenção a partir de %, Percentual do reajuste, dia de fechamento e vencimento,
+    dias de antecedência), que continuam numéricos.
+  - Estimativa: 3 · **Should** · Junto com o DT-1, se der: os dois mexem nos campos de `src/ui/Field.tsx`.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
