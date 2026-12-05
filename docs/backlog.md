@@ -4675,6 +4675,30 @@ recomendação):**
 **Fora (candidatos a épico):** a regra definir subcategoria ou pessoa; a revisão da importação escolher subcategoria
 ou pessoa; orçamento por subcategoria ou por pessoa.
 
+## 🔵 Dívida técnica
+
+Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.
+
+- 🔵 **DT-1** Máscara de CPF e CNPJ nos campos do front (`budgetplus.web`).
+  - Problema: os campos de documento aceitam texto livre, sem máscara. Em **Contas**, o CPF (PF) ou CNPJ (PJ) da conta
+    não tem máscara, limite de tamanho nem teclado numérico (`AccountsView.tsx`), e a coluna "Documento" da lista
+    mostra só os dígitos. Em **Imposto de renda**, o CPF/CNPJ da fonte pagadora ou do beneficiário limita o tamanho
+    (18) e pede teclado numérico, mas também não tem máscara (`TaxView.tsx`). Registrado pelo dono do produto na
+    validação local de 2026-12-05.
+  - Hoje funciona porque o backend descarta o que não é dígito e confere só o tamanho (11 ou 14): quem digita com ou
+    sem pontuação consegue salvar, mas não vê o formato enquanto digita e só descobre um número com dígitos a mais ou
+    a menos depois de enviar. (No imposto, o `reporting` aceita só dígitos e a pontuação `.`, `-`, `/` e espaço.)
+  - Aceite: máscara enquanto digita (`000.000.000-00` e `00.000.000/0000-00`) nos dois campos, escolhida pelo escopo da
+    conta em Contas e pelo tamanho em Imposto de renda; colar um número com ou sem pontuação funciona; a lista de
+    Contas mostra o documento formatado (como o `taxIdLabel` da tela do imposto, que pode virar um utilitário comum);
+    o que vai para a API continua só o documento, sem pontuação; specs do Cypress ajustadas (`account-taxid`,
+    `tax-mapping-party-tax-id`).
+  - A decidir junto: o **CNPJ alfanumérico**, que a Receita Federal emite desde julho de 2026 (letras nas 12
+    primeiras posições). Uma máscara só de números recusaria esses CNPJs, e o backend também: o `accounts`
+    (`TaxId.Create`) descarta o que não é dígito, e o `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras.
+    Também em aberto: conferir os dígitos verificadores, que hoje ninguém confere.
+  - Estimativa: 2 (só a máscara; o CNPJ alfanumérico mexe no backend e pede estimativa própria) · **Should**
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
