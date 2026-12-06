@@ -161,17 +161,26 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   O `account` e o provedor (de outros repositórios) ainda migram ao subir e ficam com uma réplica. O EF Core 10
   também pega uma trava no banco antes de migrar ("Acquiring an exclusive lock"), uma segunda defesa contra duas
   migrations ao mesmo tempo.
+- **Workers separados (decisão 7)** no `transactions` e no `reporting`, só com configuração do chart
+  (`workers.separate: true`, o padrão):
+  - **`<serviço>`:** a API, atrás do Service, com `<serviço>.replicas` réplicas e as chaves da tabela da decisão 7
+    em `false`. As variáveis que só os workers usam (intervalos dos e-mails, busca dos índices) ficam fora dela.
+  - **`<serviço>-workers`:** uma réplica, estratégia `Recreate`, os workers ligados e fora do Service (rótulo próprio).
+  - **Travas no chart:** a renderização falha em três casos: mais de uma réplica sem a separação, mais de uma réplica
+    sem o Job de migrations, e a separação sem o Job (os dois Deployments migrariam juntos).
+  - **Gateway:** sem banco nem workers, só ganha `gateway.replicas`.
+  - **Métricas:** a do atraso da projeção (`reporting.projection.lag`) só é medida no pod que lê o feed, então as
+    réplicas da API não mandam um zero falso.
 
-## Consequências
 
 - Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.
 - Antes de mais de uma réplica:
   - **Migrations:** o modo "só migrar" (decisão 6) já existe no `transactions` e no `reporting`. Falta no `account`
     e no provedor (`identity`), nos repositórios deles.
-  - **Workers:** a separação em dois Deployments (decisão 7) ainda não está no chart. Com duas réplicas, os workers
-    rodam duas vezes.
+  - **Workers:** separados no chart (decisão 7). O `transactions`, o `reporting` e o gateway já podem ter várias
+    réplicas.
 
-  Com uma réplica de cada serviço, o cluster funciona sem isso, como o compose de hoje.
+  Com uma réplica de cada serviço, o cluster funciona sem o que falta, como o compose de hoje.
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
   atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
   ou quando as trocas de versão sem parada importarem.

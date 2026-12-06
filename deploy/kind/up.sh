@@ -54,10 +54,13 @@ helm upgrade --install budgetplus deploy/helm/budgetplus --kube-context "$CONTEX
 
 # Uma imagem :local reconstruída tem a mesma tag: reinicia para o pod pegar a nova.
 if [ "${1:-}" != "--no-build" ]; then
-  kubectl --context "$CONTEXT" -n "$NAMESPACE" rollout restart deployment/gateway deployment/transactions deployment/reporting >/dev/null
-  kubectl --context "$CONTEXT" -n "$NAMESPACE" rollout status deployment/gateway --timeout 5m >/dev/null
-  kubectl --context "$CONTEXT" -n "$NAMESPACE" rollout status deployment/transactions --timeout 5m >/dev/null
-  kubectl --context "$CONTEXT" -n "$NAMESPACE" rollout status deployment/reporting --timeout 5m >/dev/null
+  # Os *-workers só existem com workers.separate (o padrão do chart).
+  mapfile -t deployments < <(kubectl --context "$CONTEXT" -n "$NAMESPACE" get deployment -o name \
+    | grep -E '^deployment\.apps/(gateway|transactions|reporting)(-workers)?$')
+  kubectl --context "$CONTEXT" -n "$NAMESPACE" rollout restart "${deployments[@]}" >/dev/null
+  for deployment in "${deployments[@]}"; do
+    kubectl --context "$CONTEXT" -n "$NAMESPACE" rollout status "$deployment" --timeout 5m >/dev/null
+  done
 fi
 
 kubectl --context "$CONTEXT" -n "$NAMESPACE" get pods

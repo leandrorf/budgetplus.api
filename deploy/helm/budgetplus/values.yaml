@@ -59,14 +59,26 @@ identity:
   bootstrapJson: ""
   allowedEmails: ""
 
+# Workers (ADR-0036, decisão 7). separate: true sobe o transactions e o reporting em dois Deployments da mesma imagem:
+# a API (<serviço>, com as réplicas abaixo e os workers desligados) e os workers (<serviço>-workers, uma réplica,
+# estratégia Recreate). Precisa de migrations.job. false: a API roda os workers e fica com uma réplica.
+workers:
+  separate: true
+
+# Réplicas das APIs (o account e o provedor ficam com uma: ainda migram ao subir).
+gateway:
+  replicas: 1
+
 # Jobs periódicos em intervalos curtos, como no compose (o E2E não espera uma hora).
 reporting:
+  replicas: 1
   digestIntervalSeconds: 20
   digestFirstDelaySeconds: 10
   budgetAlertIntervalSeconds: 20
   budgetAlertFirstDelaySeconds: 10
 
 transactions:
+  replicas: 1
   indexesFetchEnabled: true
 
 # SMTP: o Mailpit do cluster em desenvolvimento.
