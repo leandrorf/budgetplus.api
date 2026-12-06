@@ -4835,13 +4835,15 @@ implementada.
 | todos | DNS do cluster |
 | fora do cluster (só no kind) | os NodePorts: `identity`, `gateway`, `mailpit`, `jaeger`, `prometheus` |
 
-- ✅ **NET-1** Rever a decisão 8 do ADR-0036 com o mapa completo.
+- ✅ **NET-1** Rever a decisão 8 do ADR-0036 com o mapa completo (#58).
   - Aceite: a decisão lista as peças que faltavam (monitor, backup e restauração, Jobs de migração, workers,
     Prometheus e Jaeger, SMTP, saída para o Banco Central, DNS e os NodePorts do kind) e diz como o chart
     identifica o Ingress (namespace do controlador, por valor) e a saída para a internet (egress por porta 443,
     já que NetworkPolicy não filtra por nome).
+  - Entregue: a decisão 8 traz o mapa completo, e a seção de implementação do ADR-0036 descreve o template, os
+    valores, a checagem do CI, o ensaio e as duas particularidades do kindnet.
   - Estimativa: 1 · **Must** · Dependências: —
-- ✅ **NET-2** NetworkPolicies no chart.
+- ✅ **NET-2** NetworkPolicies no chart (#58).
   - Aceite:
     - uma policy que nega entrada e saída no namespace e uma por peça, pelos rótulos `app.kubernetes.io/name`;
     - `networkPolicies.enabled` (ligado por padrão) e o namespace do Ingress por valor;
@@ -4851,7 +4853,7 @@ implementada.
     `otel-collector`; `build/check-network-policies.mjs` no CI, nos renders de desenvolvimento e de produção. Os
     NodePorts do kind recebem só de fora da rede dos pods (com `0.0.0.0/0`, o kindnet deixaria qualquer pod entrar).
   - Estimativa: 5 · **Must** · Dependências: NET-1
-- ✅ **NET-3** O cluster local aplica as policies.
+- ✅ **NET-3** O cluster local aplica as policies (#58).
   - Aceite: confirmar que a rede do kind usada pelo `deploy/kind/up.sh` e pelo `ensaio.sh` aplica NetworkPolicy; se
     não aplicar, trocar a rede do cluster local por uma que aplique (por exemplo Calico), com a versão fixada como a
     do Traefik.
@@ -4859,14 +4861,15 @@ implementada.
     a rede. Limitação vista: nos primeiros segundos de um pod novo, a saída dele ainda não é filtrada (registrada no
     ADR-0036).
   - Estimativa: 2 · **Must** · Dependências: —
-- ✅ **NET-4** Ensaio com teste negativo.
+- ✅ **NET-4** Ensaio com teste negativo (#58).
   - Aceite: o `deploy/kind/ensaio.sh` confere que o bloqueio funciona (um pod do `web` não chega no `account:8080`,
     o `account` não chega no `transactions-db`, um pod qualquer não sai para a internet) e que o smoke test pelo
     Ingress continua passando; o `restore-rehearsal.sh` e o monitor (derrubando o `reporting`) passam com as
     policies ligadas.
   - Entregue: o `ensaio.sh` abre conexões de pods descartáveis com o rótulo de uma peça (dois casos que passam, quatro
     que são barrados). Com as policies, no cluster de desenvolvimento: smoke test 69/69, Cypress 67/67, o
-    `restore-rehearsal.sh`, o monitor avisando com o `reporting` fora e os índices buscados no Banco Central.
+    `restore-rehearsal.sh`, o monitor avisando com o `reporting` fora e os índices buscados no Banco Central. No
+    ensaio da produção: smoke test pelo Ingress 70/70, as 9 conferências e as 6 sondas de rede.
   - Estimativa: 3 · **Must** · Dependências: NET-2, NET-3
 - 🔵 **NET-5** Policies no cluster de produção.
   - Espera a decisão do K8S-8 (onde roda o cluster). O chart já está pronto para isso: a saída para o SMTP real, o
@@ -4883,7 +4886,7 @@ implementada.
     - as sondas de rede do `deploy/kind/ensaio.sh` passam no cluster escolhido.
   - Estimativa: 2 · **Should** · Dependências: NET-4, K8S-8
 
-**Situação:** NET-1 a NET-4 entregues (#58); só falta o NET-5, que depende do K8S-8.
+**Situação:** NET-1 a NET-4 entregues (#58); o NET-5 foi detalhado (#59) e depende do K8S-8.
 **Priorização (MoSCoW):** Must = NET-1 a NET-4 (11 pts); Should = NET-5 (2 pts).
 **Fora (candidatos a épico):** mTLS entre os serviços (service mesh); filtro de saída por nome de domínio (pede uma
 rede com policies próprias, como Cilium, ou um proxy de saída).
