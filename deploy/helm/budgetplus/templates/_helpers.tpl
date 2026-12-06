@@ -115,6 +115,8 @@ metadata:
   labels: {{- include "budgetplus.labels" (printf "%s-migrate" $name) | nindent 4 }}
 spec:
   backoffLimit: 6
+  # Terminado, o Job sai sozinho depois de um dia: um upgrade que falha deixa o Job dele fora do histórico do Helm.
+  ttlSecondsAfterFinished: 86400
   template:
     metadata:
       labels: {{- include "budgetplus.labels" (printf "%s-migrate" $name) | nindent 8 }}

@@ -144,8 +144,8 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - **Cluster local** com kind (`deploy/kind/up.sh` e `down.sh`), com o Traefik como controlador do Ingress. Usa as
   mesmas portas do compose, então o smoke test e o Cypress do `budgetplus.web` rodam sem mudança.
 - **CI:** o job `chart do kubernetes` roda o `helm lint --strict` e o render do chart.
-- **Modo "só migrar" (decisão 6)** no `transactions`, no `reporting` e no `account` (a partir da 1.2.0, ADR-0003
-  do `budgetplus.account.api`), com três peças:
+- **Modo "só migrar" (decisão 6)** no `transactions`, no `reporting`, no `account` (a partir da 1.2.0, ADR-0003
+  do `budgetplus.account.api`) e no provedor (a partir da 1.7.0), com três peças:
   - **`migrate`:** o argumento faz a imagem aplicar as migrations e terminar, sem subir o servidor nem os workers. No
     `transactions`, roda também as cargas iniciais que hoje rodam na subida (outbox, cartão, padrão de descrição e
     histórico), todas idempotentes.
@@ -157,11 +157,16 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   com `migrate`. As réplicas sobem com a variável desligada, depois de um init container `wait-migrations`. Na
   instalação do zero, as réplicas esperam o Job; num upgrade, as réplicas novas esperam as migrations da versão
   nova, e as antigas seguem atendendo. Assim não é preciso hook do Helm: na instalação, os bancos ainda não
-  existiriam quando um hook `pre-install` rodasse.
+  existiriam quando um hook `pre-install` rodasse. Terminado, o Job sai sozinho depois de um dia
+  (`ttlSecondsAfterFinished`): o Helm não apaga o Job de um upgrade que falhou.
 
-  O provedor (de outro repositório) ainda migra ao subir e fica com uma réplica. O EF Core 10
-  também pega uma trava no banco antes de migrar ("Acquiring an exclusive lock"), uma segunda defesa contra duas
-  migrations ao mesmo tempo.
+  No provedor, o `migrate` aplica também o bootstrap (recurso, clientes e usuário demo), e as réplicas não o rodam:
+  várias não disputam a criação dos mesmos clientes. O Job monta o mesmo arquivo de bootstrap das réplicas. Em
+  `Development` as chaves de assinatura são de cada processo, então o chart só aceita mais de uma réplica do
+  provedor em `Production` (com `Keys__SigningKeyPem`).
+
+  O EF Core 10 também pega uma trava no banco antes de migrar ("Acquiring an exclusive lock"), uma segunda defesa
+  contra duas migrations ao mesmo tempo.
 - **Workers separados (decisão 7)** no `transactions` e no `reporting`, só com configuração do chart
   (`workers.separate: true`, o padrão):
   - **`<serviço>`:** a API, atrás do Service, com `<serviço>.replicas` réplicas e as chaves da tabela da decisão 7
@@ -176,12 +181,10 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 
 - Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.
 - Antes de mais de uma réplica:
-  - **Migrations:** o modo "só migrar" (decisão 6) já existe no `transactions`, no `reporting` e no `account`. Falta
-    no provedor (`identity`), no repositório dele.
-  - **Workers:** separados no chart (decisão 7). O `account`, o `transactions`, o `reporting` e o gateway já podem
-    ter várias réplicas.
+  - **Migrations:** o modo "só migrar" (decisão 6) existe nas quatro APIs com banco.
+  - **Workers:** separados no chart (decisão 7).
 
-  Com uma réplica de cada serviço, o cluster funciona sem o que falta, como o compose de hoje.
+  Com isso, todas as APIs podem ter várias réplicas: o provedor só em `Production`, com chaves fixas.
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
   atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
   ou quando as trocas de versão sem parada importarem.

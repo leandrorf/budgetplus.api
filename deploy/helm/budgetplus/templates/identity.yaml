@@ -1,7 +1,56 @@
 {{/*
 Provedor de login (lrf.auth.api). O bootstrap (recurso, clientes, usuário demo) vem do mesmo arquivo do compose
 (infra/identity/appsettings.Development.json), montado como no compose; os segredos, das variáveis.
+
+Migrations (ADR-0036, decisão 6): com .Values.migrations.job, um Job por revisão roda a imagem com "migrate", que aplica
+as migrations e o bootstrap. As réplicas sobem depois do init container "wait-migrations", com
+Database__MigrateOnStartup=false: não migram nem rodam o bootstrap, então várias não disputam os mesmos clientes.
 */}}
+{{- if and (gt (int .Values.identity.replicas) 1) (not .Values.migrations.job) }}
+{{- fail "identity: mais de uma réplica precisa do modo só migrar (migrations.job)" }}
+{{- end }}
+{{- if and (gt (int .Values.identity.replicas) 1) (eq .Values.identity.environment "Development") }}
+{{- fail "identity: em Development as chaves de assinatura são de cada processo; mais de uma réplica precisa de Production com Keys__SigningKeyPem" }}
+{{- end }}
+{{- $env := `
+- name: ASPNETCORE_ENVIRONMENT
+  value: {{ .Values.identity.environment | quote }}
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: http://otel-collector:4317
+- name: OTEL_METRIC_EXPORT_INTERVAL
+  value: "15000"
+- name: ConnectionStrings__AuthDb
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: identity-connection-string }
+- name: Server__Issuer
+  value: {{ trimSuffix "/" .Values.public.identityUrl | quote }}
+- name: Server__RequireHttps
+  value: {{ hasPrefix "https://" .Values.public.identityUrl | ternary "true" "false" | quote }}
+- name: Bootstrap__Clients__expense-tracking-service__Secret
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: service-client-secret }
+- name: Bootstrap__Users__demo__Password
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: demo-password }
+- name: Registration__AllowedEmails
+  value: {{ .Values.identity.allowedEmails | quote }}
+- name: Smtp__Host
+  value: {{ .Values.smtp.host | quote }}
+- name: Smtp__Port
+  value: {{ .Values.smtp.port | quote }}
+- name: Smtp__From
+  value: nao-responda@expense.local
+# ADR-0031: o registro das exclusões vai para a pasta dos backups no compose. No cluster ainda não há
+# backup (ADR-0036, decisão 4): fica num volume temporário.
+- name: Erasure__LogPath
+  value: /erasures/erased-users.log
+` }}
+{{- if .Values.migrations.job }}
+{{- $env = print (trim $env) `
+- name: Database__MigrateOnStartup
+  value: "false"` }}
+{{- end }}
+{{- $env = tpl (trim $env) . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -9,6 +58,51 @@ metadata:
   labels: {{- include "budgetplus.labels" "identity" | nindent 4 }}
 data:
   appsettings.Development.json: {{ required "identity.bootstrapJson: passe com --set-file identity.bootstrapJson=infra/identity/appsettings.Development.json" .Values.identity.bootstrapJson | quote }}
+{{- $mounts := `
+- name: bootstrap
+  mountPath: /app/appsettings.Development.json
+  subPath: appsettings.Development.json
+  readOnly: true
+- { name: erasures, mountPath: /erasures }
+` | trim }}
+{{- $volumes := `
+- name: bootstrap
+  configMap: { name: identity-bootstrap }
+- name: erasures
+  emptyDir: {}
+` | trim }}
+{{- if .Values.migrations.job }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Nome por revisão: o template de um Job não muda, e cada helm upgrade roda as migrations e o bootstrap de novo.
+  name: identity-migrate-{{ .Release.Revision }}
+  labels: {{- include "budgetplus.labels" "identity-migrate" | nindent 4 }}
+spec:
+  backoffLimit: 6
+  # Terminado, o Job sai sozinho depois de um dia: um upgrade que falha deixa o Job dele fora do histórico do Helm.
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" "identity-migrate" | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-db
+          image: {{ .Values.images.wait }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["sh", "-c", "until nc -z {{ .Values.databases.identity.host }} 3306; do echo esperando o banco; sleep 2; done"]
+      containers:
+        - name: migrate
+          image: {{ .Values.images.identity }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["migrate"]
+          env: {{- $env | nindent 12 }}
+          volumeMounts: {{- $mounts | nindent 12 }}
+          resources: {{- toYaml .Values.apiResources | nindent 12 }}
+      volumes: {{- $volumes | nindent 8 }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -16,9 +110,9 @@ metadata:
   name: identity
   labels: {{- include "budgetplus.labels" "identity" | nindent 4 }}
 spec:
-  # Uma réplica: em Development as chaves de assinatura são temporárias, de cada processo. Com Keys__SigningKeyPem
-  # (Production), o provedor aguenta várias (Data Protection no banco).
-  replicas: 1
+  # Em Development as chaves de assinatura são temporárias, de cada processo: uma réplica só. Com Keys__SigningKeyPem
+  # (Production) e o Job de migrations, o provedor aguenta várias (Data Protection no banco).
+  replicas: {{ .Values.identity.replicas }}
   selector:
     matchLabels: {{- include "budgetplus.labels" "identity" | nindent 6 }}
   template:
@@ -32,50 +126,21 @@ spec:
           image: {{ .Values.images.wait }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           command: ["sh", "-c", "until nc -z {{ .Values.databases.identity.host }} 3306; do echo esperando o banco; sleep 2; done"]
+        {{- if .Values.migrations.job }}
+        - name: wait-migrations
+          image: {{ .Values.images.identity }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["wait-migrations"]
+          env: {{- $env | nindent 12 }}
+        {{- end }}
       containers:
         - name: identity
           image: {{ .Values.images.identity }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           ports:
             - { name: http, containerPort: 8080 }
-          env:
-            - name: ASPNETCORE_ENVIRONMENT
-              value: {{ .Values.identity.environment | quote }}
-            - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              value: http://otel-collector:4317
-            - name: OTEL_METRIC_EXPORT_INTERVAL
-              value: "15000"
-            - name: ConnectionStrings__AuthDb
-              valueFrom:
-                secretKeyRef: { name: budgetplus-secrets, key: identity-connection-string }
-            - name: Server__Issuer
-              value: {{ trimSuffix "/" .Values.public.identityUrl | quote }}
-            - name: Server__RequireHttps
-              value: {{ hasPrefix "https://" .Values.public.identityUrl | ternary "true" "false" | quote }}
-            - name: Bootstrap__Clients__expense-tracking-service__Secret
-              valueFrom:
-                secretKeyRef: { name: budgetplus-secrets, key: service-client-secret }
-            - name: Bootstrap__Users__demo__Password
-              valueFrom:
-                secretKeyRef: { name: budgetplus-secrets, key: demo-password }
-            - name: Registration__AllowedEmails
-              value: {{ .Values.identity.allowedEmails | quote }}
-            - name: Smtp__Host
-              value: {{ .Values.smtp.host | quote }}
-            - name: Smtp__Port
-              value: {{ .Values.smtp.port | quote }}
-            - name: Smtp__From
-              value: nao-responda@expense.local
-            # ADR-0031: o registro das exclusões vai para a pasta dos backups no compose. No cluster ainda não há
-            # backup (ADR-0036, decisão 4): fica num volume temporário.
-            - name: Erasure__LogPath
-              value: /erasures/erased-users.log
-          volumeMounts:
-            - name: bootstrap
-              mountPath: /app/appsettings.Development.json
-              subPath: appsettings.Development.json
-              readOnly: true
-            - { name: erasures, mountPath: /erasures }
+          env: {{- $env | nindent 12 }}
+          volumeMounts: {{- $mounts | nindent 12 }}
           readinessProbe:
             httpGet: { path: /health/ready, port: http }
             periodSeconds: 10
@@ -87,11 +152,7 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           resources: {{- toYaml .Values.apiResources | nindent 12 }}
-      volumes:
-        - name: bootstrap
-          configMap: { name: identity-bootstrap }
-        - name: erasures
-          emptyDir: {}
+      volumes: {{- $volumes | nindent 8 }}
 ---
 apiVersion: v1
 kind: Service
