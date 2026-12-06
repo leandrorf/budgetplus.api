@@ -189,6 +189,16 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   - **Vários nós:** com `ReadWriteOnce`, o CronJob e o provedor precisam ficar no mesmo nó. Num cluster com vários
     nós, use um volume `ReadWriteMany` ou o backup do banco gerenciado.
   - **Backup agora:** `kubectl create job --from=cronjob/backup backup-agora`.
+- **Restauração** com `deploy/restore.sh`, o `infra/backup/restore.sh` do compose com `kubectl`:
+  - um pod auxiliar sai do template do CronJob, com a mesma imagem, o mesmo volume e as mesmas senhas;
+  - zera as réplicas da API e dos workers de cada banco e troca o banco inteiro pelo do backup;
+  - reaplica as exclusões de `erasures/` (ADR-0031) com o `erase` num Job feito do Deployment da API, com a mesma
+    configuração e outro rótulo, para o Service não o ver;
+  - volta as réplicas.
+
+  O ensaio (`deploy/kind/restore-rehearsal.sh`, só no kind) é o do `ci-restore-test.sh`. Ele cria dados e uma pessoa
+  que exclui a conta depois do backup, apaga os bancos, restaura e confere as contagens, a ausência da pessoa e o
+  smoke test.
 
 ## Consequências
 
@@ -201,8 +211,8 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
   atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
   ou quando as trocas de versão sem parada importarem.
-- O ensaio da produção (`infra/ensaio`) e a restauração do backup (ADR-0028) precisam de versões para o cluster. O
-  backup já roda no cluster; restaurar ainda é com o `infra/backup/restore.sh`, que usa o compose.
+- O ensaio da produção (`infra/ensaio`) precisa de uma versão para o cluster. O backup e a restauração já têm a
+  deles.
 
 ## Em aberto (para o dono do produto)
 
