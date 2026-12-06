@@ -81,7 +81,7 @@ services:
       - expense-net
 
   identity:
-    image: ghcr.io/leandrorf/lrf.auth.api:1.6.1
+    image: ghcr.io/leandrorf/lrf.auth.api:1.7.0
     container_name: expense-identity
     restart: unless-stopped
     logging: *logging
