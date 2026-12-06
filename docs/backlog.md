@@ -4869,11 +4869,22 @@ implementada.
     `restore-rehearsal.sh`, o monitor avisando com o `reporting` fora e os índices buscados no Banco Central.
   - Estimativa: 3 · **Must** · Dependências: NET-2, NET-3
 - 🔵 **NET-5** Policies no cluster de produção.
-  - Aceite: a rede do cluster escolhido no K8S-8 aplica NetworkPolicy; a saída para o SMTP real e para o
-    `heartbeatUrl` do monitor liberada pelos valores de produção.
-  - Estimativa: 1 · **Should** · Dependências: NET-4, K8S-8
+  - Espera a decisão do K8S-8 (onde roda o cluster). O chart já está pronto para isso: a saída para o SMTP real, o
+    banco gerenciado e o `heartbeatUrl` do monitor sai dos valores de produção (`smtp.host`, `databases.<x>.enabled:
+    false`, `monitor.heartbeatUrl`), sem mudar o template.
+  - Aceite:
+    - a rede do cluster escolhido aplica NetworkPolicy de entrada e de saída (nos gerenciados, às vezes é preciso
+      ligar: Calico, Cilium ou a política de rede do provedor);
+    - os valores de produção trocam os do kind: `networkPolicies.ingressNamespace` (o namespace do controlador
+      escolhido), `networkPolicies.dns` (o rótulo do DNS do cluster) e `networkPolicies.external.except` (a rede dos
+      pods e a dos Services do cluster);
+    - conferir as duas particularidades vistas no kindnet (ADR-0036): se um `ipBlock` vale também para os pods e se a
+      saída de um pod novo fica sem filtro nos primeiros segundos;
+    - as sondas de rede do `deploy/kind/ensaio.sh` passam no cluster escolhido.
+  - Estimativa: 2 · **Should** · Dependências: NET-4, K8S-8
 
-**Priorização (MoSCoW):** Must = NET-1 a NET-4 (11 pts); Should = NET-5 (1 pt).
+**Situação:** NET-1 a NET-4 entregues (#58); só falta o NET-5, que depende do K8S-8.
+**Priorização (MoSCoW):** Must = NET-1 a NET-4 (11 pts); Should = NET-5 (2 pts).
 **Fora (candidatos a épico):** mTLS entre os serviços (service mesh); filtro de saída por nome de domínio (pede uma
 rede com policies próprias, como Cilium, ou um proxy de saída).
 
