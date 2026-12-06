@@ -53,12 +53,55 @@ do provedor; o emissor validado é o público, com barra final (ADR-0036, decis�
 
 {{/*
 Deployment e Service de uma API .NET (porta 8080). Parâmetros: root, name, image, db (chave em .Values.databases ou
-vazio), nodePort (vazio: só ClusterIP) e env (YAML já indentado com as variáveis próprias da API).
-As probes usam os /health/live e /health/ready que todas as APIs têm. O init container espera a porta do banco: a API
-aplica as migrations ao subir (uma réplica; o modo "só migrar" da decisão 6 vem depois).
+vazio), nodePort (vazio: só ClusterIP), env (YAML com as variáveis próprias da API) e migrate (a API tem o modo "só
+migrar"). As probes usam os /health/live e /health/ready que todas as APIs têm. O init container espera a porta do banco.
+
+Migrations (ADR-0036, decisão 6): com migrate e .Values.migrations.job, um Job por revisão do release roda a imagem com
+"migrate" e as réplicas sobem com Database__MigrateOnStartup=false, depois de um init container "wait-migrations" que
+espera o banco ficar sem migration pendente. Assim várias réplicas não migram ao mesmo tempo. Sem isso (account e o
+provedor, de outros repositórios), a API migra ao subir, como no compose, e fica com uma réplica.
 */}}
 {{- define "budgetplus.api" -}}
 {{- $root := .root -}}
+{{- $migrationJob := and .migrate $root.Values.migrations.job -}}
+{{- $env := list (include "budgetplus.apiEnv" $root) (trim .env) -}}
+{{- if $migrationJob }}
+{{- $env = append $env `- name: Database__MigrateOnStartup
+  value: "false"` -}}
+{{- end }}
+{{- $env = join "\n" $env -}}
+{{- $db := dict -}}
+{{- if .db }}{{ $db = index $root.Values.databases .db }}{{ end -}}
+{{- if $migrationJob }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Nome por revisão: o template de um Job não muda, e cada helm upgrade roda as migrations da versão nova.
+  name: {{ .name }}-migrate-{{ $root.Release.Revision }}
+  labels: {{- include "budgetplus.labels" (printf "%s-migrate" .name) | nindent 4 }}
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" (printf "%s-migrate" .name) | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      {{- if .db }}
+      initContainers:
+        - name: wait-db
+          image: {{ $root.Values.images.wait }}
+          imagePullPolicy: {{ $root.Values.imagePullPolicy }}
+          command: ["sh", "-c", "until nc -z {{ $db.host }} 3306; do echo esperando {{ $db.host }}; sleep 2; done"]
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ .image }}
+          imagePullPolicy: {{ $root.Values.imagePullPolicy }}
+          args: ["migrate"]
+          env: {{- $env | nindent 12 }}
+          resources: {{- toYaml $root.Values.apiResources | nindent 12 }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -73,12 +116,18 @@ spec:
       labels: {{- include "budgetplus.labels" .name | nindent 8 }}
     spec:
       {{- if .db }}
-      {{- $db := index $root.Values.databases .db }}
       initContainers:
         - name: wait-db
           image: {{ $root.Values.images.wait }}
           imagePullPolicy: {{ $root.Values.imagePullPolicy }}
           command: ["sh", "-c", "until nc -z {{ $db.host }} 3306; do echo esperando {{ $db.host }}; sleep 2; done"]
+        {{- if $migrationJob }}
+        - name: wait-migrations
+          image: {{ .image }}
+          imagePullPolicy: {{ $root.Values.imagePullPolicy }}
+          args: ["wait-migrations"]
+          env: {{- $env | nindent 12 }}
+        {{- end }}
       {{- end }}
       containers:
         - name: {{ .name }}
@@ -86,9 +135,7 @@ spec:
           imagePullPolicy: {{ $root.Values.imagePullPolicy }}
           ports:
             - { name: http, containerPort: 8080 }
-          env:
-            {{- include "budgetplus.apiEnv" $root | nindent 12 }}
-            {{- .env | nindent 12 }}
+          env: {{- $env | nindent 12 }}
           readinessProbe:
             httpGet: { path: /health/ready, port: http }
             periodSeconds: 10

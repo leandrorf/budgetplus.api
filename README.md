@@ -154,6 +154,9 @@ O que o cluster tem:
 - **Bancos:** os quatro bancos rodam em StatefulSet, com volume.
 - **Entrada:** o Ingress (Traefik) faz `/conta` → account-web, `/api` → gateway e `/` → web, como o Caddy da produção.
 - **Segredos:** as senhas de desenvolvimento ficam num Secret.
+- **Migrations:** as do `transactions` e do `reporting` rodam num Job por revisão (`<serviço>-migrate-<n>`, com o
+  argumento `migrate` da imagem). As réplicas esperam esse Job (`wait-migrations`) e não migram ao subir. O
+  `account` e o provedor ainda migram ao subir.
 
 Ainda não há backup, monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
 começar do zero, apague e recrie o cluster.

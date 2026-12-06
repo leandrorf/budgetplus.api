@@ -24,7 +24,7 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
 - name: Indexes__Fetch__BaseUrl
   value: https://api.bcb.gov.br/
 ` }}
-{{ include "budgetplus.api" (dict "root" . "name" "transactions" "image" .Values.images.transactions "db" "transactions" "env" (printf "%s%s" (printf $transactions (.Values.timeZone | quote) (.Values.transactions.indexesFetchEnabled | toString | quote)) (include "budgetplus.serviceAuthEnv" .))) }}
+{{ include "budgetplus.api" (dict "root" . "name" "transactions" "image" .Values.images.transactions "db" "transactions" "migrate" true "env" (printf "%s%s" (printf $transactions (.Values.timeZone | quote) (.Values.transactions.indexesFetchEnabled | toString | quote)) (include "budgetplus.serviceAuthEnv" .))) }}
 ---
 {{- $reporting := `
 - name: ConnectionStrings__ReportingDb
@@ -57,7 +57,7 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
 ` }}
 {{- $r := .Values.reporting }}
 {{- $reportingEnv := printf $reporting (.Values.timeZone | quote) (printf "%s/" (trimSuffix "/" .Values.public.appUrl) | quote) (.Values.smtp.host | quote) (.Values.smtp.port | toString | quote) ($r.digestIntervalSeconds | toString | quote) ($r.digestFirstDelaySeconds | toString | quote) ($r.budgetAlertIntervalSeconds | toString | quote) ($r.budgetAlertFirstDelaySeconds | toString | quote) }}
-{{ include "budgetplus.api" (dict "root" . "name" "reporting" "image" .Values.images.reporting "db" "reporting" "env" (printf "%s%s" $reportingEnv (include "budgetplus.serviceAuthEnv" .))) }}
+{{ include "budgetplus.api" (dict "root" . "name" "reporting" "image" .Values.images.reporting "db" "reporting" "migrate" true "env" (printf "%s%s" $reportingEnv (include "budgetplus.serviceAuthEnv" .))) }}
 ---
 {{- $gateway := `
 - name: ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address
