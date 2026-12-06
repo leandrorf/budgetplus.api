@@ -129,6 +129,10 @@ jobs:
 
       # ADR-0036: confere o chart com os mesmos arquivos que o deploy/kind/up.sh passa (bootstrap do provedor,
       # observabilidade e o script do backup). O cluster local (kind) roda so na maquina de quem desenvolve.
+      # O Dependabot troca a tag das imagens so nos composes: o chart tem que acompanhar (--fix copia).
+      - name: Imagens do chart iguais as dos composes
+        run: node build/check-chart-images.mjs
+
       - name: Lint e render do chart
         run: |
           files=(--set-file identity.bootstrapJson=infra/identity/appsettings.Development.json

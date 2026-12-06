@@ -362,7 +362,8 @@ O provedor de identidade é o [leandrorf/lrf.auth.api](https://github.com/leandr
 audiência. Código, testes, migrations e o contrato OIDC ficam lá. Aqui ele entra pela imagem
 `ghcr.io/leandrorf/lrf.auth.api:<versão>` fixada no `docker-compose.yml`.
 
-Subir a versão é um PR que troca a tag. Antes do merge, rode à mão o workflow `Backup` (o smoke test prova o login
+Subir a versão é um PR que troca a tag nos dois composes e no chart do Kubernetes (`node build/check-chart-images.mjs
+--fix` copia a dos composes para o chart; o CI recusa os dois fora de passo). Antes do merge, rode à mão o workflow `Backup` (o smoke test prova o login
 e o fluxo pelo gateway) e, se quiser cobrir as telas, o `E2E` (Cypress). O Dependabot
 (`.github/dependabot.yml`) abre esse PR sozinho quando sai versão nova da imagem. O
 `expense-identity`, que veio antes (ADR-0003), está arquivado.
