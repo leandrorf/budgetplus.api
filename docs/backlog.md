@@ -4803,6 +4803,70 @@ microsserviços possível e executável em Kubernetes.
     migração, o `docker-compose.prod.yml` e o Caddy saem num PR próprio (decisão 10).
   - Estimativa: a fazer depois da decisão · **Could** · Dependências: K8S-7, decisão do dono do produto
 
+## 🔵 EPIC NET — Restrição de rede no cluster (NetworkPolicy)  · *To Do*
+**Problema:** o chart não tem NetworkPolicy. Dentro do cluster qualquer pod alcança qualquer Service: o `web` chega
+no `account:8080`, uma API chega no banco de outra, e qualquer pod sai para a internet. A proteção entre os serviços
+depende só dos tokens e dos escopos; um pod comprometido enxerga o cluster todo.
+**Objetivo (outcome):** cada peça só fala com quem precisa, como na decisão 8 do ADR-0036 ("por padrão negando
+tudo"), sem quebrar o smoke test, o Cypress, o backup, a restauração e o monitor.
+**Métricas de sucesso:**
+1. um pod fora da lista de permitidos não abre conexão com uma API nem com um banco (teste negativo no ensaio);
+2. o smoke test, o Cypress, o backup, a restauração e o monitor passam com as policies ligadas;
+3. só o `transactions` (índices do Banco Central) e quem manda e-mail saem do cluster.
+**Rastreabilidade:** pedido do dono do produto (2026-12-06), depois de rever como as aplicações se comunicam no
+cluster; a regra já estava na decisão 8 do [ADR-0036](adr/0036-execucao-em-kubernetes.md) e não tinha sido
+implementada.
+
+**Mapa (ponto de partida; o NET-1 confere no chart):**
+
+| Origem | Destino |
+|---|---|
+| Ingress (Traefik, namespace próprio) | `web`, `account-web`, `gateway`, `identity` |
+| `gateway` | `account`, `transactions`, `reporting` |
+| `transactions` (API e workers) | `account`, `transactions-db`, `https://api.bcb.gov.br` (quem roda os workers) |
+| `reporting` (API e workers) | `transactions`, `account`, `reporting-db`, SMTP (`mailpit` ou o externo) |
+| `account` | `account-db` |
+| `identity` | `identity-db`, SMTP |
+| APIs e `identity` | `identity` (chaves e token de serviço), `otel-collector` |
+| `otel-collector` | `jaeger`; o `prometheus` lê a porta de métricas dele |
+| Jobs de migração (`<serviço>-migrate-<n>`) | o banco do serviço |
+| backup (CronJob) e `deploy/restore.sh` | os quatro bancos |
+| `monitor` | o `/health/ready` de cada peça, as `monitor.extraChecks`, SMTP e o `heartbeatUrl` |
+| todos | DNS do cluster |
+| fora do cluster (só no kind) | os NodePorts: `identity`, `gateway`, `mailpit`, `jaeger`, `prometheus` |
+
+- 🔵 **NET-1** Rever a decisão 8 do ADR-0036 com o mapa completo.
+  - Aceite: a decisão lista as peças que faltavam (monitor, backup e restauração, Jobs de migração, workers,
+    Prometheus e Jaeger, SMTP, saída para o Banco Central, DNS e os NodePorts do kind) e diz como o chart
+    identifica o Ingress (namespace do controlador, por valor) e a saída para a internet (egress por porta 443,
+    já que NetworkPolicy não filtra por nome).
+  - Estimativa: 1 · **Must** · Dependências: —
+- 🔵 **NET-2** NetworkPolicies no chart.
+  - Aceite:
+    - uma policy que nega entrada e saída no namespace e uma por peça, pelos rótulos `app.kubernetes.io/name`;
+    - `networkPolicies.enabled` (ligado por padrão) e o namespace do Ingress por valor;
+    - o render no CI (job `chart do kubernetes`) confere que toda peça do chart tem policy.
+  - Estimativa: 5 · **Must** · Dependências: NET-1
+- 🔵 **NET-3** O cluster local aplica as policies.
+  - Aceite: confirmar que a rede do kind usada pelo `deploy/kind/up.sh` e pelo `ensaio.sh` aplica NetworkPolicy; se
+    não aplicar, trocar a rede do cluster local por uma que aplique (por exemplo Calico), com a versão fixada como a
+    do Traefik.
+  - Estimativa: 2 · **Must** · Dependências: —
+- 🔵 **NET-4** Ensaio com teste negativo.
+  - Aceite: o `deploy/kind/ensaio.sh` confere que o bloqueio funciona (um pod do `web` não chega no `account:8080`,
+    o `account` não chega no `transactions-db`, um pod qualquer não sai para a internet) e que o smoke test pelo
+    Ingress continua passando; o `restore-rehearsal.sh` e o monitor (derrubando o `reporting`) passam com as
+    policies ligadas.
+  - Estimativa: 3 · **Must** · Dependências: NET-2, NET-3
+- 🔵 **NET-5** Policies no cluster de produção.
+  - Aceite: a rede do cluster escolhido no K8S-8 aplica NetworkPolicy; a saída para o SMTP real e para o
+    `heartbeatUrl` do monitor liberada pelos valores de produção.
+  - Estimativa: 1 · **Should** · Dependências: NET-4, K8S-8
+
+**Priorização (MoSCoW):** Must = NET-1 a NET-4 (11 pts); Should = NET-5 (1 pt).
+**Fora (candidatos a épico):** mTLS entre os serviços (service mesh); filtro de saída por nome de domínio (pede uma
+rede com policies próprias, como Cilium, ou um proxy de saída).
+
 ## 🔵 Dívida técnica
 
 Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.
