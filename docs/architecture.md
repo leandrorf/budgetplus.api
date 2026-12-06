@@ -11,7 +11,7 @@ dinheiro e boletos. Microserviços no backend, SPA no frontend, tudo em containe
 | Backend    | .NET 10 / C# · ASP.NET Core · EF Core 10               |
 | Banco      | MySQL 8.4 LTS (um banco por serviço, ADR-0033)          |
 | Auth       | lrf.auth.api: provedor OAuth 2.0 / OIDC próprio (OpenIddict, Apache-2.0) |
-| Infra      | Docker + Docker Compose                                |
+| Infra      | Docker + Docker Compose; Kubernetes com Helm (kind no local; ADR-0036) |
 | Testes     | xUnit (unitário) · WebApplicationFactory (integração) · Cypress (EndToEnd) |
 
 > Observação: a stack-alvo pedida foi .NET 9, mas a máquina/CI tem o SDK **.NET 10**
