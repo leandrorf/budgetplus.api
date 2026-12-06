@@ -263,7 +263,8 @@ do IPCA, INPC e IGP-M na API SGS do Banco Central (séries 433, 188 e 189; porta
 adaptador `BcbSgsIndexSource`) e grava os meses que faltam em `economic_indexes` (índice, mês, variação
 em %). Começa em `Indexes:Fetch:Since` (`yyyy-MM`; padrão 24 meses atrás) e depois segue do último mês
 guardado. É a **única saída do sistema para a internet**: só vão o código da série e as datas, nenhum
-dado de usuário. Vem **desligado** por padrão (`Indexes:Fetch:Enabled`); o compose liga
+dado de usuário. No Kubernetes, a NetworkPolicy só libera essa saída (porta 443) para quem roda os workers do
+`transactions` (épico NET). Vem **desligado** por padrão (`Indexes:Fetch:Enabled`); o compose liga
 (`INDEXES_FETCH_ENABLED=false` desliga) e o host fica em `Indexes:Fetch:BaseUrl`. Fonte fora do ar ou
 resposta fora do formato: aviso no log por índice e nova tentativa no dia seguinte, sem afetar o resto.
 
@@ -507,7 +508,7 @@ completo. Avisa por e-mail (o mesmo SMTP dos serviços) depois de 3 falhas segui
 volta. Um heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`) cobre o servidor inteiro fora do ar. Testado no CI
 (job `monitor`, com o Mailpit).
 
-## Kubernetes ([ADR-0036](adr/0036-execucao-em-kubernetes.md), épico K8S)
+## Kubernetes ([ADR-0036](adr/0036-execucao-em-kubernetes.md), épicos K8S e NET)
 
 O mesmo conjunto roda num cluster, pelo chart Helm em `deploy/helm/budgetplus`, sem mudar as imagens. A produção do
 beta continua no compose até o dono do produto decidir onde e quando o cluster roda.
@@ -515,10 +516,28 @@ beta continua no compose até o dono do produto decidir onde e quando o cluster 
 - **Rede:** um Deployment e um Service `ClusterIP` por peça, com os nomes do compose, então os endereços internos
   são os mesmos (`http://account:8080`...). A entrada é o Ingress, com as regras do Caddy (`/conta`, `/api`, `/` e o
   domínio do login). As APIs pegam as chaves e o token de serviço no provedor pelo endereço interno.
-- **Restrição de rede** (épico NET): NetworkPolicies negam tudo por padrão e liberam só o mapa de quem fala com
-  quem (`templates/networkpolicies.yaml`): o Ingress nas SPAs, no gateway e no login; o gateway nas APIs; cada banco
-  só para o próprio serviço, o backup e a restauração; para fora do cluster, só os índices do Banco Central, o SMTP,
-  o banco gerenciado e o heartbeat do monitor. A proteção não depende mais só dos tokens.
+- **Restrição de rede** (épico NET, decisão 8 do ADR-0036): a proteção entre os serviços não depende mais só dos
+  tokens e dos escopos.
+  - **Padrão:** a policy `budgetplus-padrao` vale para todo pod do namespace, nega a entrada e só deixa sair para o
+    DNS do cluster e para o `otel-collector`.
+  - **Mapa:** `templates/networkpolicies.yaml` guarda a lista de quem fala com quem, e cada conexão vira a saída de
+    quem chama e a entrada de quem atende:
+    - o Ingress entra nas SPAs, no gateway e no login;
+    - o gateway fala com as APIs, o `transactions` com o `account`, e o `reporting` com os dois;
+    - as APIs e os workers buscam as chaves e o token de serviço no provedor;
+    - cada banco só recebe o próprio serviço (API, workers e Job de migração), o backup e a restauração;
+    - o SMTP recebe o provedor, o `reporting` e o monitor, e o monitor confere a saúde das peças;
+    - o collector manda os traces ao Jaeger, e o Prometheus lê as métricas dele.
+  - **Fora do cluster:** só os índices do Banco Central (e só de quem roda os workers do `transactions`), o SMTP
+    real, o banco gerenciado e o heartbeat do monitor. NetworkPolicy filtra por faixa e porta, não por domínio.
+  - **Valores:** `networkPolicies.enabled` (ligado por padrão), `ingressNamespace`, `dns` e `external`, este com a
+    faixa de "fora do cluster", sem a rede dos pods e a dos Services.
+  - **Conferências:**
+    - o CI (`build/check-network-policies.mjs`) recusa o chart com um pod sem policy própria;
+    - o ensaio da produção testa o bloqueio com pods descartáveis, com o rótulo de cada peça.
+  - **Rede do cluster:** o kindnet do kind aplica as policies. Nos primeiros segundos de um pod novo, a saída dele
+    ainda não é filtrada (ADR-0036).
+  - **Produção:** a rede do cluster precisa aplicar as policies, com os valores dele (NET-5, depois do K8S-8).
 - **Várias réplicas:**
   - as migrations rodam num Job por revisão (o modo "só migrar" das quatro APIs com banco), e as réplicas esperam
     por ele;
