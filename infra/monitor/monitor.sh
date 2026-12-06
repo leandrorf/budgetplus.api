@@ -1,7 +1,7 @@
 #!/bin/sh
 # BETA-7 (ADR-0032): monitoramento minimo do servidor. Confere a saude dos servicos, o uso do disco e a idade do
-# ultimo backup completo e manda e-mail quando algo cai ou volta. Roda no servico "monitor" do docker-compose.prod.yml (imagem curlimages/curl: so sh, curl
-# e df).
+# ultimo backup completo e manda e-mail quando algo cai ou volta. Roda no servico "monitor" do docker-compose.prod.yml
+# e no Deployment "monitor" do chart (ADR-0036), na imagem curlimages/curl: so sh, curl e df.
 #
 #   monitor.sh loop   confere a cada MONITOR_INTERVAL segundos (o comando do servico)
 #   monitor.sh once   uma rodada e termina (testes; o estado fica em MONITOR_STATE_DIR entre as rodadas)
@@ -18,6 +18,7 @@
 #   MONITOR_EMAIL_TO               destinatarios, separados por virgula; vazio: so registra no log
 #   MONITOR_HEARTBEAT_URL          opcional: chamado a cada rodada (servico externo que avisa se as chamadas param,
 #                                  o que cobre o servidor inteiro fora do ar)
+#   MONITOR_LOGS_HINT              onde ver os logs e o disco, no fim do e-mail (padrao: os comandos do compose)
 #   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_USE_TLS, MONITOR_EMAIL_FROM   envio (o mesmo SMTP do BETA-4)
 set -eu
 
@@ -33,6 +34,7 @@ MONITOR_EMAIL_TO="${MONITOR_EMAIL_TO:-}"
 MONITOR_EMAIL_FROM="${MONITOR_EMAIL_FROM:-}"
 MONITOR_HEARTBEAT_URL="${MONITOR_HEARTBEAT_URL:-}"
 MONITOR_SERVER_NAME="${MONITOR_SERVER_NAME:-BudgetPlus}"
+MONITOR_LOGS_HINT="${MONITOR_LOGS_HINT:-Logs no servidor: docker compose logs --tail 200 <servico>; disco: df -h.}"
 SMTP_HOST="${SMTP_HOST:-}"
 SMTP_PORT="${SMTP_PORT:-587}"
 SMTP_USER="${SMTP_USER:-}"
@@ -191,7 +193,7 @@ round() {
         cat "$STATE_DIR/round.recovered"
       fi
       echo
-      echo "Logs no servidor: docker compose logs --tail 200 <servico>; disco: df -h."
+      echo "$MONITOR_LOGS_HINT"
     } >"$body"
     if [ -f "$STATE_DIR/round.problems" ]; then
       send_email "[$MONITOR_SERVER_NAME] ALERTA: $(grep -c . "$STATE_DIR/round.problems") problema(s) no servidor" "$body"

@@ -55,3 +55,6 @@ A opção 3, com o heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`):
 - **Fora de escopo:** alertas de desempenho (latência, erros 5xx); se forem precisos, entram como verificações novas
   no mesmo script ou levam ao Alertmanager. A idade do backup, que estava aqui, entrou em 2026-12-04: um backup que
   falha em silêncio só apareceria na hora de restaurar.
+- **No Kubernetes** (ADR-0036, decisão 9): o mesmo script roda num Deployment do chart, com a saúde pelos Services, o
+  disco e a idade do backup pelo volume `backups`. A dica de onde ver os logs, no fim do e-mail, vem de
+  `MONITOR_LOGS_HINT`.

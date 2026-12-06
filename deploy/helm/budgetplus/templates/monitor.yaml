@@ -1,0 +1,95 @@
+{{/*
+Monitor (ADR-0032; ADR-0036, decisão 9): o mesmo infra/monitor/monitor.sh do compose de produção, passado com
+--set-file monitor.script, num Deployment de uma réplica. As probes reiniciam o que trava; o monitor avisa por e-mail
+quem cuida do cluster quando algo continua fora:
+- a saúde de cada peça pelo Service interno (as SPAs, o provedor, o gateway e as APIs) e as URLs de monitor.extraChecks
+  (os endereços públicos, pelo Ingress e pelo certificado de verdade, fora do kind);
+- o uso do disco do volume "backups" (no kind e num servidor só, o disco do nó, o mesmo dos bancos);
+- a idade do último backup completo (marcador OK), com o backup do chart ligado.
+Uma réplica e Recreate: duas mandariam os avisos em dobro. O estado (falhas seguidas, avisos dados) fica em /tmp.
+*/}}
+{{- if .Values.monitor.enabled }}
+{{- $checks := list "app=http://web/" "conta=http://account-web/conta/" "login=http://identity:8080/health/ready" "gateway=http://gateway:8080/health/ready" "account=http://account:8080/health/ready" "transactions=http://transactions:8080/health/ready" "reporting=http://reporting:8080/health/ready" }}
+{{- $checks = concat $checks .Values.monitor.extraChecks }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitor-script
+  labels: {{- include "budgetplus.labels" "monitor" | nindent 4 }}
+data:
+  monitor.sh: {{ required "monitor.script: passe com --set-file monitor.script=infra/monitor/monitor.sh" .Values.monitor.script | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitor
+  labels: {{- include "budgetplus.labels" "monitor" | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "budgetplus.labels" "monitor" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" "monitor" | nindent 8 }}
+      annotations:
+        checksum/script: {{ .Values.monitor.script | sha256sum }}
+    spec:
+      containers:
+        - name: monitor
+          image: {{ .Values.images.monitor }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["sh", "/opt/monitor/monitor.sh", "loop"]
+          # Sem TZ: a imagem não traz os fusos, e as horas dos avisos saem em UTC, como no compose.
+          env:
+            - name: MONITOR_SERVER_NAME
+              value: {{ printf "BudgetPlus (%s)" .Values.public.appUrl | quote }}
+            - name: MONITOR_CHECKS
+              value: {{ join " " $checks | quote }}
+            - name: MONITOR_DISK_PATHS
+              value: {{ ternary "/backups" "/" .Values.backup.enabled | quote }}
+            - name: MONITOR_DISK_MAX_PERCENT
+              value: {{ .Values.monitor.diskMaxPercent | quote }}
+            {{- if .Values.backup.enabled }}
+            - name: MONITOR_BACKUP_DIR
+              value: /backups
+            - name: MONITOR_BACKUP_MAX_AGE_HOURS
+              value: {{ .Values.monitor.backupMaxAgeHours | quote }}
+            {{- end }}
+            - name: MONITOR_FAILURES_BEFORE_ALERT
+              value: {{ .Values.monitor.failuresBeforeAlert | quote }}
+            - name: MONITOR_REMIND_HOURS
+              value: {{ .Values.monitor.remindHours | quote }}
+            - name: MONITOR_INTERVAL
+              value: {{ .Values.monitor.interval | quote }}
+            - name: MONITOR_EMAIL_TO
+              value: {{ .Values.monitor.emailTo | quote }}
+            - name: MONITOR_EMAIL_FROM
+              value: {{ .Values.monitor.emailFrom | quote }}
+            - name: MONITOR_HEARTBEAT_URL
+              value: {{ .Values.monitor.heartbeatUrl | quote }}
+            - name: MONITOR_LOGS_HINT
+              value: {{ printf "Logs: kubectl -n %s logs deploy/<servico> --tail 200; pods: kubectl -n %s get pods." .Release.Namespace .Release.Namespace | quote }}
+            - name: SMTP_HOST
+              value: {{ .Values.smtp.host | quote }}
+            - name: SMTP_PORT
+              value: {{ .Values.smtp.port | quote }}
+            - name: SMTP_USE_TLS
+              value: {{ .Values.smtp.useTls | quote }}
+          volumeMounts:
+            - { name: script, mountPath: /opt/monitor, readOnly: true }
+            {{- if .Values.backup.enabled }}
+            - { name: backups, mountPath: /backups, readOnly: true }
+            {{- end }}
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 64Mi }
+      volumes:
+        - name: script
+          configMap: { name: monitor-script }
+        {{- if .Values.backup.enabled }}
+        - name: backups
+          persistentVolumeClaim: { claimName: backups, readOnly: true }
+        {{- end }}
+{{- end }}

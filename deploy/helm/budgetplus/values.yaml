@@ -28,6 +28,7 @@ images:
   otelCollector: otel/opentelemetry-collector-contrib:0.165.0
   jaeger: jaegertracing/jaeger:2.23.0
   prometheus: prom/prometheus:v3.16.0
+  monitor: curlimages/curl:8.21.0
   # Espera o banco abrir a porta antes de a API subir (a API aplica as migrations ao subir).
   wait: busybox:1.37
 
@@ -54,7 +55,7 @@ migrations:
 
 # Backup dos bancos do chart (ADR-0027; ADR-0036, decisão 4): o infra/backup/backup.sh num CronJob, passado pelo up.sh
 # com --set-file. Os dumps e o registro das exclusões do provedor ficam no volume "backups", que sobrevive ao
-# "helm uninstall". ReadWriteOnce prende o CronJob e o provedor ao mesmo nó; num cluster com vários nós, use um
+# "helm uninstall". ReadWriteOnce prende o CronJob, o provedor e o monitor ao mesmo nó; num cluster com vários nós, use um
 # volume ReadWriteMany (accessMode e a storage class padrão) ou o backup do banco gerenciado.
 backup:
   enabled: true
@@ -105,7 +106,27 @@ transactions:
 smtp:
   host: mailpit
   port: 1025
+  # STARTTLS obrigatório no envio do monitor (as APIs têm a configuração delas). O Mailpit não usa.
+  useTls: false
   mailpit: true
+
+# Monitor (ADR-0032; ADR-0036, decisão 9): o infra/monitor/monitor.sh do compose de produção num Deployment, passado
+# pelo up.sh com --set-file. Confere a saúde pelos Services, o disco do volume "backups" e a idade do último backup, e
+# avisa por e-mail depois de failuresBeforeAlert rodadas seguidas com falha. No kind, os avisos chegam no Mailpit.
+monitor:
+  enabled: true
+  script: ""
+  interval: 60
+  emailTo: monitor@expense.local
+  emailFrom: nao-responda@expense.local
+  diskMaxPercent: 80
+  backupMaxAgeHours: 26
+  failuresBeforeAlert: 3
+  remindHours: 6
+  # Opcional: serviço externo que avisa se as chamadas param (o cluster inteiro fora do ar).
+  heartbeatUrl: ""
+  # "nome=url" a mais, como os endereços públicos pelo Ingress (app=https://app.exemplo.com/).
+  extraChecks: []
 
 # Recursos por container de API (.NET). Os bancos e o resto usam os padrões do cluster.
 apiResources:

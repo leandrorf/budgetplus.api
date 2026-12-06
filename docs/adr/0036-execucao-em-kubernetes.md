@@ -124,8 +124,11 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 9. **Observabilidade dentro do cluster.**
    - **Coleta:** o `otel-collector` vira um Service, e as APIs mandam para `http://otel-collector:4317`, como hoje.
    - **Métricas:** o Prometheus lê as métricas pelos Services (ou pelo operador do Prometheus).
-   - **Monitor do servidor:** o monitor do ADR-0032 perde o sentido no cluster. A saúde passa a vir das probes, e os
-     avisos por e-mail passam a vir de alertas do Prometheus (Alertmanager).
+   - **Monitor do servidor:** as probes reiniciam o que trava, mas não avisam ninguém. O monitor do ADR-0032 vai para
+     o cluster como está (o mesmo script num Deployment), e é ele que manda os e-mails. Alertas do Prometheus
+     (Alertmanager, com blackbox-exporter, kube-state-metrics e as métricas do kubelet) ficam para quando houver
+     regras de desempenho: só para a saúde, o disco e o backup, seriam três ou quatro peças a mais e permissão de
+     leitura no cluster todo. (Mudou em 2026-12-06: antes, o monitor saía e os avisos vinham do Alertmanager.)
 
 10. **Manifests num Helm chart no `budgetplus.api`.** Fica em `deploy/helm/budgetplus/`: um chart com um valor de
     imagem por serviço, fixado como nos composes, para o Dependabot e os PRs de troca de versão continuarem iguais.
@@ -199,6 +202,18 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   O ensaio (`deploy/kind/restore-rehearsal.sh`, só no kind) é o do `ci-restore-test.sh`. Ele cria dados e uma pessoa
   que exclui a conta depois do backup, apaga os bancos, restaura e confere as contagens, a ausência da pessoa e o
   smoke test.
+- **Monitor (decisão 9)** com o mesmo `infra/monitor/monitor.sh` do compose de produção (passado com
+  `--set-file monitor.script=...`), num Deployment de uma réplica, estratégia `Recreate` (duas mandariam os avisos em
+  dobro):
+  - **Saúde:** as SPAs, o provedor, o gateway e as APIs pelos Services internos, mais as URLs de
+    `monitor.extraChecks`, como os endereços públicos pelo Ingress e pelo certificado de verdade. Os workers não têm
+    Service: ficam com as probes.
+  - **Disco:** o do volume `backups`, montado só para leitura (no kind e num servidor só, o disco do nó, o mesmo dos
+    bancos). Sem o backup do chart, o disco do próprio container.
+  - **Backup:** a idade do último completo no volume `backups`, como no compose. Mais um que fica preso ao nó do
+    volume com `ReadWriteOnce`.
+  - **E-mail:** pelo SMTP do chart (`smtp.host`, `smtp.port`, `smtp.useTls`) para `monitor.emailTo`; no kind, chega
+    no Mailpit (`monitor@expense.local`).
 
 ## Consequências
 
