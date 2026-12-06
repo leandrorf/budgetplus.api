@@ -9,7 +9,7 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
 - name: TimeZone
   value: %s
 ` }}
-{{ include "budgetplus.api" (dict "root" . "name" "account" "image" .Values.images.account "db" "account" "env" (printf $account (.Values.timeZone | quote))) }}
+{{ include "budgetplus.api" (dict "root" . "name" "account" "image" .Values.images.account "db" "account" "migrate" true "replicas" .Values.account.replicas "env" (printf $account (.Values.timeZone | quote))) }}
 ---
 {{- $transactions := `
 - name: ConnectionStrings__TransactionsDb

@@ -90,7 +90,7 @@ services:
 
   account:
     # ADR-0034: imagem publicada do budgetplus.account.api (repositorio proprio), versao fixada.
-    image: ghcr.io/leandrorf/budgetplus.account.api:1.1.0
+    image: ghcr.io/leandrorf/budgetplus.account.api:1.2.0
     container_name: budgetplus-account
     depends_on:
       account-db:

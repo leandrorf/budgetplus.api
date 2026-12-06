@@ -65,8 +65,8 @@ As probes usam os /health/live e /health/ready que todas as APIs têm. O init co
 
 Migrations (ADR-0036, decisão 6): com migrate e .Values.migrations.job, um Job por revisão do release roda a imagem com
 "migrate" e as réplicas sobem com Database__MigrateOnStartup=false, depois de um init container "wait-migrations" que
-espera o banco ficar sem migration pendente. Assim várias réplicas não migram ao mesmo tempo. Sem isso (account e o
-provedor, de outros repositórios), a API migra ao subir, como no compose, e fica com uma réplica.
+espera o banco ficar sem migration pendente. Assim várias réplicas não migram ao mesmo tempo. Sem isso (o provedor, de
+outro repositório), a API migra ao subir, como no compose, e fica com uma réplica.
 
 Workers (ADR-0036, decisão 7): com workerKeys e .Values.workers.separate, a mesma imagem sobe em dois Deployments.
 - "<name>": a API, atrás do Service, com as réplicas pedidas e os workers desligados (cada chave = false).
