@@ -8,6 +8,7 @@
 # - o provedor enxergando o HTTPS atrás do Ingress (issuer e endpoints em https);
 # - os cabeçalhos das SPAs;
 # - nada exposto fora do Ingress (só Services ClusterIP; o Traefik só com 80 e 443);
+# - a rede negada por padrão (épico NET): um pod com o papel errado não chega numa API, num banco nem na internet;
 # - o smoke test completo pelo Ingress, em HTTPS (cadastro do convidado, login PKCE, API e token de serviço).
 #
 # O certificado é de uma autoridade de teste gerada aqui (o cert-manager fica para o cluster de verdade). As
@@ -154,11 +155,26 @@ k -n "$NAMESPACE" create configmap ensaio \
   --from-file=ca.crt="$DIR/ca.crt" \
   --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$NAMESPACE" delete pod ensaio --ignore-not-found >/dev/null
+# Com as NetworkPolicies do chart, o pod do ensaio só sai para o DNS: esta libera o Traefik, como um navegador.
+k -n "$NAMESPACE" apply -f - >/dev/null <<EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ensaio
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: ensaio }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
+EOF
 k -n "$NAMESPACE" apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Pod
 metadata:
   name: ensaio
+  labels: { app.kubernetes.io/name: ensaio }
 spec:
   restartPolicy: Never
   hostAliases:
@@ -200,6 +216,27 @@ if [ "$traefik_ports" = " 80 443 " ] || [ "$traefik_ports" = "80 443 " ]; then
 else
   echo "  ✗ portas do Ingress: $traefik_ports"; fail=1
 fi
+
+# 6. Rede negada por padrão (épico NET): pods descartáveis com o rótulo de uma peça tentam abrir a conexão. Os dois
+# primeiros casos provam que o teste consegue conectar; os outros têm que ser barrados. A espera antes de conectar é
+# da rede do kind: nos primeiros segundos de um pod novo, a saída dele ainda não é filtrada.
+probe() { # papel, destino, porta -> 0 se conectou
+  k -n "$NAMESPACE" run "rede-$RANDOM" --rm -i --restart=Never --quiet --image=busybox:1.37 \
+    --labels="app.kubernetes.io/name=$1" -- sh -c "sleep 5; nc -z -w 5 $2 $3" </dev/null >/dev/null 2>&1
+}
+rede() { # descrição, esperado (passa|barra), papel, destino, porta
+  local got=barra
+  probe "$3" "$4" "$5" && got=passa
+  if [ "$got" = "$2" ]; then echo "  ✓ $1 ($3 -> $4:$5: $got)"; else echo "  ✗ $1 ($3 -> $4:$5: $got, esperado $2)"; fail=1; fi
+}
+echo
+echo "==> Rede entre as peças (NetworkPolicy)"
+rede "o monitor confere a saúde das APIs"            passa monitor              account         8080
+rede "os workers buscam os índices do Banco Central" passa transactions-workers api.bcb.gov.br  443
+rede "a SPA não chama a API por dentro"              barra web                  account         8080
+rede "uma API não lê o banco de outra"               barra account              transactions-db 3306
+rede "um pod sem papel não sai para a internet"      barra intruso              api.bcb.gov.br  443
+rede "um pod sem papel não chega no provedor"        barra intruso              identity        8080
 
 echo
 if [ "$phase" = Succeeded ] && [ "$fail" = 0 ]; then

@@ -113,13 +113,22 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
    - **Recursos:** cada container declara `requests` e `limits` de CPU e memória.
    - **Escala:** as APIs sem estado (gateway, account, transactions, reporting e identity, na parte da API) podem
      ter *HorizontalPodAutoscaler* por CPU.
-   - **NetworkPolicy**, por padrão negando tudo:
+   - **NetworkPolicy**, por padrão negando tudo (épico NET; revisto em 2026-12-06 com as peças que faltavam):
      - o Ingress fala com `web`, `account-web`, `gateway` e `identity`;
      - o gateway fala com `account`, `transactions` e `reporting`;
-     - `transactions` fala com `account`;
-     - `reporting` fala com `transactions` e `account`;
-     - todos falam com `identity` e `otel-collector`;
-     - cada API fala com o próprio banco.
+     - `transactions` (API e workers) fala com `account`;
+     - `reporting` (API e workers) fala com `transactions` e `account`;
+     - as APIs, os workers e os Jobs de erase da restauração falam com `identity` (chaves e token de serviço);
+     - todo pod fala com o DNS do cluster e com o `otel-collector`; o collector fala com o `jaeger`, e o `prometheus`
+       lê as métricas dele;
+     - cada banco recebe só o próprio serviço (API, workers e Job de migração), o backup e a restauração;
+     - o SMTP recebe o provedor, o `reporting` e o monitor;
+     - o monitor fala com as SPAs, o provedor, o gateway e as APIs (saúde) e, se configurados, com o heartbeat e as
+       URLs extras;
+     - fora do cluster, só: os índices do Banco Central (porta 443, em quem roda os workers do `transactions`), o SMTP
+       de verdade, o banco gerenciado (3306) e o heartbeat do monitor. NetworkPolicy não filtra por domínio, só por
+       faixa e porta: "fora do cluster" é `0.0.0.0/0` sem a rede dos pods e a dos Services;
+     - no cluster local, os NodePorts (`identity`, `gateway`, `mailpit`, `jaeger`, `prometheus`) recebem de fora.
 
 9. **Observabilidade dentro do cluster.**
    - **Coleta:** o `otel-collector` vira um Service, e as APIs mandam para `http://otel-collector:4317`, como hoje.
@@ -231,6 +240,29 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
     volume com `ReadWriteOnce`.
   - **E-mail:** pelo SMTP do chart (`smtp.host`, `smtp.port`, `smtp.useTls`) para `monitor.emailTo`; no kind, chega
     no Mailpit (`monitor@expense.local`).
+
+- **Restrição de rede (decisão 8, épico NET)** em `templates/networkpolicies.yaml`, ligada por padrão
+  (`networkPolicies.enabled`):
+  - **Mapa:** uma lista de conexões (origem, destino e portas) no template. Cada conexão vira a saída na policy de quem
+    chama e a entrada na de quem atende, então os dois lados não ficam fora de passo. As peças são identificadas pelo
+    rótulo `app.kubernetes.io/name`, que já separa a API dos workers e dos Jobs de migração.
+  - **Padrão:** a `budgetplus-padrao` vale para todo pod do namespace, inclusive os que o `deploy/restore.sh` e o
+    ensaio criam: nega a entrada e só deixa sair para o DNS e o `otel-collector`.
+  - **Valores:** `networkPolicies.ingressNamespace` (o do controlador; `traefik` no kind), `networkPolicies.dns` e
+    `networkPolicies.external` (a faixa de "fora do cluster" e o que tirar dela: a rede dos pods e a dos Services).
+  - **Rede do cluster:** a do kind (kindnet) aplica NetworkPolicy, de entrada e de saída; conferido num cluster
+    descartável antes da implementação. Num cluster gerenciado, a rede precisa aplicar também (K8S-8). Duas
+    particularidades do kindnet, vistas nos testes:
+    - uma faixa `ipBlock` vale também para os pods. Por isso a entrada pelos NodePorts usa a faixa de "fora do
+      cluster" (sem a rede dos pods): com `0.0.0.0/0`, qualquer pod chegaria no login e no gateway por ela;
+    - nos primeiros segundos de um pod novo, a saída dele ainda não é filtrada (a rede ainda não conhece os rótulos
+      do pod). A entrada no destino continua filtrada, então isso só abre a saída para fora do cluster nesses
+      segundos. As peças do chart vivem muito mais que isso; o ensaio espera antes de testar.
+  - **CI:** o `build/check-network-policies.mjs` confere no render, de desenvolvimento e de produção, que a padrão
+    existe e que todo pod do chart (e os da restauração) tem policy própria.
+  - **Ensaio:** o `deploy/kind/ensaio.sh` abre conexões a partir de pods descartáveis com o rótulo de uma peça. O
+    monitor chega no `account` e os workers no Banco Central; a SPA não chega no `account`, uma API não chega no banco
+    de outra e um pod sem papel não sai para a internet nem chega no provedor.
 
 ## Consequências
 
