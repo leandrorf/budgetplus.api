@@ -1,10 +1,15 @@
 #!/usr/bin/env node
-// Apaga os dados do usuario demo no stack LOCAL (docker compose), para os testes E2E e o smoke nao
-// acumularem contas, cartoes e lancamentos de uma execucao para a outra (o demo e compartilhado e
-// persistente). O CI nao precisa: ele sobe o stack do zero e o derruba com `down -v`.
+// Apaga os dados do usuario demo no stack LOCAL, para os testes E2E e o smoke nao acumularem contas,
+// cartoes e lancamentos de uma execucao para a outra (o demo e compartilhado e persistente). O CI nao
+// precisa: ele sobe o stack do zero e o derruba com `down -v`.
 //
 // Uso:  node build/reset-demo-data.mjs          -> so mostra o que seria apagado
 //       node build/reset-demo-data.mjs --yes    -> apaga
+//
+// Onde: o docker compose (docker exec nos containers dos bancos) quando ele esta no ar; senao, o cluster
+// local do deploy/kind (ADR-0036; kubectl exec nos StatefulSets dos bancos). RESET_TARGET=compose ou
+// RESET_TARGET=kubernetes escolhe; KUBE_CONTEXT e KUBE_NAMESPACE trocam o cluster (padrao kind-budgetplus
+// e budgetplus).
 //
 // O usuario (identity) fica; somem os dados dele no accounts, no transactions (inclusive os eventos
 // do outbox, para uma reconstrucao da projecao nao trazer nada de volta) e no reporting (projecoes,
@@ -19,18 +24,58 @@ if (!/^[^'"\\\s]+@[^'"\\\s]+$/.test(EMAIL)) {
   process.exit(1);
 }
 
-/** Roda SQL no banco do container (o mysql do proprio container, com as credenciais dele). */
-function sql(container, statements) {
-  return execFileSync(
-    'docker',
-    ['exec', '-i', container, 'sh', '-c', 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B "$MYSQL_DATABASE" 2>/dev/null'],
-    { input: statements, encoding: 'utf8' },
-  ).trim();
+const KUBE_CONTEXT = process.env.KUBE_CONTEXT ?? 'kind-budgetplus';
+const KUBE_NAMESPACE = process.env.KUBE_NAMESPACE ?? 'budgetplus';
+const MYSQL = 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B "$MYSQL_DATABASE" 2>/dev/null';
+
+// Container do compose -> StatefulSet do chart, para cada banco.
+const DATABASES = {
+  'expense-identity-db': 'identity-db',
+  'budgetplus-account-db': 'account-db',
+  'expense-transactions-db': 'transactions-db',
+  'expense-reporting-db': 'reporting-db',
+};
+
+const quiet = { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' };
+const composeUp = () => {
+  try {
+    return execFileSync('docker', ['inspect', '-f', '{{.State.Running}}', 'expense-identity-db'], quiet).trim() === 'true';
+  } catch {
+    return false;
+  }
+};
+const clusterUp = () => {
+  try {
+    execFileSync('kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'get', 'statefulset', 'identity-db'], quiet);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const TARGET = process.env.RESET_TARGET ?? (composeUp() ? 'compose' : clusterUp() ? 'kubernetes' : 'compose');
+if (!['compose', 'kubernetes'].includes(TARGET)) {
+  console.error(`RESET_TARGET invalido: ${TARGET} (compose ou kubernetes)`);
+  process.exit(1);
 }
 
-const owner = sql('expense-identity-db', `select id from users where email = '${EMAIL}';`);
+/** Roda SQL no banco (o mysql do proprio container do banco, com as credenciais dele). */
+function sql(container, statements) {
+  const [command, args] = TARGET === 'compose'
+    ? ['docker', ['exec', '-i', container, 'sh', '-c', MYSQL]]
+    : ['kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'exec', '-i', `${DATABASES[container]}-0`, '-c', 'mysql', '--', 'sh', '-c', MYSQL]];
+  return execFileSync(command, args, { input: statements, encoding: 'utf8' }).trim();
+}
+
+let owner;
+try {
+  owner = sql('expense-identity-db', `select id from users where email = '${EMAIL}';`);
+} catch {
+  owner = '';
+}
 if (!/^[0-9a-f-]{36}$/i.test(owner)) {
-  console.error(`Usuario ${EMAIL} nao encontrado no identity local (o stack esta de pe?).`);
+  const where = TARGET === 'compose' ? 'no docker compose' : `no cluster ${KUBE_CONTEXT}/${KUBE_NAMESPACE}`;
+  console.error(`Usuario ${EMAIL} nao encontrado ${where} (o stack esta de pe?).`);
   process.exit(1);
 }
 
@@ -51,7 +96,7 @@ const counts = () => ({
   projecao: sql('expense-reporting-db', `select count(*) from projected_transactions where ${mine};`),
 });
 
-console.log(`Usuario demo: ${EMAIL} (${owner})`);
+console.log(`Usuario demo: ${EMAIL} (${owner}), ${TARGET === 'compose' ? 'docker compose' : `cluster ${KUBE_CONTEXT}`}`);
 console.log('Antes:', counts());
 if (!APPLY) {
   console.log('Nada foi apagado. Rode com --yes para apagar.');
