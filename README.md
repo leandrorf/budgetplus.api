@@ -129,8 +129,10 @@ node build/reset-demo-data.mjs --yes    # apaga (accounts, transactions com o ou
 # no budgetplus.web: npm run e2e:clean    # zera e roda a suíte do Cypress
 ```
 
-Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local via `docker exec`; o CI
-não precisa, porque sobe o stack do zero e o derruba com `down -v`.
+Só mexe no usuário demo (`DEMO_EMAIL` muda o e-mail) e só no stack local; o CI não precisa, porque sobe o stack do
+zero e o derruba com `down -v`. Com o compose no ar, usa `docker exec`; senão, o cluster local do kind (`kubectl exec`
+nos bancos; `KUBE_CONTEXT` e `KUBE_NAMESPACE` trocam o cluster). `RESET_TARGET=compose` ou `RESET_TARGET=kubernetes`
+escolhe sem detectar.
 
 ## Kubernetes local (kind)
 
@@ -178,8 +180,8 @@ bash deploy/restore.sh                         # pede confirmação; --yes não 
 bash deploy/kind/restore-rehearsal.sh          # ensaio completo no kind (APAGA os bancos do cluster local)
 ```
 
-Ainda não há monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
-começar do zero, apague e recrie o cluster.
+O reset do usuário demo (`node build/reset-demo-data.mjs --yes`, o `npm run e2e:reset` do web) funciona também no
+cluster. Ainda não há monitor.
 
 ## Produção (beta fechado)
 
