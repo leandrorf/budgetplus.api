@@ -52,6 +52,7 @@ node build/reset-demo-data.mjs --yes   # zera os dados do usuário demo
 # O mesmo stack em Kubernetes local (kind + Helm; ADR-0036), nas mesmas portas: pare o compose antes
 bash deploy/kind/up.sh                 # cria o cluster, constrói as imagens daqui e instala o chart
 bash deploy/kind/down.sh               # apaga o cluster
+bash deploy/kind/ensaio.sh             # ensaio da produção num cluster próprio (down para apagar)
 ```
 
 Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração não passam pelo MySQL; mudança em

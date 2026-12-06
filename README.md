@@ -187,6 +187,16 @@ bash deploy/kind/restore-rehearsal.sh          # ensaio completo no kind (APAGA 
 O reset do usuário demo (`node build/reset-demo-data.mjs --yes`, o `npm run e2e:reset` do web) funciona também no
 cluster.
 
+O chart também tem o modo produção (`identity.environment: Production`, TLS no Ingress, HSTS e redirecionamento para
+HTTPS, cadastro só por convite). O ensaio dele sobe num cluster kind próprio (`budgetplus-ensaio`, sem portas no host; com o de
+desenvolvimento ligado junto, o Docker precisa de memória para os dois) e confere o mesmo que o ensaio do compose, de dentro do cluster:
+
+```bash
+bash deploy/kind/ensaio.sh       # cria o cluster do ensaio, instala em modo produção e confere
+bash deploy/kind/ensaio.sh logs  # logs das peças, se falhar
+bash deploy/kind/ensaio.sh down  # apaga o cluster do ensaio
+```
+
 ## Produção (beta fechado)
 
 O servidor do beta roda o `docker-compose.prod.yml` ([ADR-0028](docs/adr/0028-producao-do-beta.md)), não o

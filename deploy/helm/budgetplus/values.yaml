@@ -38,6 +38,11 @@ imagePullPolicy: IfNotPresent
 secrets:
   serviceClientSecret: dev-service-secret-local-only-32-chars
   demoPassword: Password123!
+  # Só com identity.environment Production (obrigatórias): a chave de assinatura dos tokens (openssl genrsa 2048), o id
+  # dela e a de criptografia (openssl rand -base64 32). Em Development o provedor gera chaves temporárias.
+  authSigningKeyPem: ""
+  authSigningKeyId: ""
+  authEncryptionKey: ""
 
 # Um MySQL 8.4 por serviço (ADR-0033), em StatefulSet com volume. Com banco gerenciado, desligue (`enabled: false`) e
 # aponte `host` para ele.
@@ -70,12 +75,17 @@ backup:
 
 # Provedor de login. Development: chaves de assinatura temporárias (como no compose). O bootstrap (recurso, clientes e
 # usuário demo) vem do infra/identity/appsettings.Development.json, passado pelo up.sh com --set-file.
+# Production: o infra/identity/appsettings.Production.json (sem o usuário demo), as chaves de secrets.auth*, os
+# redirects da SPA pelo public.appUrl e o cadastro só para allowedEmails (obrigatório), como no compose de produção.
 identity:
   environment: Development
   # Mais de uma só em Production (com Keys__SigningKeyPem): em Development as chaves são de cada processo.
   replicas: 1
   bootstrapJson: ""
   allowedEmails: ""
+  # Redes de onde o provedor aceita X-Forwarded-For/-Proto (o controlador do Ingress, que termina o TLS): a rede dos
+  # pods do cluster (no kind, 10.244.0.0/16). Sem elas, atrás de um Ingress com TLS o provedor vê HTTP.
+  trustedProxyNetworks: []
 
 # Workers (ADR-0036, decisão 7). separate: true sobe o transactions e o reporting em dois Deployments da mesma imagem:
 # a API (<serviço>, com as réplicas abaixo e os workers desligados) e os workers (<serviço>-workers, uma réplica,
@@ -141,6 +151,12 @@ ingress:
   # Vazio: qualquer host (localhost no kind). Em outro ambiente, o domínio do app e o do login.
   appHost: ""
   identityHost: ""
+  # Anotações do Ingress (por exemplo, o cert-manager.io/cluster-issuer que pede o certificado).
+  annotations: {}
+  # HTTPS nos dois hosts, com o certificado neste Secret (do cert-manager ou criado à parte). Com o Traefik, o chart
+  # também redireciona HTTP para HTTPS e manda o HSTS, como o Caddy da produção.
+  tls:
+    secretName: ""
 
 # Portas no nó, só para o cluster local (deploy/kind/cluster.yaml). Vazio: Service ClusterIP, sem porta para fora.
 nodePorts:
