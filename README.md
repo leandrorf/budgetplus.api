@@ -162,7 +162,15 @@ O que o cluster tem:
   `helm upgrade budgetplus deploy/helm/budgetplus --kube-context kind-budgetplus -n budgetplus --reuse-values --set
   transactions.replicas=3 --set reporting.replicas=3 --set gateway.replicas=2`.
 
-Ainda não há backup, monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
+- **Backup:** um CronJob roda o mesmo `infra/backup/backup.sh` todo dia às 3h e grava no volume `backups` (com o
+  `erasures/` do provedor). O volume fica quando o release é removido.
+
+  ```bash
+  kubectl --context kind-budgetplus -n budgetplus create job --from=cronjob/backup backup-agora   # um backup agora
+  kubectl --context kind-budgetplus -n budgetplus logs job/backup-agora
+  ```
+
+Ainda não há restauração, monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
 começar do zero, apague e recrie o cluster.
 
 ## Produção (beta fechado)
