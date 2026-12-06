@@ -4675,6 +4675,41 @@ recomendação):**
 **Fora (candidatos a épico):** a regra definir subcategoria ou pessoa; a revisão da importação escolher subcategoria
 ou pessoa; orçamento por subcategoria ou por pessoa.
 
+## 🟢 EPIC BNK — Banco da conta  · *Done*
+**Problema:** a conta é cadastrada só com nome e escopo; não dá para saber a que banco ela pertence.
+**Objetivo (outcome):** o usuário informa, se quiser, o banco da conta, escolhido de uma lista oficial, e vê o banco
+na lista de contas.
+**Métricas de sucesso:**
+1. o banco é escolhido pela busca por código COMPE ou nome no cadastro da conta;
+2. dá para informar, trocar e tirar o banco de uma conta existente;
+3. conta sem banco continua funcionando como antes;
+4. a jornada "escolher, trocar e tirar o banco" passa no E2E.
+**Rastreabilidade:** pedido do dono do produto (2026-12-06): "seria interessante adicionar em account um cadastro de
+bancos para ser vinculado à conta".
+
+**Decisões (aceitas na [ADR-0004 do budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api/blob/main/docs/adr/0004-banco-da-conta.md), as do dono do produto pela recomendação):**
+1. Catálogo oficial e só de leitura: os participantes do STR do Banco Central com código COMPE, embutido no serviço
+   (`build/update-banks.mjs` regera a lista).
+2. Só o banco; sem agência nem número da conta.
+3. Opcional.
+
+- ✅ **BNK-1** ADR, catálogo e banco da conta no `budgetplus.account.api` 1.3.0.
+  - Aceite:
+    - `GET /banks`; `PUT` e `DELETE /accounts/{id}/bank`; o banco opcional no `POST /accounts`;
+    - código fora do catálogo dá 400; a conta devolve `bankCode` e `bankName`;
+    - coluna `accounts.bank_code` pela migration `AccountBank`.
+  - Estimativa: 3 · **Must** · Dependências: —
+- ✅ **BNK-2** Front de contas (`budgetplus.account.web` 1.1.0).
+  - Aceite: campo opcional com busca no cadastro; coluna Banco com informar, alterar e remover na linha.
+  - Estimativa: 3 · **Must** · Dependências: BNK-1
+- ✅ **BNK-3** Imagens novas nos composes e no chart, smoke e E2E.
+  - Aceite: o smoke confere o catálogo e o banco da conta pelo gateway; o E2E do `budgetplus.web` escolhe, troca e
+    tira o banco.
+  - Estimativa: 1 · **Must** · Dependências: BNK-1, BNK-2
+
+**Priorização (MoSCoW):** Must = BNK-1 a BNK-3 (7 pts).
+**Fora (candidatos a épico):** agência e número da conta; cadastro de bancos pelo usuário; logotipo do banco.
+
 ## 🟡 EPIC MSV — Cada serviço em repositório próprio  · *In Progress*
 **Problema:** os serviços vivem num repositório só, com um CI e um ciclo de versão para todos; uma mudança num
 serviço roda e publica o conjunto.

@@ -150,7 +150,7 @@ services:
 
   account:
     # ADR-0034: imagem publicada do budgetplus.account.api (repositorio proprio), versao fixada.
-    image: ghcr.io/leandrorf/budgetplus.account.api:1.2.0
+    image: ghcr.io/leandrorf/budgetplus.account.api:1.3.0
     container_name: budgetplus-account
     restart: unless-stopped
     logging: *logging
@@ -317,7 +317,7 @@ services:
   # ADR-0035: front do servico de contas (budgetplus.account.web), em https://APP_DOMAIN/conta/ (o Caddy manda /conta/*
   # para ca), com o mesmo cliente OAuth e o mesmo login da SPA principal.
   account-web:
-    image: ghcr.io/leandrorf/budgetplus.account.web:1.0.0
+    image: ghcr.io/leandrorf/budgetplus.account.web:1.1.0
     environment:
       APP_IDENTITY_AUTHORITY: https://${AUTH_DOMAIN}
       APP_CLIENT_ID: expense-tracking-spa

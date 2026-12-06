@@ -87,6 +87,19 @@ async function main() {
   const account = await accRes.json();
   ok(accRes.status === 201 && !!account.id, `POST /api/accounts criou conta (${account.id})`);
 
+  // 5a) BNK (ADR-0004 do budgetplus.account.api): catalogo de bancos e o banco da conta, pelo catch-all do gateway.
+  const banksRes = await fetch(`${GATEWAY}/api/banks`, { headers: auth });
+  const banks = banksRes.status === 200 ? await banksRes.json() : [];
+  const bankPut = await fetch(`${GATEWAY}/api/accounts/${account.id}/bank`, {
+    method: 'PUT', headers: auth, body: JSON.stringify({ bankCode: '341' }),
+  });
+  const bankBad = await fetch(`${GATEWAY}/api/accounts/${account.id}/bank`, {
+    method: 'PUT', headers: auth, body: JSON.stringify({ bankCode: '999' }),
+  });
+  const withBank = (await (await fetch(`${GATEWAY}/api/accounts`, { headers: auth })).json()).find((a) => a.id === account.id);
+  ok(banks.some((b) => b.code === '341') && bankPut.status === 200 && bankBad.status === 400 && withBank?.bankCode === '341' && !!withBank?.bankName,
+    `GET /api/banks e PUT /api/accounts/{id}/bank (${banks.length} bancos, PUT ${bankPut.status}, codigo fora ${bankBad.status}, banco ${withBank?.bankCode} ${withBank?.bankName})`);
+
   // 5b) PRF-1 (ADR-0034): perfil no servico de contas pelo catch-all do gateway; volta ao que era no fim.
   const profileBefore = await (await fetch(`${GATEWAY}/api/profile/me`, { headers: auth })).json();
   const profilePut = await fetch(`${GATEWAY}/api/profile/me`, {

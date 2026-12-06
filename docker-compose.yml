@@ -90,7 +90,7 @@ services:
 
   account:
     # ADR-0034: imagem publicada do budgetplus.account.api (repositorio proprio), versao fixada.
-    image: ghcr.io/leandrorf/budgetplus.account.api:1.2.0
+    image: ghcr.io/leandrorf/budgetplus.account.api:1.3.0
     container_name: budgetplus-account
     depends_on:
       account-db:
@@ -356,7 +356,7 @@ services:
   # manda /conta/* para ca) e com o mesmo login. Para testar uma imagem local:
   # BUDGETPLUS_ACCOUNT_WEB_IMAGE=budgetplus.account.web:local docker compose up -d account-web
   account-web:
-    image: ${BUDGETPLUS_ACCOUNT_WEB_IMAGE:-ghcr.io/leandrorf/budgetplus.account.web:1.0.0}
+    image: ${BUDGETPLUS_ACCOUNT_WEB_IMAGE:-ghcr.io/leandrorf/budgetplus.account.web:1.1.0}
     environment:
       APP_IDENTITY_AUTHORITY: ${IDENTITY_ISSUER:-http://localhost:5080}
       APP_CLIENT_ID: expense-tracking-spa
