@@ -515,6 +515,10 @@ beta continua no compose até o dono do produto decidir onde e quando o cluster 
 - **Rede:** um Deployment e um Service `ClusterIP` por peça, com os nomes do compose, então os endereços internos
   são os mesmos (`http://account:8080`...). A entrada é o Ingress, com as regras do Caddy (`/conta`, `/api`, `/` e o
   domínio do login). As APIs pegam as chaves e o token de serviço no provedor pelo endereço interno.
+- **Restrição de rede** (épico NET): NetworkPolicies negam tudo por padrão e liberam só o mapa de quem fala com
+  quem (`templates/networkpolicies.yaml`): o Ingress nas SPAs, no gateway e no login; o gateway nas APIs; cada banco
+  só para o próprio serviço, o backup e a restauração; para fora do cluster, só os índices do Banco Central, o SMTP,
+  o banco gerenciado e o heartbeat do monitor. A proteção não depende mais só dos tokens.
 - **Várias réplicas:**
   - as migrations rodam num Job por revisão (o modo "só migrar" das quatro APIs com banco), e as réplicas esperam
     por ele;

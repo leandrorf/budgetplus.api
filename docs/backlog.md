@@ -4803,7 +4803,7 @@ microsserviços possível e executável em Kubernetes.
     migração, o `docker-compose.prod.yml` e o Caddy saem num PR próprio (decisão 10).
   - Estimativa: a fazer depois da decisão · **Could** · Dependências: K8S-7, decisão do dono do produto
 
-## 🔵 EPIC NET — Restrição de rede no cluster (NetworkPolicy)  · *To Do*
+## 🟡 EPIC NET — Restrição de rede no cluster (NetworkPolicy)  · *In Progress*
 **Problema:** o chart não tem NetworkPolicy. Dentro do cluster qualquer pod alcança qualquer Service: o `web` chega
 no `account:8080`, uma API chega no banco de outra, e qualquer pod sai para a internet. A proteção entre os serviços
 depende só dos tokens e dos escopos; um pod comprometido enxerga o cluster todo.
@@ -4835,28 +4835,38 @@ implementada.
 | todos | DNS do cluster |
 | fora do cluster (só no kind) | os NodePorts: `identity`, `gateway`, `mailpit`, `jaeger`, `prometheus` |
 
-- 🔵 **NET-1** Rever a decisão 8 do ADR-0036 com o mapa completo.
+- ✅ **NET-1** Rever a decisão 8 do ADR-0036 com o mapa completo.
   - Aceite: a decisão lista as peças que faltavam (monitor, backup e restauração, Jobs de migração, workers,
     Prometheus e Jaeger, SMTP, saída para o Banco Central, DNS e os NodePorts do kind) e diz como o chart
     identifica o Ingress (namespace do controlador, por valor) e a saída para a internet (egress por porta 443,
     já que NetworkPolicy não filtra por nome).
   - Estimativa: 1 · **Must** · Dependências: —
-- 🔵 **NET-2** NetworkPolicies no chart.
+- ✅ **NET-2** NetworkPolicies no chart.
   - Aceite:
     - uma policy que nega entrada e saída no namespace e uma por peça, pelos rótulos `app.kubernetes.io/name`;
     - `networkPolicies.enabled` (ligado por padrão) e o namespace do Ingress por valor;
     - o render no CI (job `chart do kubernetes`) confere que toda peça do chart tem policy.
+  - Entregue: `templates/networkpolicies.yaml` monta as policies de uma lista de conexões (cada uma vira a saída de
+    quem chama e a entrada de quem atende); a `budgetplus-padrao` nega tudo e só deixa sair para o DNS e o
+    `otel-collector`; `build/check-network-policies.mjs` no CI, nos renders de desenvolvimento e de produção. Os
+    NodePorts do kind recebem só de fora da rede dos pods (com `0.0.0.0/0`, o kindnet deixaria qualquer pod entrar).
   - Estimativa: 5 · **Must** · Dependências: NET-1
-- 🔵 **NET-3** O cluster local aplica as policies.
+- ✅ **NET-3** O cluster local aplica as policies.
   - Aceite: confirmar que a rede do kind usada pelo `deploy/kind/up.sh` e pelo `ensaio.sh` aplica NetworkPolicy; se
     não aplicar, trocar a rede do cluster local por uma que aplique (por exemplo Calico), com a versão fixada como a
     do Traefik.
+  - Entregue: o kindnet do kind 0.33 aplica entrada e saída (conferido num cluster descartável); não precisou trocar
+    a rede. Limitação vista: nos primeiros segundos de um pod novo, a saída dele ainda não é filtrada (registrada no
+    ADR-0036).
   - Estimativa: 2 · **Must** · Dependências: —
-- 🔵 **NET-4** Ensaio com teste negativo.
+- ✅ **NET-4** Ensaio com teste negativo.
   - Aceite: o `deploy/kind/ensaio.sh` confere que o bloqueio funciona (um pod do `web` não chega no `account:8080`,
     o `account` não chega no `transactions-db`, um pod qualquer não sai para a internet) e que o smoke test pelo
     Ingress continua passando; o `restore-rehearsal.sh` e o monitor (derrubando o `reporting`) passam com as
     policies ligadas.
+  - Entregue: o `ensaio.sh` abre conexões de pods descartáveis com o rótulo de uma peça (dois casos que passam, quatro
+    que são barrados). Com as policies, no cluster de desenvolvimento: smoke test 69/69, Cypress 67/67, o
+    `restore-rehearsal.sh`, o monitor avisando com o `reporting` fora e os índices buscados no Banco Central.
   - Estimativa: 3 · **Must** · Dependências: NET-2, NET-3
 - 🔵 **NET-5** Policies no cluster de produção.
   - Aceite: a rede do cluster escolhido no K8S-8 aplica NetworkPolicy; a saída para o SMTP real e para o

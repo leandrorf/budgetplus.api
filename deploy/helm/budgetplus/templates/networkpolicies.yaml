@@ -1,0 +1,173 @@
+{{/*
+ADR-0036, decisão 8 (épico NET): rede negada por padrão e liberada só entre quem conversa.
+
+A lista $edges abaixo é o mapa de quem fala com quem. Cada conexão vira as duas pontas: a saída (egress) na policy de
+quem chama e a entrada (ingress) na policy de quem atende, então não dá para liberar só um lado. As portas são as dos
+containers (a NetworkPolicy vê o pod, não o Service).
+
+Conexão: dict com
+- origem: "from" (lista de peças, pelo rótulo app.kubernetes.io/name), "fromNamespace" (o controlador do Ingress) ou
+  "fromAnywhere" (os NodePorts do kind: o tráfego chega de fora, pelo nó; a mesma faixa de networkPolicies.external,
+  que tira a rede dos pods: sem ela, o kindnet deixaria qualquer pod entrar pela regra do NodePort);
+- destino: "to" (uma peça) ou "toExternal" (fora do cluster: networkPolicies.external);
+- "ports": as portas TCP.
+
+A policy "budgetplus-padrao" vale para todo pod do namespace (inclusive os criados pelo deploy/restore.sh e pelo
+ensaio): nega a entrada e libera a saída só para o DNS do cluster e para o otel-collector. As demais somam a ela.
+*/}}
+{{- if .Values.networkPolicies.enabled }}
+{{- $np := .Values.networkPolicies }}
+{{- $tx := list "transactions" }}
+{{- $rp := list "reporting" }}
+{{- if .Values.workers.separate }}
+{{- $tx = append $tx "transactions-workers" }}
+{{- $rp = append $rp "reporting-workers" }}
+{{- end }}
+{{- $apis := concat (list "gateway" "account") $tx $rp }}
+{{- $restore := list "backup" "backup-restore" "restore-erase" }}
+{{- $edges := list }}
+
+{{- /* Entrada pelo Ingress: as SPAs, o gateway e o login. */}}
+{{- range $to := list "web" "account-web" }}
+{{- $edges = append $edges (dict "fromNamespace" $np.ingressNamespace "to" $to "ports" (list 80)) }}
+{{- end }}
+{{- range $to := list "gateway" "identity" }}
+{{- $edges = append $edges (dict "fromNamespace" $np.ingressNamespace "to" $to "ports" (list 8080)) }}
+{{- end }}
+
+{{- /* Portas no nó, só no cluster local (nodePorts vazios: nenhuma). */}}
+{{- $nodePortTargets := dict "identity" 8080 "gateway" 8080 "mailpit" 8025 "jaeger" 16686 "prometheus" 9090 }}
+{{- range $name, $port := $nodePortTargets }}
+{{- if index $.Values.nodePorts $name }}
+{{- $edges = append $edges (dict "fromAnywhere" true "to" $name "ports" (list $port)) }}
+{{- end }}
+{{- end }}
+
+{{- /* Entre as APIs. */}}
+{{- range $to := list "account" "transactions" "reporting" }}
+{{- $edges = append $edges (dict "from" (list "gateway") "to" $to "ports" (list 8080)) }}
+{{- end }}
+{{- $edges = append $edges (dict "from" (concat $tx $rp) "to" "account" "ports" (list 8080)) }}
+{{- $edges = append $edges (dict "from" $rp "to" "transactions" "ports" (list 8080)) }}
+{{- /* Chaves do token do usuário e token de serviço no provedor. */}}
+{{- $edges = append $edges (dict "from" (concat $apis (list "restore-erase")) "to" "identity" "ports" (list 8080)) }}
+
+{{- /* Cada banco: o serviço dele (API, workers e Job de migração), o backup e a restauração. */}}
+{{- $dbUsers := dict "identity" (list "identity" "identity-migrate") "account" (list "account" "account-migrate") "transactions" (concat $tx (list "transactions-migrate")) "reporting" (concat $rp (list "reporting-migrate")) }}
+{{- range $key, $users := $dbUsers }}
+{{- $db := index $.Values.databases $key }}
+{{- if $db.enabled }}
+{{- $edges = append $edges (dict "from" (concat $users $restore) "to" $db.host "ports" (list 3306)) }}
+{{- else }}
+{{- $edges = append $edges (dict "from" (concat $users $restore) "toExternal" true "ports" (list 3306)) }}
+{{- end }}
+{{- end }}
+
+{{- /* E-mail: o provedor (convites, códigos), o reporting (lembretes e avisos) e o monitor. */}}
+{{- $mailers := concat (list "identity" "monitor") $rp }}
+{{- if .Values.smtp.mailpit }}
+{{- $edges = append $edges (dict "from" $mailers "to" "mailpit" "ports" (list 1025)) }}
+{{- else if .Values.smtp.host }}
+{{- $edges = append $edges (dict "from" $mailers "toExternal" true "ports" (list (int .Values.smtp.port))) }}
+{{- end }}
+
+{{- /* Monitor: a saúde de cada peça pelo Service e, se houver, o heartbeat e as URLs extras. */}}
+{{- if .Values.monitor.enabled }}
+{{- range $to := list "web" "account-web" }}
+{{- $edges = append $edges (dict "from" (list "monitor") "to" $to "ports" (list 80)) }}
+{{- end }}
+{{- range $to := list "identity" "gateway" "account" "transactions" "reporting" }}
+{{- $edges = append $edges (dict "from" (list "monitor") "to" $to "ports" (list 8080)) }}
+{{- end }}
+{{- if or .Values.monitor.heartbeatUrl .Values.monitor.extraChecks }}
+{{- $edges = append $edges (dict "from" (list "monitor") "toExternal" true "ports" (list 80 443)) }}
+{{- end }}
+{{- end }}
+
+{{- /* Índices do Banco Central (api.bcb.gov.br), em quem roda os workers do transactions. */}}
+{{- if .Values.transactions.indexesFetchEnabled }}
+{{- $edges = append $edges (dict "from" (list (ternary "transactions-workers" "transactions" .Values.workers.separate)) "toExternal" true "ports" (list 443)) }}
+{{- end }}
+
+{{- /* Observabilidade: os traces vão ao Jaeger e o Prometheus lê as métricas do collector. */}}
+{{- if .Values.observability.enabled }}
+{{- $edges = append $edges (dict "from" (list "otel-collector") "to" "jaeger" "ports" (list 4317)) }}
+{{- $edges = append $edges (dict "from" (list "prometheus") "to" "otel-collector" "ports" (list 8889)) }}
+{{- end }}
+
+{{- /* As peças com policy própria: as do mapa e as que só falam com o padrão (DNS e telemetria). */}}
+{{- $pieces := list "web" "account-web" "gateway" "account" "identity" "identity-migrate" "account-migrate" "transactions-migrate" "reporting-migrate" "backup" "backup-restore" "restore-erase" "monitor" "otel-collector" "jaeger" "prometheus" "mailpit" }}
+{{- $pieces = concat $pieces $tx $rp }}
+{{- range $key, $db := .Values.databases }}
+{{- if $db.enabled }}{{ $pieces = append $pieces $db.host }}{{ end }}
+{{- end }}
+{{- $external := dict "cidr" $np.external.cidr }}
+{{- if $np.external.except }}{{ $_ := set $external "except" $np.external.except }}{{ end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: budgetplus-padrao
+  labels: {{- include "budgetplus.labels" "budgetplus-padrao" | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.dns.namespace }} } }
+          podSelector:
+            matchLabels: {{- toYaml $np.dns.podLabels | nindent 14 }}
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    {{- if .Values.observability.enabled }}
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: otel-collector } }
+      ports:
+        - { protocol: TCP, port: 4317 }
+        - { protocol: TCP, port: 4318 }
+    {{- end }}
+{{- range $piece := uniq $pieces }}
+{{- $ingress := list }}
+{{- $egress := list }}
+{{- range $edge := $edges }}
+{{- $ports := list }}
+{{- range $edge.ports }}{{ $ports = append $ports (dict "protocol" "TCP" "port" .) }}{{ end }}
+{{- if eq (default "" $edge.to) $piece }}
+{{- $peer := dict }}
+{{- if $edge.from }}
+{{- $peer = dict "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/name" "operator" "In" "values" (uniq $edge.from)))) }}
+{{- else if $edge.fromNamespace }}
+{{- $peer = dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $edge.fromNamespace)) }}
+{{- else }}
+{{- $peer = dict "ipBlock" $external }}
+{{- end }}
+{{- $ingress = append $ingress (dict "from" (list $peer) "ports" $ports) }}
+{{- end }}
+{{- if has $piece (default list $edge.from) }}
+{{- $peer := dict }}
+{{- if $edge.toExternal }}
+{{- $peer = dict "ipBlock" $external }}
+{{- else }}
+{{- $peer = dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" $edge.to)) }}
+{{- end }}
+{{- $egress = append $egress (dict "to" (list $peer) "ports" $ports) }}
+{{- end }}
+{{- end }}
+{{- if $piece | eq "otel-collector" }}
+{{- /* Telemetria de todo pod do namespace (a saída está na budgetplus-padrao). */}}
+{{- $ingress = append $ingress (dict "from" (list (dict "podSelector" (dict))) "ports" (list (dict "protocol" "TCP" "port" 4317) (dict "protocol" "TCP" "port" 4318))) }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $piece }}
+  labels: {{- include "budgetplus.labels" $piece | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: {{ $piece }} }
+  policyTypes: [Ingress, Egress]
+  ingress: {{- if $ingress }}{{ toYaml $ingress | nindent 4 }}{{ else }} []{{ end }}
+  egress: {{- if $egress }}{{ toYaml $egress | nindent 4 }}{{ else }} []{{ end }}
+{{- end }}
+{{- end }}

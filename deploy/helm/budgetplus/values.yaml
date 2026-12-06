@@ -158,6 +158,24 @@ ingress:
   tls:
     secretName: ""
 
+# Restrição de rede (ADR-0036, decisão 8; épico NET): NetworkPolicies que negam tudo por padrão e liberam só quem
+# conversa (o mapa está em templates/networkpolicies.yaml). Precisa de uma rede de cluster que aplique NetworkPolicy:
+# a do kind (kindnet) aplica (conferido no kind 0.33); nos gerenciados, confira (Calico, Cilium ou a do provedor).
+networkPolicies:
+  enabled: true
+  # Namespace do controlador do Ingress (o Traefik do deploy/kind/up.sh), o único que entra nas SPAs, no gateway e no login.
+  ingressNamespace: traefik
+  # O DNS do cluster, a única saída liberada para todo pod (com o otel-collector).
+  dns:
+    namespace: kube-system
+    podLabels: { k8s-app: kube-dns }
+  # "Fora do cluster" para as saídas externas (índices do Banco Central, SMTP de verdade, banco gerenciado, heartbeat do
+  # monitor). NetworkPolicy não filtra por domínio, só por faixa e porta; o except tira a rede dos pods e a dos Services
+  # (as do kind; num cluster gerenciado, as dele).
+  external:
+    cidr: 0.0.0.0/0
+    except: [10.244.0.0/16, 10.96.0.0/12]
+
 # Portas no nó, só para o cluster local (deploy/kind/cluster.yaml). Vazio: Service ClusterIP, sem porta para fora.
 nodePorts:
   identity: 30080
