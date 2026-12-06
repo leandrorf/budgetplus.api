@@ -202,6 +202,23 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   O ensaio (`deploy/kind/restore-rehearsal.sh`, só no kind) é o do `ci-restore-test.sh`. Ele cria dados e uma pessoa
   que exclui a conta depois do backup, apaga os bancos, restaura e confere as contagens, a ausência da pessoa e o
   smoke test.
+- **Modo produção** (`identity.environment: Production`), com o que o compose de produção (ADR-0028) configura:
+  - **Provedor:** chaves fixas (`secrets.authSigningKeyPem`, `authSigningKeyId`, `authEncryptionKey`), bootstrap do
+    `infra/identity/appsettings.Production.json` (sem o usuário demo), redirects da SPA pelo `public.appUrl` e
+    cadastro só por convite (`identity.allowedEmails`). Sem as chaves ou sem os convites, a renderização falha.
+  - **HTTPS:** o TLS termina no Ingress (`ingress.tls.secretName`, do cert-manager no cluster de verdade). Com o
+    Traefik, dois Middlewares fazem o que o Caddy faz: HTTP redireciona para HTTPS e as respostas levam o HSTS.
+  - **Provedor atrás do Ingress:** as APIs chamam o provedor pelo endereço interno, em HTTP (decisão 3). Por isso
+    `Server__RequireHttps` fica `false` no cluster. O navegador continua só em HTTPS, e o provedor vê o HTTPS pelo
+    `X-Forwarded-Proto` do Ingress, aceito só das redes de `identity.trustedProxyNetworks` (a dos pods): cookies
+    `Secure` e endpoints em `https` no discovery.
+
+  O ensaio (`deploy/kind/ensaio.sh`) é o do `infra/ensaio`: sobe o chart em modo produção num cluster kind próprio,
+  com domínios e certificado de teste, e confere de dentro do cluster:
+  - o redirecionamento para HTTPS, o issuer e os endpoints em `https`, o HSTS, a CSP e o `X-Frame-Options`;
+  - o cadastro fora dos convites recusado;
+  - nada exposto fora do Ingress, que só tem 80 e 443;
+  - o smoke test completo pelo Ingress.
 - **Monitor (decisão 9)** com o mesmo `infra/monitor/monitor.sh` do compose de produção (passado com
   `--set-file monitor.script=...`), num Deployment de uma réplica, estratégia `Recreate` (duas mandariam os avisos em
   dobro):
@@ -226,8 +243,8 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
   atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
   ou quando as trocas de versão sem parada importarem.
-- O ensaio da produção (`infra/ensaio`) precisa de uma versão para o cluster. O backup e a restauração já têm a
-  deles.
+- O backup, a restauração e o ensaio da produção têm versões para o cluster. O que falta para a produção de verdade
+  depende de onde o cluster vai rodar (abaixo): o cert-manager, o cofre de segredos e o banco gerenciado.
 
 ## Em aberto (para o dono do produto)
 

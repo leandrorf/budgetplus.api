@@ -2,15 +2,58 @@
 ADR-0036, decisão 2: a entrada do app, com as regras do Caddy da produção (infra/caddy/Caddyfile) e do edge do
 desenvolvimento: /conta -> account-web, /api -> gateway, o resto -> web. O login fica no host próprio, quando houver
 (no kind, o provedor sai pela porta 5080 do host, como no compose).
+
+Com ingress.tls.secretName, os dois hosts respondem em HTTPS com o certificado desse Secret. No Traefik, dois
+Middlewares fazem o que o Caddy da produção faz: HTTP redireciona para HTTPS e as respostas levam o HSTS (um ano, sem
+includeSubDomains). Os demais cabeçalhos de segurança vêm de quem responde (o nginx das SPAs e o provedor).
 */}}
 {{- if .Values.ingress.enabled }}
+{{- $tls := .Values.ingress.tls.secretName }}
+{{- $traefikTls := and $tls (eq .Values.ingress.className "traefik") }}
+{{- if $traefikTls }}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+  labels: {{- include "budgetplus.labels" "ingress" | nindent 4 }}
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: hsts
+  labels: {{- include "budgetplus.labels" "ingress" | nindent 4 }}
+spec:
+  headers:
+    stsSeconds: 31536000
+---
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: budgetplus
   labels: {{- include "budgetplus.labels" "ingress" | nindent 4 }}
+  {{- $annotations := .Values.ingress.annotations | default dict }}
+  {{- if $traefikTls }}
+  {{- $middlewares := printf "%s-https-redirect@kubernetescrd,%s-hsts@kubernetescrd" .Release.Namespace .Release.Namespace }}
+  {{- $annotations = merge (dict "traefik.ingress.kubernetes.io/router.middlewares" $middlewares) $annotations }}
+  {{- end }}
+  {{- with $annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
+  {{- if $tls }}
+  tls:
+    - secretName: {{ $tls }}
+      {{- $hosts := compact (list .Values.ingress.appHost .Values.ingress.identityHost) }}
+      {{- if $hosts }}
+      hosts: {{- toYaml $hosts | nindent 8 }}
+      {{- end }}
+  {{- end }}
   rules:
     - {{- with .Values.ingress.appHost }}
       host: {{ . }}

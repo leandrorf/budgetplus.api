@@ -4,7 +4,8 @@ name: Ensaio da producao
 # primeira instalacao no servidor (login em HTTPS pelo Caddy, token de servico pelo AUTH_DOMAIN, HTTPS visto pelo
 # provedor, cabecalhos, portas expostas), mais o smoke test completo. So sob demanda (Actions > Ensaio da producao >
 # Run workflow), como o E2E e o Backup: rode antes do merge de mudanca no compose de producao, no Caddyfile ou no
-# bootstrap do provedor.
+# bootstrap do provedor. O job "kubernetes" faz o mesmo com o chart em modo producao num cluster kind (ADR-0036,
+# deploy/kind/ensaio.sh): rode antes do merge de mudanca no chart que afete a producao.
 on:
   workflow_dispatch:
 
@@ -39,3 +40,26 @@ jobs:
       - name: Derrubar
         if: always()
         run: bash infra/ensaio/ensaio.sh down
+
+  kubernetes:
+    name: Ensaio da producao (Kubernetes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      # O kind e o kubectl ja vem na imagem do runner.
+      - name: Subir o chart em modo producao e conferir
+        run: bash deploy/kind/ensaio.sh
+
+      - name: Logs (em falha)
+        if: failure()
+        run: bash deploy/kind/ensaio.sh logs
+
+      - name: Derrubar
+        if: always()
+        run: bash deploy/kind/ensaio.sh down

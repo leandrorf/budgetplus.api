@@ -142,3 +142,9 @@ jobs:
                  --set-file monitor.script=infra/monitor/monitor.sh)
           helm lint --strict deploy/helm/budgetplus "${files[@]}"
           helm template budgetplus deploy/helm/budgetplus "${files[@]}" > /dev/null
+
+      # O modo producao (ADR-0036): o bootstrap de producao, chaves, convites e TLS no Ingress. O ensaio completo (o
+      # deploy/kind/ensaio.sh) roda sob demanda no workflow "Ensaio da producao".
+      - name: Render do chart em modo producao
+        run: |
+          helm template budgetplus deploy/helm/budgetplus             --set-file identity.bootstrapJson=infra/identity/appsettings.Production.json             --set-file observability.otelCollectorConfig=infra/observability/otel-collector.yaml             --set-file observability.prometheusConfig=infra/observability/prometheus.yml             --set-file backup.script=infra/backup/backup.sh             --set-file monitor.script=infra/monitor/monitor.sh             --set identity.environment=Production --set identity.allowedEmails=testador@budgetplus.test             --set secrets.authSigningKeyPem=chave --set secrets.authEncryptionKey=chave             --set public.appUrl=https://app.budgetplus.test --set public.identityUrl=https://auth.budgetplus.test             --set ingress.appHost=app.budgetplus.test --set ingress.identityHost=auth.budgetplus.test             --set ingress.tls.secretName=budgetplus-tls > /dev/null
