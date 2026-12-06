@@ -19,12 +19,15 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
   value: http://account:8080
 - name: TimeZone
   value: %s
+` }}
+{{- $transactionsWorkers := `
 - name: Indexes__Fetch__Enabled
   value: %s
 - name: Indexes__Fetch__BaseUrl
   value: https://api.bcb.gov.br/
 ` }}
-{{ include "budgetplus.api" (dict "root" . "name" "transactions" "image" .Values.images.transactions "db" "transactions" "migrate" true "env" (printf "%s%s" (printf $transactions (.Values.timeZone | quote) (.Values.transactions.indexesFetchEnabled | toString | quote)) (include "budgetplus.serviceAuthEnv" .))) }}
+{{- $transactionsWorkerKeys := list "Events__LegacyScopeBackfill__Enabled" "Imports__Cleanup__Enabled" "Indexes__Fetch__Enabled" }}
+{{ include "budgetplus.api" (dict "root" . "name" "transactions" "image" .Values.images.transactions "db" "transactions" "migrate" true "replicas" .Values.transactions.replicas "workerKeys" $transactionsWorkerKeys "workerEnv" (printf $transactionsWorkers (.Values.transactions.indexesFetchEnabled | toString | quote)) "env" (printf "%s%s" (printf $transactions (.Values.timeZone | quote)) (include "budgetplus.serviceAuthEnv" .))) }}
 ---
 {{- $reporting := `
 - name: ConnectionStrings__ReportingDb
@@ -46,6 +49,8 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
   value: %s
 - name: Smtp__From
   value: avisos@expense.local
+` }}
+{{- $reportingWorkers := `
 - name: Reminders__Digest__IntervalSeconds
   value: %s
 - name: Reminders__Digest__FirstDelaySeconds
@@ -56,8 +61,11 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
   value: %s
 ` }}
 {{- $r := .Values.reporting }}
-{{- $reportingEnv := printf $reporting (.Values.timeZone | quote) (printf "%s/" (trimSuffix "/" .Values.public.appUrl) | quote) (.Values.smtp.host | quote) (.Values.smtp.port | toString | quote) ($r.digestIntervalSeconds | toString | quote) ($r.digestFirstDelaySeconds | toString | quote) ($r.budgetAlertIntervalSeconds | toString | quote) ($r.budgetAlertFirstDelaySeconds | toString | quote) }}
-{{ include "budgetplus.api" (dict "root" . "name" "reporting" "image" .Values.images.reporting "db" "reporting" "migrate" true "env" (printf "%s%s" $reportingEnv (include "budgetplus.serviceAuthEnv" .))) }}
+{{- $reportingEnv := printf $reporting (.Values.timeZone | quote) (printf "%s/" (trimSuffix "/" .Values.public.appUrl) | quote) (.Values.smtp.host | quote) (.Values.smtp.port | toString | quote) }}
+{{- $reportingWorkersEnv := printf $reportingWorkers ($r.digestIntervalSeconds | toString | quote) ($r.digestFirstDelaySeconds | toString | quote) ($r.budgetAlertIntervalSeconds | toString | quote) ($r.budgetAlertFirstDelaySeconds | toString | quote) }}
+{{- /* Projection__Enabled desliga a projeção e, no Program.cs, também os dois jobs de e-mail; as chaves deles vão junto. */}}
+{{- $reportingWorkerKeys := list "Projection__Enabled" "Reminders__Digest__Enabled" "Reminders__BudgetAlerts__Enabled" }}
+{{ include "budgetplus.api" (dict "root" . "name" "reporting" "image" .Values.images.reporting "db" "reporting" "migrate" true "replicas" .Values.reporting.replicas "workerKeys" $reportingWorkerKeys "workerEnv" $reportingWorkersEnv "env" (printf "%s%s" $reportingEnv (include "budgetplus.serviceAuthEnv" .))) }}
 ---
 {{- $gateway := `
 - name: ReverseProxy__Clusters__accounts__Destinations__accounts-1__Address
@@ -67,4 +75,4 @@ ADR-0036, decisão 1: uma API por Deployment, com um Service do mesmo nome do co
 - name: ReverseProxy__Clusters__reporting__Destinations__reporting-1__Address
   value: http://reporting:8080/
 ` }}
-{{ include "budgetplus.api" (dict "root" . "name" "gateway" "image" .Values.images.gateway "db" "" "nodePort" .Values.nodePorts.gateway "env" $gateway) }}
+{{ include "budgetplus.api" (dict "root" . "name" "gateway" "image" .Values.images.gateway "db" "" "replicas" .Values.gateway.replicas "nodePort" .Values.nodePorts.gateway "env" $gateway) }}
