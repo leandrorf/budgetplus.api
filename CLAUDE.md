@@ -82,7 +82,9 @@ que o 8.4 recusa: se os serviços não conectarem ao banco, recrie os volumes (`
   produto ser validado. Mudança que afeta o stack (compose, Dockerfile, bootstrap do provedor) pede um dos dois, ou
   o smoke test local, antes do merge.
 - **Subir a versão do web, do provedor, do serviço de contas ou do front dele** é um PR que troca a tag nos dois composes
-  (`docker-compose.yml` e `docker-compose.prod.yml`); o Dependabot costuma abrir sozinho.
+  (`docker-compose.yml` e `docker-compose.prod.yml`) e no chart (`deploy/helm/budgetplus/values.yaml`); o Dependabot
+  costuma abrir sozinho, mas só troca os composes: rode `node build/check-chart-images.mjs --fix` e faça commit no PR
+  dele. O job `chart do kubernetes` do CI recusa o chart fora de passo.
 
 ## Windows (Git Bash)
 
