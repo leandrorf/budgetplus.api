@@ -4710,6 +4710,64 @@ mais microservices possível. Vamos começar por hora com o módulo de account d
     - jornadas do Cypress passam pelos dois apps, com uma spec do login compartilhado.
   - Estimativa: 8 · **Must** · Dependências: MSV-3
 
+## 🟡 EPIC K8S — Execução em Kubernetes  · *In Progress*
+**Problema:** o stack só roda num servidor com Docker Compose: um serviço não escala sozinho, uma troca de versão
+para o serviço e uma API não pode ter mais de uma réplica (migrations ao subir, workers que rodariam em dobro).
+**Objetivo (outcome):** o mesmo conjunto roda num cluster Kubernetes, com várias réplicas por API, sem mudar as
+imagens, e com o backup, a restauração, o monitor e o ensaio da produção que o compose já tem.
+→ [ADR-0036](adr/0036-execucao-em-kubernetes.md) (Proposto).
+**Rastreabilidade:** pedido do dono do produto (2026-12-05), junto com o épico MSV: deixar o projeto o mais
+microsserviços possível e executável em Kubernetes.
+
+- ✅ **K8S-1** Decisão e ambiente local: ADR-0036 (#42); chart Helm em `deploy/helm/budgetplus` e cluster kind em
+  `deploy/kind` (#43).
+  - Aceite: cada peça do compose vira um Deployment com um Service do mesmo nome, bancos em StatefulSet, entrada
+    pelo Ingress (`/conta`, `/api`, `/`), segredos num Secret; o kind usa as mesmas portas do compose, então o smoke
+    test e o Cypress rodam sem mudança; CI faz o lint e o render do chart.
+  - Estimativa: 5 · **Must** · Dependências: —
+- ✅ **K8S-2** Modo "só migrar" nas quatro APIs com banco (decisão 6): `transactions` e `reporting` (#44),
+  `budgetplus.account.api` 1.2.0 (#46, ADR-0003 de lá) e `lrf.auth.api` 1.7.0, com o bootstrap (#47).
+  - Aceite: `migrate` aplica as migrations e sai; `wait-migrations` espera o banco ficar sem migration pendente;
+    `Database:MigrateOnStartup=false` não migra ao subir. No chart, um Job por revisão (`<serviço>-migrate-<n>`,
+    apagado um dia depois de terminar) e as réplicas esperam por ele.
+  - Estimativa: 5 · **Must** · Dependências: K8S-1
+- ✅ **K8S-3** Workers separados da API (decisão 7, #45).
+  - Aceite: com `workers.separate`, o `transactions` e o `reporting` sobem como API (réplicas à vontade, workers
+    desligados) e `<serviço>-workers` (uma réplica, `Recreate`); o chart recusa mais de uma réplica sem a separação
+    ou sem o Job de migrations; o provedor só passa de uma réplica em Production.
+  - Estimativa: 3 · **Must** · Dependências: K8S-2
+- ✅ **K8S-4** Dados no cluster: backup num CronJob (#48), restauração (#50) e reset do usuário demo (#51).
+  - Aceite: o mesmo `infra/backup/backup.sh` às 3h no volume `backups`, que sobrevive ao `helm uninstall` e guarda o
+    registro das exclusões do provedor (ADR-0031); `deploy/restore.sh` para as APIs, troca os bancos e reaplica as
+    exclusões; `deploy/kind/restore-rehearsal.sh` confere as contagens, a pessoa excluída e o smoke test;
+    `build/reset-demo-data.mjs` acha sozinho o compose ou o cluster.
+  - Estimativa: 5 · **Must** · Dependências: K8S-1
+- ✅ **K8S-5** Imagens do chart iguais às dos composes (#49).
+  - Aceite: `build/check-chart-images.mjs` no CI recusa o chart fora de passo (o Dependabot só troca os composes) e
+    os composes que discordam entre si; `--fix` copia a versão para o chart.
+  - Estimativa: 1 · **Should** · Dependências: K8S-1
+- ✅ **K8S-6** Monitor do servidor no cluster (decisão 9, revista em 2026-12-06; #52).
+  - Decisão do dono do produto (2026-12-06): o mesmo `infra/monitor/monitor.sh` num Deployment, em vez do
+    Alertmanager, que pediria três ou quatro peças a mais só para a saúde, o disco e o backup.
+  - Aceite: saúde pelos Services (e `monitor.extraChecks` para os endereços públicos), disco e idade do backup pelo
+    volume `backups`; avisos pelo SMTP do chart, no Mailpit no kind; testado derrubando o `reporting`.
+  - Estimativa: 2 · **Should** · Dependências: K8S-4
+- ✅ **K8S-7** Modo produção no chart e ensaio da produção no cluster (#53).
+  - Aceite: `identity.environment: Production` com chaves fixas, bootstrap sem o demo, redirects pelo domínio e
+    cadastro só por convite (a renderização falha sem as chaves ou os convites); TLS no Ingress com redirecionamento
+    para HTTPS e HSTS; o provedor com `RequireHttps=false` (as APIs o chamam por HTTP interno) e o HTTPS visto pelo
+    `X-Forwarded-Proto` da rede dos pods. `deploy/kind/ensaio.sh` confere, num cluster próprio, o mesmo que o
+    `infra/ensaio` e o smoke test pelo Ingress; job sob demanda no workflow "Ensaio da producao".
+  - Estimativa: 5 · **Must** · Dependências: K8S-2, K8S-4
+- 🔵 **K8S-8** Produção no cluster de verdade.
+  - Espera as duas decisões em aberto do ADR-0036: **onde roda o cluster** (gerenciado, como AKS, EKS, GKE ou
+    DigitalOcean, ou um k3s próprio) e **quando migrar** (já, ou quando o beta pedir escala).
+  - Aceite (a refinar depois da decisão): certificado pelo cert-manager com Let's Encrypt; segredos de um cofre
+    (External Secrets), não do `values.yaml`; banco gerenciado com o backup do provedor de nuvem, ou volume
+    `ReadWriteMany` para o backup do chart com mais de um nó; o ensaio passa no cluster escolhido; depois da
+    migração, o `docker-compose.prod.yml` e o Caddy saem num PR próprio (decisão 10).
+  - Estimativa: a fazer depois da decisão · **Could** · Dependências: K8S-7, decisão do dono do produto
+
 ## 🔵 Dívida técnica
 
 Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.
