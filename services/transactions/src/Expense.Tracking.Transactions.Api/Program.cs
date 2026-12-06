@@ -8,6 +8,9 @@ using Microsoft.EntityFrameworkCore;
 
 // BETA-6 (ADR-0031): "erase <id>" apaga os dados de uma pessoa e termina, sem subir o servidor nem os workers.
 var eraseOwnerId = EraseCommand.Parse(ref args);
+// ADR-0036 (decisao 6): "migrate" e "wait-migrations" cuidam do banco e terminam, tambem sem servidor nem workers.
+var migrateMode = MigrateCommand.Parse(ref args);
+var runsServer = eraseOwnerId is null && migrateMode == MigrateCommand.Mode.None;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddStructuredLogging();
@@ -21,17 +24,17 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 
 builder.Services.AddTransactionsInfrastructure(builder.Configuration);
 // EVT-4: completa o escopo PF/PJ dos eventos de lancamentos anteriores ao outbox.
-if (eraseOwnerId is null && builder.Configuration.GetValue(DependencyInjection.LegacyScopeBackfillEnabledKey, true))
+if (runsServer && builder.Configuration.GetValue(DependencyInjection.LegacyScopeBackfillEnabledKey, true))
 {
     builder.Services.AddHostedService<AccountScopeBackfillWorker>();
 }
 // IMP-4: apaga lotes de importacao pendentes vencidos (ADR-0004, decisao 2).
-if (eraseOwnerId is null && builder.Configuration.GetValue(ImportBatchCleanupWorker.EnabledKey, true))
+if (runsServer && builder.Configuration.GetValue(ImportBatchCleanupWorker.EnabledKey, true))
 {
     builder.Services.AddHostedService<ImportBatchCleanupWorker>();
 }
 // RJT-6: indices oficiais do Banco Central; padrao desligado (unica saida do sistema para a internet).
-if (eraseOwnerId is null && builder.Configuration.GetValue(IndexFetchWorker.EnabledKey, false))
+if (runsServer && builder.Configuration.GetValue(IndexFetchWorker.EnabledKey, false))
 {
     builder.Services.AddHostedService<IndexFetchWorker>();
 }
@@ -51,6 +54,20 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+switch (migrateMode)
+{
+    case MigrateCommand.Mode.Apply:
+        await InitializeDatabaseAsync(app);
+        app.Logger.LogInformation("Migrations aplicadas.");
+        return 0;
+    case MigrateCommand.Mode.Wait:
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TransactionsDbContext>();
+            return await MigrateCommand.WaitAsync(db, app.Logger, TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(3));
+        }
+}
 
 if (eraseOwnerId is not null)
 {
@@ -84,7 +101,11 @@ app.MapRecurrencesEndpoints();
 app.MapAccountingExportEndpoints();
 app.MapUserDataEndpoints();
 
-await InitializeDatabaseAsync(app);
+// Com a migration num Job (Database:MigrateOnStartup=false), a subida nao mexe no esquema.
+if (app.Configuration.GetValue(MigrateCommand.OnStartupKey, true))
+{
+    await InitializeDatabaseAsync(app);
+}
 
 app.Run();
 return 0;

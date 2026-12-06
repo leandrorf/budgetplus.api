@@ -86,7 +86,7 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
    Os dois são entregues como as mesmas variáveis de ambiente de hoje, e nenhuma imagem muda. Os Secrets não vão para
    o Git: ficam no cluster, ou num cofre do provedor de nuvem via External Secrets.
 
-6. **Migrations num Job antes do deploy.** Cada API ganha um modo "só migrar e sair", a ser criado, como já existe o
+6. **Migrations num Job antes do deploy.** Cada API ganha um modo "só migrar e sair", como já existe o
    modo de apagar os dados de uma pessoa usado na restauração (ADR-0031). Esse modo roda num *Job* (ou *init
    container* com trava) antes de trocar a versão do Deployment. Na subida normal, a API deixa de migrar quando uma
    variável disser que a migration é externa. Sem a variável, o comportamento de hoje continua, para o compose.
@@ -144,14 +144,34 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - **Cluster local** com kind (`deploy/kind/up.sh` e `down.sh`), com o Traefik como controlador do Ingress. Usa as
   mesmas portas do compose, então o smoke test e o Cypress do `budgetplus.web` rodam sem mudança.
 - **CI:** o job `chart do kubernetes` roda o `helm lint --strict` e o render do chart.
+- **Modo "só migrar" (decisão 6)** no `transactions` e no `reporting`, com três peças:
+  - **`migrate`:** o argumento faz a imagem aplicar as migrations e terminar, sem subir o servidor nem os workers. No
+    `transactions`, roda também as cargas iniciais que hoje rodam na subida (outbox, cartão, padrão de descrição e
+    histórico), todas idempotentes.
+  - **`wait-migrations`:** o argumento faz a imagem esperar o banco ficar sem migration pendente, por até 10 minutos.
+  - **`Database__MigrateOnStartup=false`:** com essa variável, a API não mexe no banco ao subir. Sem ela, migra como
+    hoje, e o compose não muda.
+
+  No chart (`migrations.job: true`, o padrão), cada revisão do release cria um Job `<serviço>-migrate-<revisão>`
+  com `migrate`. As réplicas sobem com a variável desligada, depois de um init container `wait-migrations`. Na
+  instalação do zero, as réplicas esperam o Job; num upgrade, as réplicas novas esperam as migrations da versão
+  nova, e as antigas seguem atendendo. Assim não é preciso hook do Helm: na instalação, os bancos ainda não
+  existiriam quando um hook `pre-install` rodasse.
+
+  O `account` e o provedor (de outros repositórios) ainda migram ao subir e ficam com uma réplica. O EF Core 10
+  também pega uma trava no banco antes de migrar ("Acquiring an exclusive lock"), uma segunda defesa contra duas
+  migrations ao mesmo tempo.
 
 ## Consequências
 
 - Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.
-- Uma mudança de código antes de mais de uma réplica: o modo "só migrar", com o desligamento da migration na subida
-  (decisão 6), nas quatro APIs com banco (`account`, `transactions`, `reporting` e `identity`). Os workers e as
-  probes já estão prontos. Com uma réplica de cada serviço, o cluster funciona sem essa mudança, como o compose de
-  hoje.
+- Antes de mais de uma réplica:
+  - **Migrations:** o modo "só migrar" (decisão 6) já existe no `transactions` e no `reporting`. Falta no `account`
+    e no provedor (`identity`), nos repositórios deles.
+  - **Workers:** a separação em dois Deployments (decisão 7) ainda não está no chart. Com duas réplicas, os workers
+    rodam duas vezes.
+
+  Com uma réplica de cada serviço, o cluster funciona sem isso, como o compose de hoje.
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
   atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
   ou quando as trocas de versão sem parada importarem.

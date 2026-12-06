@@ -46,6 +46,12 @@ databases:
   transactions: { enabled: true, host: transactions-db, name: expense_transactions, user: expense, password: expense, rootPassword: root, storage: 1Gi }
   reporting: { enabled: true, host: reporting-db, name: expense_reporting, user: expense, password: expense, rootPassword: root, storage: 1Gi }
 
+# Migrations (ADR-0036, decisão 6). job: true roda as do transactions e do reporting num Job por revisão do release, e
+# as réplicas só sobem depois dele (init container wait-migrations), sem migrar na subida. false: migram ao subir, como
+# no compose. O account e o provedor ainda migram ao subir.
+migrations:
+  job: true
+
 # Provedor de login. Development: chaves de assinatura temporárias (como no compose). O bootstrap (recurso, clientes e
 # usuário demo) vem do infra/identity/appsettings.Development.json, passado pelo up.sh com --set-file.
 identity:
