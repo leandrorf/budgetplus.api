@@ -144,7 +144,8 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - **Cluster local** com kind (`deploy/kind/up.sh` e `down.sh`), com o Traefik como controlador do Ingress. Usa as
   mesmas portas do compose, então o smoke test e o Cypress do `budgetplus.web` rodam sem mudança.
 - **CI:** o job `chart do kubernetes` roda o `helm lint --strict` e o render do chart.
-- **Modo "só migrar" (decisão 6)** no `transactions` e no `reporting`, com três peças:
+- **Modo "só migrar" (decisão 6)** no `transactions`, no `reporting` e no `account` (a partir da 1.2.0, ADR-0003
+  do `budgetplus.account.api`), com três peças:
   - **`migrate`:** o argumento faz a imagem aplicar as migrations e terminar, sem subir o servidor nem os workers. No
     `transactions`, roda também as cargas iniciais que hoje rodam na subida (outbox, cartão, padrão de descrição e
     histórico), todas idempotentes.
@@ -158,7 +159,7 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   nova, e as antigas seguem atendendo. Assim não é preciso hook do Helm: na instalação, os bancos ainda não
   existiriam quando um hook `pre-install` rodasse.
 
-  O `account` e o provedor (de outros repositórios) ainda migram ao subir e ficam com uma réplica. O EF Core 10
+  O provedor (de outro repositório) ainda migra ao subir e fica com uma réplica. O EF Core 10
   também pega uma trava no banco antes de migrar ("Acquiring an exclusive lock"), uma segunda defesa contra duas
   migrations ao mesmo tempo.
 - **Workers separados (decisão 7)** no `transactions` e no `reporting`, só com configuração do chart
@@ -175,10 +176,10 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 
 - Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.
 - Antes de mais de uma réplica:
-  - **Migrations:** o modo "só migrar" (decisão 6) já existe no `transactions` e no `reporting`. Falta no `account`
-    e no provedor (`identity`), nos repositórios deles.
-  - **Workers:** separados no chart (decisão 7). O `transactions`, o `reporting` e o gateway já podem ter várias
-    réplicas.
+  - **Migrations:** o modo "só migrar" (decisão 6) já existe no `transactions`, no `reporting` e no `account`. Falta
+    no provedor (`identity`), no repositório dele.
+  - **Workers:** separados no chart (decisão 7). O `account`, o `transactions`, o `reporting` e o gateway já podem
+    ter várias réplicas.
 
   Com uma réplica de cada serviço, o cluster funciona sem o que falta, como o compose de hoje.
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
