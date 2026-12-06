@@ -170,7 +170,15 @@ O que o cluster tem:
   kubectl --context kind-budgetplus -n budgetplus logs job/backup-agora
   ```
 
-Ainda não há restauração, monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
+Para restaurar um backup do volume (o diário completo mais recente, ou `--from daily/<data_hora>`), com as exclusões
+de conta reaplicadas:
+
+```bash
+bash deploy/restore.sh                         # pede confirmação; --yes não pede
+bash deploy/kind/restore-rehearsal.sh          # ensaio completo no kind (APAGA os bancos do cluster local)
+```
+
+Ainda não há monitor nem o reset do usuário demo (`build/reset-demo-data.mjs` usa `docker exec`): para
 começar do zero, apague e recrie o cluster.
 
 ## Produção (beta fechado)
