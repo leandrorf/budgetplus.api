@@ -19,20 +19,27 @@ dinheiro e boletos. Microserviços no backend, SPA no frontend, tudo em containe
 
 ## Decomposição em microserviços (backend)
 
-Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagonal**.
+Cada serviço é autônomo, com seu próprio banco MySQL e **arquitetura hexagonal**. Os que vêm de outro repositório
+entram pela imagem com a versão fixada nos dois composes e no chart do Kubernetes (`deploy/helm/budgetplus`).
 
-| Serviço        | Responsabilidade                                                        | Status        |
+| Serviço        | Responsabilidade                                                        | Onde está     |
 |----------------|-------------------------------------------------------------------------|---------------|
-| `identity`     | Provedor OAuth2/OIDC genérico ([lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), repositório próprio) | ✅ imagem `1.6.0` |
-| `accounts`     | Contas (PF/PJ), cartões de crédito, catálogo de meios de pagamento        | ✅ implementado |
-| `transactions` | Lançamentos de gastos (crédito, Pix, dinheiro, boleto), categorização    | ✅ implementado |
-| `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | ✅ implementado |
-| `gateway`      | API Gateway (YARP): roteamento, validação de token, CORS                 | ✅ implementado |
+| `identity`     | Provedor OAuth2/OIDC genérico                                            | [lrf.auth.api](https://github.com/leandrorf/lrf.auth.api), por imagem (ADR-0015) |
+| `account`      | Contas (PF/PJ), cartões de crédito, perfil da pessoa, catálogo de meios de pagamento | [budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api), por imagem (ADR-0034) |
+| `transactions` | Lançamentos de gastos (crédito, Pix, dinheiro, boleto), categorização    | `services/transactions` |
+| `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | `services/reporting` |
+| `gateway`      | API Gateway (YARP): roteamento, validação de token, CORS                 | `services/gateway` |
 
-Frontend: SPA React + TS no repositório [budgetplus.web](https://github.com/leandrorf/budgetplus.web) (ADR-0029),
-consumida pela imagem `ghcr.io/leandrorf/budgetplus.web` com versão fixada — ✅ login OAuth2 + PKCE **e** telas de
-resumo, lançamentos, orçamentos, contas, cartões, cadastro de categorias, subcategorias e "para quem" e excluir a
-própria conta (consome as APIs pelo gateway).
+Frontend, em dois apps no mesmo domínio e com o mesmo login, cada um no seu repositório e consumido pela imagem com
+versão fixada:
+- **SPA principal** ([budgetplus.web](https://github.com/leandrorf/budgetplus.web), ADR-0029): login OAuth2 + PKCE e
+  as telas de resumo, lançamentos, faturas, orçamentos, metas, recorrências, importação, cadastro de categorias,
+  subcategorias e "para quem" e excluir a própria conta.
+- **Front do serviço de contas** ([budgetplus.account.web](https://github.com/leandrorf/budgetplus.account.web),
+  ADR-0035), em `/conta/`: cadastro do perfil, das contas e dos cartões. O saldo do dia, o limite disponível e as
+  faturas ficam na SPA principal.
+
+Os dois chamam as APIs pelo gateway.
 
 ## Arquitetura hexagonal (ports & adapters)
 
@@ -111,8 +118,8 @@ propósito em `Pacific/Kiritimati` (UTC+14): quem voltar a usar o relógio do na
 - `/oauth/authorize` retorna erros de validação como JSON (não redireciona `error=` ao
   `redirect_uri`); apenas o caso "sem sessão" redireciona para o login.
 - Não há tela de consentimento (clientes são first-party / auto-consentidos).
-- A chave de assinatura é efêmera se `OAuth:SigningKey:PrivateKeyPem` não for configurada
-  (apenas DEV). Em produção, injetar a chave via configuração/secret.
+- A chave de assinatura é efêmera em `Development` (o provedor recusa subir sem `Keys__SigningKeyPem` nos outros
+  ambientes). Em produção, a chave vem de um segredo: o `.env` do servidor no compose, um Secret no Kubernetes.
 - Tokens no `sessionStorage` (simples para DEV). Avaliar BFF/cookies httpOnly depois.
 
 ## Serviço `accounts` (recurso) — implementado
@@ -395,14 +402,14 @@ CSVs no padrão da exportação contábil. Relatório de apoio: não substitui o
 Ponto único de entrada para os **serviços de recurso**, usando o reverse proxy YARP.
 
 - `/api/transactions/**` → `transactions`; `/api/reports/**` e `/api/budgets/**` → `reporting`;
-  `/api/**` (demais) → `accounts`. Remove o prefixo `/api`: ex. `GET /api/accounts` →
-  `accounts` `/accounts`, `GET /api/reports/summary` → `reporting` `/reports/summary`.
+  `/api/**` (demais) → `account` (o serviço de contas). Remove o prefixo `/api`: ex. `GET /api/accounts` →
+  `account` `/accounts`, `GET /api/reports/summary` → `reporting` `/reports/summary`.
 - **Validação do token na borda** (mesma config JWT dos serviços) via policy `authenticated`:
   sem token válido, o gateway responde 401 e nem encaminha.
 - **CORS centralizado** para a origem da SPA.
 - Escopo e isolamento por dono continuam sendo aplicados no serviço de destino (defesa em profundidade).
 - **Endpoints internos bloqueados (EVT-4)**: `/api/internal/**` responde 404 na borda. Sem isso,
-  o catch-all `/api/**` exporia o `/internal/**` do `accounts`, que é só para serviços.
+  o catch-all `/api/**` exporia o `/internal/**` do serviço de contas, que é só para serviços.
 
 Topologia: o `identity` permanece acessível diretamente (é o emissor dos tokens — o `iss`
 precisa bater com o issuer configurado). A SPA autentica no `identity` e chama as APIs de
@@ -499,6 +506,27 @@ provedor pelo Caddy, o gateway e os serviços pelo `/health/ready`, o disco do s
 completo. Avisa por e-mail (o mesmo SMTP dos serviços) depois de 3 falhas seguidas, repete a cada 6 h e avisa a
 volta. Um heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`) cobre o servidor inteiro fora do ar. Testado no CI
 (job `monitor`, com o Mailpit).
+
+## Kubernetes ([ADR-0036](adr/0036-execucao-em-kubernetes.md), épico K8S)
+
+O mesmo conjunto roda num cluster, pelo chart Helm em `deploy/helm/budgetplus`, sem mudar as imagens. A produção do
+beta continua no compose até o dono do produto decidir onde e quando o cluster roda.
+
+- **Rede:** um Deployment e um Service `ClusterIP` por peça, com os nomes do compose, então os endereços internos
+  são os mesmos (`http://account:8080`...). A entrada é o Ingress, com as regras do Caddy (`/conta`, `/api`, `/` e o
+  domínio do login). As APIs pegam as chaves e o token de serviço no provedor pelo endereço interno.
+- **Várias réplicas:**
+  - as migrations rodam num Job por revisão (o modo "só migrar" das quatro APIs com banco), e as réplicas esperam
+    por ele;
+  - os workers do `transactions` e do `reporting` ficam num Deployment à parte, com uma réplica.
+- **Dados:** os bancos ficam em StatefulSet com volume (ou num banco gerenciado). O backup é um CronJob com o mesmo
+  script, gravando no volume `backups`; a restauração (`deploy/restore.sh`) reaplica as exclusões de conta.
+- **Operação:** o monitor do ADR-0032 roda num Deployment.
+- **Modo produção:** o provedor em `Production`, TLS no Ingress com HSTS e redirecionamento para HTTPS, e cadastro só
+  por convite. O TLS termina no Ingress, e o provedor vê o HTTPS pelo `X-Forwarded-Proto` da rede dos pods.
+- **Local:** o cluster kind (`deploy/kind/up.sh`) usa as mesmas portas do compose, então o smoke test e o Cypress
+  rodam sem mudança. O ensaio da produção (`deploy/kind/ensaio.sh`) sobe o modo produção num cluster próprio e
+  confere o mesmo que o ensaio do compose.
 
 ## Padrões do repositório
 
