@@ -40,8 +40,8 @@ Database__MigrateOnStartup=false: não migram nem rodam o bootstrap, então vár
   value: {{ .Values.smtp.port | quote }}
 - name: Smtp__From
   value: nao-responda@expense.local
-# ADR-0031: o registro das exclusões vai para a pasta dos backups no compose. No cluster ainda não há
-# backup (ADR-0036, decisão 4): fica num volume temporário.
+# ADR-0031: o registro das exclusões vai para a pasta dos backups, como no compose (o volume "backups", em
+# erasures/). Sem o backup do chart, fica num volume temporário.
 - name: Erasure__LogPath
   value: /erasures/erased-users.log
 ` }}
@@ -63,14 +63,24 @@ data:
   mountPath: /app/appsettings.Development.json
   subPath: appsettings.Development.json
   readOnly: true
-- { name: erasures, mountPath: /erasures }
+- name: erasures
+  mountPath: /erasures
+  {{- if .Values.backup.enabled }}
+  subPath: erasures
+  {{- end }}
 ` | trim }}
+{{- $mounts = tpl $mounts . }}
 {{- $volumes := `
 - name: bootstrap
   configMap: { name: identity-bootstrap }
 - name: erasures
+  {{- if .Values.backup.enabled }}
+  persistentVolumeClaim: { claimName: backups }
+  {{- else }}
   emptyDir: {}
+  {{- end }}
 ` | trim }}
+{{- $volumes = tpl $volumes . }}
 {{- if .Values.migrations.job }}
 ---
 apiVersion: batch/v1

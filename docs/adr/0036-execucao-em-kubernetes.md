@@ -134,7 +134,7 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 
 ## Implementação
 
-- **Chart** em `deploy/helm/budgetplus`, com todas as peças do `docker-compose.yml`, menos o backup:
+- **Chart** em `deploy/helm/budgetplus`, com todas as peças do `docker-compose.yml`:
   - uma réplica de cada;
   - bancos em StatefulSet;
   - Ingress para `/`, `/conta` e `/api`;
@@ -177,7 +177,20 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
   - **Gateway:** sem banco nem workers, só ganha `gateway.replicas`.
   - **Métricas:** a do atraso da projeção (`reporting.projection.lag`) só é medida no pod que lê o feed, então as
     réplicas da API não mandam um zero falso.
+- **Backup num CronJob (decisão 4)**, com o mesmo `infra/backup/backup.sh` do compose (`run-once`, passado com
+  `--set-file backup.script=...`):
+  - **Agendamento:** o do Kubernetes (`backup.schedule`, padrão `0 3 * * *`, no fuso `timeZone`). Um backup de cada
+    vez, sem nova tentativa: uma falha fica no log e no `last-run`, e o próximo horário tenta de novo.
+  - **Bancos:** só os do chart (`databases.<x>.enabled`), pelo `BACKUP_TARGETS`; o backup de um banco gerenciado é o
+    do provedor de nuvem.
+  - **Volume `backups`:** guarda `daily/`, `weekly/` e `last-run` como a pasta do compose. Guarda também `erasures/`,
+    o registro das exclusões do provedor (ADR-0031), montado nele como no compose. Fica quando o release é removido
+    (`helm.sh/resource-policy: keep`).
+  - **Vários nós:** com `ReadWriteOnce`, o CronJob e o provedor precisam ficar no mesmo nó. Num cluster com vários
+    nós, use um volume `ReadWriteMany` ou o backup do banco gerenciado.
+  - **Backup agora:** `kubectl create job --from=cronjob/backup backup-agora`.
 
+## Consequências
 
 - Nenhuma imagem muda por causa da rede: os nomes dos Services são os mesmos do compose.
 - Antes de mais de uma réplica:
@@ -188,7 +201,8 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - O custo operacional sobe: cluster, Ingress, cert-manager, cofre de segredos e banco gerenciado. Para o tamanho
   atual do beta, um servidor com compose é mais barato. O cluster se paga quando um serviço precisar escalar sozinho
   ou quando as trocas de versão sem parada importarem.
-- O ensaio da produção (`infra/ensaio`) e a restauração do backup (ADR-0028) precisam de versões para o cluster.
+- O ensaio da produção (`infra/ensaio`) e a restauração do backup (ADR-0028) precisam de versões para o cluster. O
+  backup já roda no cluster; restaurar ainda é com o `infra/backup/restore.sh`, que usa o compose.
 
 ## Em aberto (para o dono do produto)
 

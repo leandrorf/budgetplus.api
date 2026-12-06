@@ -50,6 +50,7 @@ helm upgrade --install budgetplus deploy/helm/budgetplus --kube-context "$CONTEX
   --set-file identity.bootstrapJson=infra/identity/appsettings.Development.json \
   --set-file observability.otelCollectorConfig=infra/observability/otel-collector.yaml \
   --set-file observability.prometheusConfig=infra/observability/prometheus.yml \
+  --set-file backup.script=infra/backup/backup.sh \
   --wait --timeout 15m
 
 # Uma imagem :local reconstruída tem a mesma tag: reinicia para o pod pegar a nova.

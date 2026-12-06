@@ -1,0 +1,99 @@
+{{/*
+Backup dos bancos (ADR-0027; ADR-0036, decisão 4): o mesmo infra/backup/backup.sh do compose, com "run-once" num
+CronJob, que faz o agendamento. Os dumps ficam no volume "backups":
+- daily/<data_hora>/<banco>.sql.gz, com o marcador OK quando todos deram certo;
+- weekly/, com a cópia do dia da semana escolhido;
+- last-run, com a última execução;
+- erasures/, o registro das exclusões do provedor (ADR-0031), que vai junto na cópia para fora do cluster.
+Entram só os bancos do chart (databases.<x>.enabled): o backup de um banco gerenciado é o do provedor de nuvem.
+O volume fica quando o release é removido (helm.sh/resource-policy: keep).
+*/}}
+{{- if .Values.backup.enabled }}
+{{- $targets := list }}
+{{- range $key := list "identity" "account" "transactions" "reporting" }}
+{{- if (index $.Values.databases $key).enabled }}{{ $targets = append $targets $key }}{{ end }}
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+  labels: {{- include "budgetplus.labels" "backup" | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ .Values.backup.accessMode }}]
+  resources:
+    requests:
+      storage: {{ .Values.backup.storage }}
+{{- if $targets }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-script
+  labels: {{- include "budgetplus.labels" "backup" | nindent 4 }}
+data:
+  backup.sh: {{ required "backup.script: passe com --set-file backup.script=infra/backup/backup.sh" .Values.backup.script | quote }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  labels: {{- include "budgetplus.labels" "backup" | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  timeZone: {{ .Values.timeZone | quote }}
+  # Um backup de cada vez; um atrasado mais de uma hora (cluster parado) fica para o próximo horário.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels: {{- include "budgetplus.labels" "backup" | nindent 8 }}
+    spec:
+      # Sem nova tentativa: uma falha fica no log e no last-run, e o próximo horário tenta de novo (como no compose).
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {{- include "budgetplus.labels" "backup" | nindent 12 }}
+          annotations:
+            checksum/script: {{ .Values.backup.script | sha256sum }}
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: {{ .Values.images.mysql }}
+              imagePullPolicy: {{ .Values.imagePullPolicy }}
+              command: ["bash", "/opt/backup/backup.sh", "run-once"]
+              env:
+                - name: TZ
+                  value: {{ .Values.timeZone | quote }}
+                - name: BACKUP_KEEP_DAILY
+                  value: {{ .Values.backup.keepDaily | quote }}
+                - name: BACKUP_KEEP_WEEKLY
+                  value: {{ .Values.backup.keepWeekly | quote }}
+                - name: BACKUP_WEEKLY_DAY
+                  value: {{ .Values.backup.weeklyDay | quote }}
+                - name: BACKUP_TARGETS
+                  value: {{ join " " $targets | quote }}
+                {{- range $key := $targets }}
+                {{- $db := index $.Values.databases $key }}
+                - name: {{ upper $key }}_DB_HOST
+                  value: {{ $db.host | quote }}
+                - name: {{ upper $key }}_DB_NAME
+                  value: {{ $db.name | quote }}
+                - name: {{ upper $key }}_DB_ROOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: budgetplus-secrets, key: {{ $key }}-db-root-password }
+                {{- end }}
+              volumeMounts:
+                - { name: script, mountPath: /opt/backup, readOnly: true }
+                - { name: backups, mountPath: /backups }
+          volumes:
+            - name: script
+              configMap: { name: backup-script }
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }
+{{- end }}
+{{- end }}

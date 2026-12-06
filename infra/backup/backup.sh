@@ -2,10 +2,11 @@
 # BETA-1 (ADR-0027): backup dos quatro bancos (identidade, account, transactions, reporting).
 #
 #   backup.sh schedule   roda todo dia em BACKUP_TIME (fuso TZ); e o comando do servico "backup" do compose
-#   backup.sh run-once   um backup agora (sai com erro se algum banco falhar)
+#   backup.sh run-once   um backup agora (sai com erro se algum banco falhar); e o comando do CronJob do chart
+#                        (deploy/helm/budgetplus, ADR-0036), que faz o agendamento
 #
 # Cada execucao grava /backups/daily/<AAAA-MM-DD_HHMMSS>/<nome>.sql.gz, um arquivo por banco, e o marcador OK
-# quando os quatro deram certo. No dia BACKUP_WEEKLY_DAY (1 = segunda ... 7 = domingo) a execucao tambem e copiada
+# quando todos deram certo. No dia BACKUP_WEEKLY_DAY (1 = segunda ... 7 = domingo) a execucao tambem e copiada
 # para /backups/weekly. Ficam as BACKUP_KEEP_DAILY diarias e as BACKUP_KEEP_WEEKLY semanais mais recentes.
 # A senha vai por MYSQL_PWD, nunca na linha de comando.
 set -euo pipefail
@@ -16,9 +17,15 @@ BACKUP_KEEP_DAILY="${BACKUP_KEEP_DAILY:-7}"
 BACKUP_KEEP_WEEKLY="${BACKUP_KEEP_WEEKLY:-4}"
 BACKUP_WEEKLY_DAY="${BACKUP_WEEKLY_DAY:-7}"
 
-# nome do arquivo, host do banco, nome do banco e senha do root (variaveis do compose).
-TARGETS=(identity account transactions reporting)
-declare -A HOST=([identity]=identity-db [account]=account-db [transactions]=transactions-db [reporting]=reporting-db)
+# nome do arquivo, host do banco, nome do banco e senha do root (variaveis do compose). BACKUP_TARGETS escolhe os
+# bancos (no Kubernetes, um banco gerenciado fica de fora: o backup dele e o do provedor de nuvem).
+read -r -a TARGETS <<<"${BACKUP_TARGETS:-identity account transactions reporting}"
+declare -A HOST=(
+  [identity]="${IDENTITY_DB_HOST:-identity-db}"
+  [account]="${ACCOUNT_DB_HOST:-account-db}"
+  [transactions]="${TRANSACTIONS_DB_HOST:-transactions-db}"
+  [reporting]="${REPORTING_DB_HOST:-reporting-db}"
+)
 declare -A DB=(
   [identity]="${IDENTITY_DB_NAME:-lrf_auth}"
   [account]="${ACCOUNT_DB_NAME:-budgetplus_account}"

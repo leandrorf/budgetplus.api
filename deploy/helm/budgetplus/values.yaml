@@ -52,6 +52,21 @@ databases:
 migrations:
   job: true
 
+# Backup dos bancos do chart (ADR-0027; ADR-0036, decisão 4): o infra/backup/backup.sh num CronJob, passado pelo up.sh
+# com --set-file. Os dumps e o registro das exclusões do provedor ficam no volume "backups", que sobrevive ao
+# "helm uninstall". ReadWriteOnce prende o CronJob e o provedor ao mesmo nó; num cluster com vários nós, use um
+# volume ReadWriteMany (accessMode e a storage class padrão) ou o backup do banco gerenciado.
+backup:
+  enabled: true
+  script: ""
+  schedule: "0 3 * * *"
+  keepDaily: 7
+  keepWeekly: 4
+  # 1 = segunda ... 7 = domingo
+  weeklyDay: 7
+  storage: 2Gi
+  accessMode: ReadWriteOnce
+
 # Provedor de login. Development: chaves de assinatura temporárias (como no compose). O bootstrap (recurso, clientes e
 # usuário demo) vem do infra/identity/appsettings.Development.json, passado pelo up.sh com --set-file.
 identity:
