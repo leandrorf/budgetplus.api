@@ -172,6 +172,10 @@ O que o cluster tem:
   kubectl --context kind-budgetplus -n budgetplus logs job/backup-agora
   ```
 
+- **Monitor:** o mesmo `infra/monitor/monitor.sh` da produção, num Deployment. Confere a saúde pelos Services, o disco
+  do volume `backups` e a idade do último backup a cada minuto, e os avisos chegam no Mailpit
+  (`monitor@expense.local`). Ver [Monitoramento](#monitoramento).
+
 Para restaurar um backup do volume (o diário completo mais recente, ou `--from daily/<data_hora>`), com as exclusões
 de conta reaplicadas:
 
@@ -181,7 +185,7 @@ bash deploy/kind/restore-rehearsal.sh          # ensaio completo no kind (APAGA 
 ```
 
 O reset do usuário demo (`node build/reset-demo-data.mjs --yes`, o `npm run e2e:reset` do web) funciona também no
-cluster. Ainda não há monitor.
+cluster.
 
 ## Produção (beta fechado)
 
@@ -364,6 +368,11 @@ monitor chama a URL a cada rodada, e o serviço externo avisa se as chamadas par
 Para conferir o envio depois de instalar, pare um serviço por 4 minutos: `docker compose stop reporting`, espere o
 e-mail e depois `docker compose start reporting`. O teste automático é o `infra/monitor/test-monitor.sh` (job
 `monitor` do CI).
+
+No Kubernetes (ADR-0036), o chart roda o mesmo script no Deployment `monitor`, com os valores `monitor.*`
+(destinatário, limites, heartbeat e `extraChecks` para os endereços públicos) e o SMTP de `smtp.*`. Para conferir:
+`kubectl -n budgetplus scale deploy/reporting --replicas 0`, espere o e-mail e volte a réplica; os logs ficam em
+`kubectl -n budgetplus logs deploy/monitor`.
 
 ## Identity (lrf.auth.api, repositório próprio)
 
