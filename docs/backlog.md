@@ -4795,13 +4795,14 @@ microsserviços possível e executável em Kubernetes.
     `infra/ensaio` e o smoke test pelo Ingress; job sob demanda no workflow "Ensaio da producao".
   - Estimativa: 5 · **Must** · Dependências: K8S-2, K8S-4
 - 🔵 **K8S-8** Produção no cluster de verdade.
-  - Espera as duas decisões em aberto do ADR-0036: **onde roda o cluster** (gerenciado, como AKS, EKS, GKE ou
-    DigitalOcean, ou um k3s próprio) e **quando migrar** (já, ou quando o beta pedir escala).
+  - Decisão do dono do produto (2026-12-07, ADR-0036): por ora tudo roda na máquina de desenvolvimento, no kind.
+    **Onde roda o cluster** da produção (gerenciado, como AKS, EKS, GKE ou DigitalOcean, ou um k3s próprio) fica
+    para **quando** o beta pedir escala ou acesso de fora desta máquina.
   - Aceite (a refinar depois da decisão): certificado pelo cert-manager com Let's Encrypt; segredos de um cofre
     (External Secrets), não do `values.yaml`; banco gerenciado com o backup do provedor de nuvem, ou volume
     `ReadWriteMany` para o backup do chart com mais de um nó; o ensaio passa no cluster escolhido; depois da
     migração, o `docker-compose.prod.yml` e o Caddy saem num PR próprio (decisão 10).
-  - Estimativa: a fazer depois da decisão · **Could** · Dependências: K8S-7, decisão do dono do produto
+  - Estimativa: a fazer depois da escolha do cluster · **Could** · Dependências: K8S-7, escolha do cluster
 
 ## 🟡 EPIC NET — Restrição de rede no cluster (NetworkPolicy)  · *In Progress*
 **Problema:** o chart não tem NetworkPolicy. Dentro do cluster qualquer pod alcança qualquer Service: o `web` chega
@@ -4886,7 +4887,8 @@ implementada.
     - as sondas de rede do `deploy/kind/ensaio.sh` passam no cluster escolhido.
   - Estimativa: 2 · **Should** · Dependências: NET-4, K8S-8
 
-**Situação:** NET-1 a NET-4 entregues (#58); o NET-5 foi detalhado (#59) e depende do K8S-8.
+**Situação:** NET-1 a NET-4 entregues (#58); o NET-5 foi detalhado (#59) e depende do K8S-8, adiado em 2026-12-07
+(por ora tudo roda no kind desta máquina, com as policies já ligadas).
 **Priorização (MoSCoW):** Must = NET-1 a NET-4 (11 pts); Should = NET-5 (2 pts).
 **Fora (candidatos a épico):** mTLS entre os serviços (service mesh); filtro de saída por nome de domínio (pede uma
 rede com policies próprias, como Cilium, ou um proxy de saída).
