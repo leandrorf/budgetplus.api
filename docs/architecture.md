@@ -510,8 +510,9 @@ volta. Um heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`) cobre o servidor 
 
 ## Kubernetes ([ADR-0036](adr/0036-execucao-em-kubernetes.md), épicos K8S e NET)
 
-O mesmo conjunto roda num cluster, pelo chart Helm em `deploy/helm/budgetplus`, sem mudar as imagens. A produção do
-beta continua no compose até o dono do produto decidir onde e quando o cluster roda.
+O mesmo conjunto roda num cluster, pelo chart Helm em `deploy/helm/budgetplus`, sem mudar as imagens. Por ora tudo
+roda na máquina de desenvolvimento, no kind (`deploy/kind`; decisão de 2026-12-07 no ADR-0036); o cluster da produção
+fica para quando o beta pedir escala ou acesso de fora.
 
 - **Rede:** um Deployment e um Service `ClusterIP` por peça, com os nomes do compose, então os endereços internos
   são os mesmos (`http://account:8080`...). A entrada é o Ingress, com as regras do Caddy (`/conta`, `/api`, `/` e o

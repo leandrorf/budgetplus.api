@@ -278,9 +278,25 @@ Algumas coisas que no servidor único não importam passam a importar quando um 
 - O backup, a restauração e o ensaio da produção têm versões para o cluster. O que falta para a produção de verdade
   depende de onde o cluster vai rodar (abaixo): o cert-manager, o cofre de segredos e o banco gerenciado.
 
-## Em aberto (para o dono do produto)
+## Onde roda o cluster e quando migrar
 
-- **Onde roda o cluster:** gerenciado (AKS, EKS, GKE, DigitalOcean Kubernetes) ou próprio (k3s num servidor). Isso
-  decide o banco gerenciado, o cofre de segredos e o Ingress.
-- **Quando migrar:** já, ou quando o beta pedir escala. Até lá, este ADR serve de guia para não criar dependência
-  que impeça o cluster, como estado em disco local, worker sem chave para desligar ou endereço fixo no código.
+**Decisão do dono do produto (2026-12-07):** por ora, tudo roda na máquina de desenvolvimento, no cluster kind de
+`deploy/kind` (`deploy/kind/up.sh`). Nenhum cluster na nuvem é contratado agora.
+
+- **Onde roda:** na máquina local, no kind, com o mesmo chart, as mesmas NetworkPolicies (épico NET) e as mesmas
+  portas do compose. A escolha entre um cluster gerenciado (AKS, EKS, GKE, DigitalOcean Kubernetes) e um próprio
+  (k3s num servidor) fica adiada. Ela decide o banco gerenciado, o cofre de segredos e o Ingress da produção.
+- **Quando migrar:** quando o beta pedir escala ou acesso de fora desta máquina. Até lá, este ADR serve de guia para
+  não criar dependência que impeça o cluster, como estado em disco local, worker sem chave para desligar ou endereço
+  fixo no código.
+
+Consequências:
+
+- O cluster local não é uma produção: só fica no ar com a máquina ligada, não tem domínio público nem certificado do
+  Let's Encrypt, e os segredos vêm do `values.yaml` local. O ensaio da produção (`deploy/kind/ensaio.sh`) continua
+  sendo o que confere o modo produção do chart.
+- O backup do CronJob fica no volume `backups` dentro do Docker desta máquina. Ele não protege contra a perda da
+  máquina. Para dados reais, copie os arquivos para fora dela.
+- O K8S-8 (produção no cluster de verdade) e o NET-5 (policies no cluster de produção) continuam no backlog,
+  esperando a escolha do cluster. O `docker-compose.prod.yml` e o Caddy (ADR-0028) ficam como estão até essa
+  migração (decisão 10).

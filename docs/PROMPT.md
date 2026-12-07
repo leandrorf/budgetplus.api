@@ -69,8 +69,8 @@ própria API usando todo padrão de mercado. Criar **agents** para orquestrarem 
 - **Orçamentos** ([ADR-0002](adr/0002-orcamentos-no-reporting.md), épico BDG): limite mensal por categoria e escopo PF/PJ, com vigência, acompanhamento do mês (Dentro/Atenção/Estourado, limiar configurável), gastos sem orçamento e sugestão de categorias; mora no `reporting`, ao lado da projeção.
 - **Kubernetes** ([ADR-0036](adr/0036-execucao-em-kubernetes.md), épico K8S, em andamento): chart Helm com o
   stack inteiro, cluster local (kind), migrations num Job, workers separados para várias réplicas, backup,
-  restauração, monitor e modo produção com ensaio. A produção continua no compose até o dono do produto decidir onde
-  e quando roda o cluster.
+  restauração, monitor e modo produção com ensaio. Por ora tudo roda na máquina de desenvolvimento, no kind
+  (decisão de 2026-12-07); a escolha do cluster da produção fica para quando o beta pedir escala.
 - **Reporting por eventos** ([ADR-0001](adr/0001-transporte-de-eventos-transactions-reporting.md)): outbox do `transactions` exposto como feed HTTP; o `reporting` mantém uma projeção em banco próprio e o Resumo lê só dela (métrica de atraso no Prometheus). Lançamentos anteriores ao outbox ganharam o escopo PF/PJ por evento.
 
 ### Próximos passos conhecidos
@@ -146,3 +146,4 @@ documento** como fonte de requisito e delegam execução técnica aos agents esp
 | 2026-12-05 | Serviço de contas sai para o repositório [budgetplus.account.api](https://github.com/leandrorf/budgetplus.account.api) e entra pela imagem com versão fixada (serviço `account`, banco `budgetplus_account`); ganha o perfil da pessoa (`/profile/me`: nome completo, CPF e moeda padrão). | ADR-0034, MSV |
 | 2026-12-05 | Front do serviço de contas ([budgetplus.account.web](https://github.com/leandrorf/budgetplus.account.web)) em `/conta/`: Caddy e o `edge` do desenvolvimento mandam `/conta/*` para ele; mesmo cliente OAuth com `/conta/callback`. | ADR-0035, MSV-4 |
 | 2026-12-06 | Execução em Kubernetes: chart Helm e cluster kind com o stack inteiro, migrations num Job (modo "só migrar" nas quatro APIs), workers separados, backup, restauração, monitor e modo produção com ensaio. A produção segue no compose até a decisão de onde e quando roda o cluster. | ADR-0036, K8S |
+| 2026-12-07 | Decisão do dono do produto: por ora tudo roda na máquina de desenvolvimento, no cluster kind; a escolha do cluster da produção (K8S-8 e NET-5) fica para quando o beta pedir escala ou acesso de fora. | ADR-0036, K8S-8 |
