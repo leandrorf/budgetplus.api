@@ -125,7 +125,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
 
       # ADR-0036: confere o chart com os mesmos arquivos que o deploy/kind/up.sh passa (bootstrap do provedor,
       # observabilidade e os scripts do backup e do monitor). O cluster local (kind) roda so na maquina de quem desenvolve.
