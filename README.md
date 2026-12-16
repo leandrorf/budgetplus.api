@@ -302,7 +302,12 @@ Uma vez, no painel da Cloudflare (o plano gratuito basta) e no `values.yaml` do 
    gateway em HTTPS, HTTP redirecionado para HTTPS, HSTS na SPA e no provedor, issuer e endpoints do provedor em HTTPS,
    o cookie do provedor com `secure`, a CSP, cadastro fora dos convites recusado e as respostas passando pela
    Cloudflare.
-5. **Um testador de fora:** alguém da lista entra pelo celular, fora do Wi-Fi de casa (no 4G), cria a conta pelo
+5. **O e-mail de feedback** (`beta@<domínio>`, o do [guia do testador](docs/guia-do-testador.md)): em Email >
+   Email Routing, ligue o roteamento e crie o endereço `beta@<domínio>` encaminhando para o seu e-mail (que a
+   Cloudflare pede para confirmar). Ele cria os registros MX e um SPF no domínio. **O domínio só pode ter um registro
+   SPF:** se o provedor de SMTP (BETA-4, abaixo) pedir outro no mesmo nome, junte os dois num só
+   (`v=spf1 include:<da Cloudflare> include:<do provedor> ~all`).
+6. **Um testador de fora:** alguém da lista entra pelo celular, fora do Wi-Fi de casa (no 4G), cria a conta pelo
    convite e lança um gasto.
 
 ### E-mail (SMTP)
