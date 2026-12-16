@@ -1,6 +1,7 @@
 # ADR-0028: Produção do beta num servidor com Caddy e um compose próprio (BETA-3)
 
-- **Status:** Aceito (o arquivo e o roteiro; a primeira instalação espera o servidor e o domínio)
+- **Status:** Aceito (o arquivo e o roteiro); o caminho do beta passou para o [ADR-0037](0037-beta-nesta-maquina-por-cloudflare-tunnel.md)
+  em 2026-12-07, e o compose de produção fica como plano B
 - **Data:** 2026-12-02
 - **Decisores:** dono do produto/repositório (escopo do beta fechado, épico BETA); análise preparada pelo time de
   desenvolvimento

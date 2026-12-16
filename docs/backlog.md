@@ -4479,7 +4479,11 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     lista. No compose, a imagem 1.5.0 e `AUTH_ALLOWED_EMAILS` (vazio por padrão: cadastro aberto); README e
     `.env.example`.
   - Estimativa: 3 · **Must** · Dependências: —
-- 🟡 **BETA-3** Deploy de produção num servidor com domínio e HTTPS. → [ADR-0028](adr/0028-producao-do-beta.md).
+- 🟡 **BETA-3** Deploy de produção com domínio e HTTPS. → [ADR-0028](adr/0028-producao-do-beta.md),
+  [ADR-0037](adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md).
+  - **Mudança de caminho (2026-12-07, decisão do dono do produto):** o beta roda nesta máquina, num cluster kind
+    próprio em modo produção, e os testadores chegam pela Cloudflare Tunnel (ADR-0037). O `docker-compose.prod.yml` e
+    o Caddy abaixo ficam como plano B. O que falta virou os subitens BETA-3.1 a BETA-3.5.
   - Aceite: `docker-compose.prod.yml` com proxy reverso e certificado automático (Let's Encrypt); provedor em
     `Production` com chaves próprias, issuer do domínio e HTTPS obrigatório; CORS, redirect do OAuth e build da SPA
     com o domínio; segredos só no `.env`, sem valor padrão; bancos, Jaeger, Prometheus e Mailpit sem porta para fora;
@@ -4495,7 +4499,30 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Ensaio no CI (2026-12-05): workflow `Ensaio da produção` (`infra/ensaio/ensaio.sh`, sob demanda) sobe o
     `docker-compose.prod.yml` inteiro com domínios de teste e a autoridade de certificados do Caddy; smoke test pelo
     Caddy em HTTPS e as conferências do ADR-0028 que não dependem do servidor.
-  - Estimativa: 8 · **Must** · Dependências: BETA-1, BETA-2
+  - Estimativa: 8 (+8 dos subitens) · **Must** · Dependências: BETA-1, BETA-2
+  - ✅ **BETA-3.1** ADR-0037: beta nesta máquina pela Cloudflare Tunnel.
+    - Estimativa: 1
+  - 🔵 **BETA-3.2** Túnel no chart.
+    - Aceite: peça `tunnel` (`cloudflared` com a imagem fixada, token num Secret, desligada por padrão) que manda os
+      dois hosts para o Traefik; o Traefik confia no `X-Forwarded-Proto` só do `cloudflared`, e o provedor vê HTTPS;
+      NetworkPolicies do `cloudflared` (para o Traefik e saída 443 e 7844), com o `check-network-policies.mjs` e o
+      `check-chart-images.mjs` cobrindo a peça nova; render no CI com o túnel ligado; conferido com um túnel de teste
+      (quick tunnel, sem conta) num cluster descartável.
+    - Estimativa: 3 · Dependências: BETA-3.1
+  - 🔵 **BETA-3.3** Cluster do beta nesta máquina.
+    - Aceite: um script que cria o cluster kind do beta (nome próprio, sem portas no Windows), instala o Traefik e o
+      chart em modo produção com os valores fora do git (`chmod 600`, como o `ensaio.sh`) e atualiza a versão sem
+      apagar os dados; o cluster volta sozinho depois de reiniciar o Windows; a memória medida com o beta e o
+      desenvolvimento no ar; roteiro no README (inclusive BitLocker, sem suspensão, Docker Desktop no login).
+    - Estimativa: 2 · Dependências: BETA-3.2
+  - 🔵 **BETA-3.4** Backup fora da máquina.
+    - Aceite: cópia diária do volume `backups` para o destino escolhido pelo dono do produto; o `restore.sh` restaura
+      a partir dessa cópia num cluster descartável; o monitor avisa quando a cópia atrasa.
+    - Estimativa: 2 · Dependências: BETA-3.3, destino escolhido pelo dono do produto
+  - 🔵 **BETA-3.5** Primeira instalação com o domínio.
+    - Aceite: domínio na Cloudflare, túnel com `app.` e `auth.`, "Always Use HTTPS" e HSTS ligados; as conferências do
+      ensaio da produção passam pelo domínio de verdade; um testador entra de fora da rede de casa.
+    - Estimativa: 1 · Dependências: BETA-3.3, domínio e conta da Cloudflare do dono do produto
 - 🔵 **BETA-4** E-mail de verdade (SMTP).
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
     alertas de orçamento e lembretes); remetente do domínio; um envio de verdade conferido no servidor.
@@ -4604,9 +4631,10 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
 **Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (26 pts; o BETA-6 foi
 refinado em 2026-12-03 de 5 para 23 pts).
 
-**Precisa do dono do produto (para BETA-3 e BETA-4):** o servidor (sugestão: 2 vCPU e 4 GB de RAM), o domínio e os
-subdomínios (sugestão: `app.` para a SPA e a API, `auth.` para o provedor), o provedor de SMTP com o remetente e a
-lista de e-mails dos testadores (vai para a configuração do servidor, nunca para o repositório).
+**Precisa do dono do produto (para BETA-3 e BETA-4; lista no ADR-0037):** o domínio na Cloudflare (sugestão: `app.`
+para a SPA e a API, `auth.` para o provedor), a conta grátis da Cloudflare com o túnel, o provedor de SMTP com o
+remetente, a lista de e-mails dos testadores (vai para os valores locais, nunca para o repositório) e o destino da
+cópia do backup fora desta máquina. O servidor alugado deixou de ser necessário (2026-12-07).
 
 ## 🟢 EPIC CAD — Cadastro de categorias, subcategorias e "para quem"  · *Done*
 **Problema:** a categoria é texto livre digitado em cada lançamento. Não há uma lista para escolher nem um jeito de
