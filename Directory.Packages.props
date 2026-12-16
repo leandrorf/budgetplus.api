@@ -53,6 +53,11 @@
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Transitivos fixados por seguranca">
+    <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145, negacao de servico): vem transitivo em 10.0.2; corrigido na 10.0.16. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
   <ItemGroup Label="Testes">
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
