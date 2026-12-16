@@ -131,6 +131,29 @@ do provedor; o emissor validado é o público, com barra final (ADR-0036, decis�
 {{- end }}
 
 {{/* Token de serviço (client credentials) no provedor, pelo endereço interno. */}}
+{{/*
+SMTP de uma API (o provedor e o reporting; BETA-4): o mesmo servidor, com o remetente de cada uma. Parâmetros: root e
+from. A senha vem do Secret, só com smtp.user.
+*/}}
+{{- define "budgetplus.smtpEnv" -}}
+{{- $s := .root.Values.smtp -}}
+- name: Smtp__Host
+  value: {{ $s.host | quote }}
+- name: Smtp__Port
+  value: {{ $s.port | quote }}
+- name: Smtp__From
+  value: {{ .from | quote }}
+- name: Smtp__UseTls
+  value: {{ $s.useTls | quote }}
+{{- if $s.user }}
+- name: Smtp__User
+  value: {{ $s.user | quote }}
+- name: Smtp__Password
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: smtp-password }
+{{- end }}
+{{- end }}
+
 {{- define "budgetplus.serviceAuthEnv" -}}
 - name: ServiceAuth__TokenEndpoint
   value: http://identity:8080/oauth/token

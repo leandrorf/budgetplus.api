@@ -109,17 +109,22 @@ reporting:
   budgetAlertIntervalSeconds: 300
   budgetAlertFirstDelaySeconds: 45
 
-# BETA-4: o SMTP de verdade. Vazio, os e-mails não saem (convites, redefinição de senha, avisos e o monitor).
+# BETA-4: o SMTP de verdade (README, "E-mail"). PREENCHA host, user e password com os do provedor de SMTP, com o
+# domínio verificado lá (SPF e DKIM no DNS da Cloudflare). Vazio (host), os e-mails não saem (redefinição de senha,
+# avisos de MFA e passkey, alertas de orçamento, lembretes e o monitor). Porta 587 com STARTTLS (não a 465).
 smtp:
   host: ""
   port: 587
   useTls: true
+  user: ""
+  password: ""
+  fromApp: avisos@$domain
+  fromAuth: nao-responda@$domain
   mailpit: false
 
 monitor:
-  # PREENCHA (BETA-4): quem recebe os avisos do servidor.
+  # PREENCHA (BETA-4): quem recebe os avisos do servidor (o remetente é o smtp.fromApp).
   emailTo: ""
-  emailFrom: nao-responda@$domain
   # Os endereços públicos, pelo túnel (o monitor sai para a internet só para eles e para o heartbeat).
   extraChecks:
     - app=https://app.$domain/

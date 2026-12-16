@@ -305,6 +305,26 @@ Uma vez, no painel da Cloudflare (o plano gratuito basta) e no `values.yaml` do 
 5. **Um testador de fora:** alguém da lista entra pelo celular, fora do Wi-Fi de casa (no 4G), cria a conta pelo
    convite e lança um gasto.
 
+### E-mail (SMTP)
+
+O provedor de login manda a redefinição de senha e os avisos de MFA e passkey; o reporting, a confirmação do e-mail
+dos avisos, os alertas de orçamento e os lembretes; o monitor, os avisos do servidor. Os três usam o mesmo SMTP, com
+dois remetentes do domínio: `avisos@<domínio>` (reporting e monitor) e `nao-responda@<domínio>` (provedor).
+
+1. **Um provedor de SMTP** com plano gratuito que caiba no beta (Brevo, Resend, Amazon SES...). Nele, adicione o
+   domínio e crie as credenciais de SMTP.
+2. **SPF e DKIM** (e, se o provedor pedir, o registro de retorno): os registros que o provedor mostra vão no DNS da
+   Cloudflare, sem o proxy (nuvem cinza). Espere o provedor dar o domínio como verificado. Sem isso, os e-mails caem
+   no spam ou são recusados.
+3. **Os valores**, na seção `smtp` do `~/.budgetplus-beta/values.yaml`: `host`, `user` e `password` do provedor, a
+   porta **587** com `useTls: true` (STARTTLS; o provedor e o reporting não falam a 465) e os remetentes que o `init`
+   já preencheu. Em `monitor.emailTo`, quem recebe os avisos do servidor. Depois, `bash deploy/kind/beta.sh up`.
+4. **Um envio de verdade:** em `https://auth.<domínio>/account/forgot-password`, peça a redefinição para o seu
+   e-mail de testador; o e-mail chega de `nao-responda@<domínio>`. Na SPA, em Avisos, cadastre o e-mail dos avisos: a
+   confirmação chega de `avisos@<domínio>`. Confira no e-mail recebido (mostrar original) `SPF: PASS` e `DKIM: PASS`.
+
+A NetworkPolicy libera a saída para a porta do SMTP só para o provedor, o reporting e o monitor.
+
 ### Backup fora da máquina
 
 O backup diário grava no volume `backups`, dentro do Docker desta máquina. Às 3h30, o CronJob `backup-offsite` copia
