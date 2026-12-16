@@ -16,7 +16,7 @@ timeZone: America/Sao_Paulo
 # Imagens. As de fora deste repositório estão fixadas como nos composes; as daqui (gateway, transactions, reporting)
 # são construídas e carregadas no cluster pelo deploy/kind/up.sh.
 images:
-  identity: ghcr.io/leandrorf/lrf.auth.api:1.7.0
+  identity: ghcr.io/leandrorf/lrf.auth.api:1.7.1
   account: ghcr.io/leandrorf/budgetplus.account.api:1.3.0
   transactions: budgetplus/transactions:local
   reporting: budgetplus/reporting:local
@@ -29,6 +29,11 @@ images:
   jaeger: jaegertracing/jaeger:2.23.0
   prometheus: prom/prometheus:v3.16.0
   monitor: curlimages/curl:8.21.0
+  # Cópia do backup para fora da máquina (BETA-3.4). Nenhum compose usa: a versão sobe à mão.
+  rclone: rclone/rclone:1.76.1
+  # Conector da Cloudflare Tunnel (ADR-0037). Nenhum compose usa: a versão sobe à mão (o build/check-chart-images.mjs
+  # só confere que está fixada).
+  cloudflared: cloudflare/cloudflared:2026.12.0
   # Espera o banco abrir a porta antes de a API subir (a API aplica as migrations ao subir).
   wait: busybox:1.37
 
@@ -52,6 +57,21 @@ databases:
   transactions: { enabled: true, host: transactions-db, name: expense_transactions, user: expense, password: expense, rootPassword: root, storage: 1Gi }
   reporting: { enabled: true, host: reporting-db, name: expense_reporting, user: expense, password: expense, rootPassword: root, storage: 1Gi }
 
+# Uma instância só de MySQL para as bases do chart (ADR-0038, por ora: memória desta máquina). shared: true troca os
+# StatefulSets dos bancos por um só ("mysql"), com as bases separadas dentro dele, menos os de `separate`, que seguem
+# com a instância própria. Os Services de cada banco (o `host` de cada um) continuam e apontam para a instância deles,
+# então as connection strings, o backup e a restauração não mudam. Na instância compartilhada, cada base tem um usuário
+# próprio, com o nome da chave (account, transactions, reporting) e a senha de databases.<x>.password, com acesso só a
+# ela: lá a rede não separa as bases, e o MySQL separa. databases.<x>.user, rootPassword e storage não valem para elas. As bases e os usuários são criados na primeira subida do
+# volume: trocar de modo começa com bancos vazios.
+mysql:
+  shared: false
+  # Bancos que seguem com a instância própria mesmo com shared: true. O do provedor de login (lrf.auth.api: senhas,
+  # chaves e sessões) fica à parte, por decisão do dono do produto (2026-12-15).
+  separate: [identity]
+  rootPassword: root
+  storage: 4Gi
+
 # Migrations (ADR-0036, decisão 6). job: true roda as do provedor, do account, do transactions e do reporting num Job
 # por revisão do release (no provedor, com o bootstrap), e as réplicas só sobem depois dele (init container
 # wait-migrations), sem migrar na subida. false: migram ao subir, como no compose.
@@ -72,6 +92,34 @@ backup:
   weeklyDay: 7
   storage: 2Gi
   accessMode: ReadWriteOnce
+  # Cópia diária do volume "backups" para fora da máquina (BETA-3.4), num bucket compatível com S3 (Cloudflare R2,
+  # Backblaze B2...). O CronJob "backup-offsite" copia o volume (as diárias, as semanais e o registro das exclusões)
+  # com o rclone, cifrado (rclone crypt: conteúdo e nomes) com offsite.password e salt, e grava offsite-last no volume;
+  # o monitor avisa quando ela atrasa. Não espelha: um cluster novo, vazio, não apaga a cópia (templates/backup-offsite.yaml).
+  # Para restaurar a partir dela: bash deploy/restore.sh --offsite.
+  offsite:
+    enabled: false
+    # Depois do backup das 3h.
+    schedule: "30 3 * * *"
+    # provider do rclone (Cloudflare para o R2; Other para o Backblaze B2 e outros), endpoint
+    # (R2: https://<conta>.r2.cloudflarestorage.com), região (R2: auto), bucket e pasta dentro dele.
+    provider: Cloudflare
+    endpoint: ""
+    region: auto
+    bucket: ""
+    path: budgetplus
+    accessKeyId: ""
+    secretAccessKey: ""
+    # A senha da cifra e o sal (rclone crypt password e password2). Sem eles a cópia não abre: guarde fora desta máquina.
+    password: ""
+    salt: ""
+    # Dias que cada arquivo fica no bucket (os diários, os semanais e as versões anteriores do registro de exclusões).
+    # A cópia não espelha o volume: o que a rotação apaga aqui só sai de lá passado este prazo.
+    keepDays: 35
+    # Portas do destino, para a NetworkPolicy (443 nos provedores).
+    ports: [443]
+    # O monitor avisa quando a última cópia passa disto.
+    maxAgeHours: 26
 
 # Provedor de login. Development: chaves de assinatura temporárias (como no compose). O bootstrap (recurso, clientes e
 # usuário demo) vem do infra/identity/appsettings.Development.json, passado pelo up.sh com --set-file.
@@ -112,12 +160,20 @@ transactions:
   replicas: 1
   indexesFetchEnabled: true
 
-# SMTP: o Mailpit do cluster em desenvolvimento.
+# SMTP: o Mailpit do cluster em desenvolvimento. BETA-4: o de verdade, o mesmo para o provedor, o reporting e o monitor,
+# como o SMTP_* do docker-compose.prod.yml. Vazio (host), os e-mails não saem.
 smtp:
   host: mailpit
   port: 1025
-  # STARTTLS obrigatório no envio do monitor (as APIs têm a configuração delas). O Mailpit não usa.
+  # STARTTLS obrigatório (o provedor e o reporting só falam STARTTLS: use a porta 587, não a 465). O Mailpit não usa.
   useTls: false
+  # Usuário e senha do provedor de SMTP; a senha vai para o Secret. Vazio: sem autenticação (o Mailpit).
+  user: ""
+  password: ""
+  # Remetentes: os avisos do app (reporting e monitor) e os e-mails do provedor de login (redefinição de senha, MFA e
+  # passkey). Com o SMTP de verdade, de um domínio com SPF e DKIM no provedor de SMTP.
+  fromApp: avisos@expense.local
+  fromAuth: nao-responda@expense.local
   mailpit: true
 
 # Monitor (ADR-0032; ADR-0036, decisão 9): o infra/monitor/monitor.sh do compose de produção num Deployment, passado
@@ -128,7 +184,8 @@ monitor:
   script: ""
   interval: 60
   emailTo: monitor@expense.local
-  emailFrom: nao-responda@expense.local
+  # Vazio: smtp.fromApp (como o compose de produção).
+  emailFrom: ""
   diskMaxPercent: 80
   backupMaxAgeHours: 26
   failuresBeforeAlert: 3
@@ -158,6 +215,27 @@ ingress:
   tls:
     secretName: ""
 
+# Cloudflare Tunnel (ADR-0037): o cloudflared num Deployment ("tunnel") manda o tráfego dos domínios para o Traefik. Só
+# faz conexões de saída (443 e 7844), então nenhuma porta fica aberta. Desligado por padrão: o desenvolvimento e o
+# ensaio não mudam.
+# - Com token (o beta): o túnel criado no painel da Cloudflare (Zero Trust > Networks > Tunnels). As rotas ficam no
+#   painel, em "Public Hostname": app.<domínio> e auth.<domínio>, as duas para HTTP em `origin`. O token vai só para os
+#   valores locais (Secret budgetplus-secrets).
+# - quick: true (só para teste): um túnel temporário sem conta, num endereço aleatório *.trycloudflare.com (aparece no log
+#   do pod), que manda tudo para `origin`.
+# O TLS termina na Cloudflare ("Always Use HTTPS" e HSTS no domínio): o Ingress fica sem tls.secretName. O Traefik tem de
+# aceitar o X-Forwarded-Proto vindo da rede dos pods (ports.web.forwardedHeaders.trustedIPs), e o provedor, o do Traefik
+# (identity.trustedProxyNetworks), para os dois verem HTTPS. Pela rede, só o cloudflared fala com o Traefik deste
+# namespace (networkPolicies).
+tunnel:
+  enabled: false
+  token: ""
+  quick: false
+  # O Service do Traefik (o release "traefik" no namespace networkPolicies.ingressNamespace), na porta 80.
+  origin: http://traefik.traefik.svc.cluster.local:80
+  # Mais de uma réplica é o mesmo túnel com conectores redundantes (com token; o quick tem um endereço por réplica).
+  replicas: 1
+
 # Restrição de rede (ADR-0036, decisão 8; épico NET): NetworkPolicies que negam tudo por padrão e liberam só quem
 # conversa (o mapa está em templates/networkpolicies.yaml). Precisa de uma rede de cluster que aplique NetworkPolicy:
 # a do kind (kindnet) aplica (conferido no kind 0.33); nos gerenciados, confira (Calico, Cilium ou a do provedor).
@@ -165,6 +243,8 @@ networkPolicies:
   enabled: true
   # Namespace do controlador do Ingress (o Traefik do deploy/kind/up.sh), o único que entra nas SPAs, no gateway e no login.
   ingressNamespace: traefik
+  # Porta do container do Traefik que atende o HTTP (a "web" do chart do Traefik): a saída do cloudflared para ele.
+  ingressPort: 8000
   # O DNS do cluster, a única saída liberada para todo pod (com o otel-collector).
   dns:
     namespace: kube-system

@@ -56,6 +56,10 @@ spec:
               value: /backups
             - name: MONITOR_BACKUP_MAX_AGE_HOURS
               value: {{ .Values.monitor.backupMaxAgeHours | quote }}
+            {{- if .Values.backup.offsite.enabled }}
+            - name: MONITOR_OFFSITE_MAX_AGE_HOURS
+              value: {{ .Values.backup.offsite.maxAgeHours | quote }}
+            {{- end }}
             {{- end }}
             - name: MONITOR_FAILURES_BEFORE_ALERT
               value: {{ .Values.monitor.failuresBeforeAlert | quote }}
@@ -66,7 +70,7 @@ spec:
             - name: MONITOR_EMAIL_TO
               value: {{ .Values.monitor.emailTo | quote }}
             - name: MONITOR_EMAIL_FROM
-              value: {{ .Values.monitor.emailFrom | quote }}
+              value: {{ .Values.monitor.emailFrom | default .Values.smtp.fromApp | quote }}
             - name: MONITOR_HEARTBEAT_URL
               value: {{ .Values.monitor.heartbeatUrl | quote }}
             - name: MONITOR_LOGS_HINT
@@ -77,6 +81,13 @@ spec:
               value: {{ .Values.smtp.port | quote }}
             - name: SMTP_USE_TLS
               value: {{ .Values.smtp.useTls | quote }}
+            {{- if .Values.smtp.user }}
+            - name: SMTP_USER
+              value: {{ .Values.smtp.user | quote }}
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: smtp-password }
+            {{- end }}
           volumeMounts:
             - { name: script, mountPath: /opt/monitor, readOnly: true }
             {{- if .Values.backup.enabled }}

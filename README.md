@@ -181,7 +181,9 @@ de conta reaplicadas:
 
 ```bash
 bash deploy/restore.sh                         # pede confirmação; --yes não pede
+bash deploy/restore.sh --offsite --from daily/<data_hora>   # traz antes a cópia de fora da máquina (BETA-3.4)
 bash deploy/kind/restore-rehearsal.sh          # ensaio completo no kind (APAGA os bancos do cluster local)
+bash deploy/kind/restore-rehearsal.sh --offsite   # o mesmo perdendo também o volume backups, com um S3 de mentira
 ```
 
 O reset do usuário demo (`node build/reset-demo-data.mjs --yes`, o `npm run e2e:reset` do web) funciona também no
@@ -197,7 +199,169 @@ bash deploy/kind/ensaio.sh logs  # logs das peças, se falhar
 bash deploy/kind/ensaio.sh down  # apaga o cluster do ensaio
 ```
 
+Para o beta, a entrada é a Cloudflare Tunnel (ADR-0037): a peça `tunnel` do chart (`tunnel.enabled`, com o token do
+túnel em `tunnel.token`) roda o `cloudflared`, que só faz conexões de saída e entrega os dois domínios ao Traefik; o TLS
+termina na Cloudflare, e o Ingress fica sem TLS. O teste usa um túnel temporário da Cloudflare, sem conta
+(`*.trycloudflare.com`), num cluster kind descartável (`budgetplus-tunel`), e confere de fora a SPA, o gateway e o
+provedor vendo HTTPS:
+
+```bash
+bash deploy/kind/tunel-teste.sh       # cria o cluster, instala com o quick tunnel e confere pelo endereço público
+bash deploy/kind/tunel-teste.sh down  # apaga o cluster do teste
+```
+
+## Beta nesta máquina (cluster kind + Cloudflare Tunnel)
+
+O beta roda nesta máquina, num cluster kind próprio (`budgetplus-beta`), com o chart em modo produção, e os testadores
+chegam pela Cloudflare Tunnel ([ADR-0037](docs/adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md)). O cluster não
+publica porta nenhuma no Windows e é separado do de desenvolvimento: `deploy/kind/down.sh` não apaga os dados dos
+testadores. O compose de produção com o Caddy, na seção seguinte, fica como plano B.
+
+### Preparar a máquina (uma vez)
+
+O beta só fica no ar com a máquina ligada, o Docker aberto e o cluster de pé. No Windows:
+
+1. **Docker Desktop abrindo sozinho:** Settings > General > *Start Docker Desktop when you sign in to your computer*.
+   O nó do cluster do beta tem `restart: unless-stopped` (o `beta.sh up` configura), então volta quando o Docker sobe.
+2. **Login depois de reiniciar:** o Docker Desktop só abre quando alguém entra no Windows. Depois de uma atualização do
+   Windows que reinicia a máquina, o beta fica fora até alguém entrar. O heartbeat do monitor (`monitor.heartbeatUrl`,
+   BETA-7) avisa quando isso acontece. Ajuste o horário ativo do Windows Update (Configurações > Windows Update >
+   Opções avançadas) para as reinicializações caírem fora do horário dos testadores.
+3. **Sem suspensão na tomada**, com a tampa fechada também (num terminal):
+
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0
+   powercfg /setactive SCHEME_CURRENT
+   ```
+
+4. **Disco cifrado** (os dados financeiros de terceiros ficam nesta máquina). O Windows 11 **Home** não tem BitLocker:
+   confira se há *Criptografia do dispositivo* (Configurações > Privacidade e segurança). Sem ela, as opções são o
+   Windows Pro (BitLocker) ou o Linux com o disco cifrado (LUKS), em que o `beta.sh` roda igual.
+5. **Memória do Docker:** por padrão o WSL2 fica com metade da RAM (7,7 GB numa máquina de 16 GB). Medido em
+   2026-12-16, estável: o beta usa cerca de 2,5 GB (2,7 GB na subida) e o cluster de desenvolvimento, com quatro MySQL
+   e a observabilidade, cerca de 3,9 GB; juntos, 6,4 de 7,7 GB. Cabem, mas apertados. Para folga, crie `%USERPROFILE%\.wslconfig` com `[wsl2]` e `memory=11GB`, e rode
+   `wsl --shutdown` (derruba o Docker até reabrir).
+
+### Instalar e atualizar
+
+```bash
+bash deploy/kind/beta.sh init budgetplus.com.br   # uma vez: gera ~/.budgetplus-beta/values.yaml com os segredos
+# preencha no values.yaml os campos PREENCHA: e-mails dos testadores e token do túnel (ver "Domínio e Cloudflare")
+bash deploy/kind/beta.sh up      # cria o cluster, constrói as imagens desta versão e instala
+bash deploy/kind/beta.sh check   # confere pelo Traefik, como o túnel entrega, e o túnel conectado
+bash deploy/kind/beta.sh status  # pods, volumes, conexões do túnel e memória
+bash deploy/kind/beta.sh logs    # logs das peças
+```
+
+- **Os valores** (`~/.budgetplus-beta/values.yaml`, `BETA_DIR` para outro lugar) ficam fora do repositório e só o seu
+  usuário lê (chmod 600; no Windows, a ACL). Eles guardam as senhas dos bancos e as chaves que assinam os tokens:
+  **guarde uma cópia em lugar seguro.** O `init` não sobrescreve um arquivo que já existe.
+- **Atualizar a versão** é `git pull` e `bash deploy/kind/beta.sh up` de novo. As imagens daqui levam o commit na tag
+  (`budgetplus/gateway:beta-<commit>`), o Helm troca os pods, e os bancos e o volume de backup ficam. O `up` recusa
+  mudanças sem commit em `services/`, e no fim remove do nó as imagens das versões anteriores.
+- **Antes do domínio:** `BETA_QUICK_TUNNEL=1 bash deploy/kind/beta.sh up` sobe com um túnel temporário sem conta. O
+  túnel conecta, mas pelo endereço dele o Traefik responde 404 (o Ingress espera os hosts do domínio); o `check`
+  confere o app por dentro.
+- **Memória:** as bases do `account`, do `transactions` e do `reporting` numa instância só de MySQL, a do provedor à
+  parte ([ADR-0038](docs/adr/0038-mysql-compartilhado-por-ora.md)), workers no processo da API e sem Jaeger,
+  Prometheus e collector. Os valores do `init` dizem como religar cada um.
+- **Apagar** (`bash deploy/kind/beta.sh down`) apaga os dados dos testadores e pede para digitar o nome do cluster.
+
+### Domínio e Cloudflare (primeira instalação)
+
+Uma vez, no painel da Cloudflare (o plano gratuito basta) e no `values.yaml` do beta:
+
+1. **Domínio na Cloudflare.** Adicione o domínio (*Add a domain*, plano Free) e troque, no registro do domínio (o
+   registro.br, para `.com.br`), os servidores de DNS pelos dois que a Cloudflare mostrar. Espere o domínio ficar
+   *Active* (minutos a algumas horas).
+2. **HTTPS obrigatório e HSTS** (SSL/TLS > Edge Certificates): *Always Use HTTPS* ligado; *HTTP Strict Transport
+   Security (HSTS)* ligado, com *Max Age* de 12 meses, sem *includeSubDomains* e sem *preload* (o mesmo HSTS do Caddy e
+   do Ingress); *Minimum TLS Version* 1.2. Depois de ligado, os navegadores guardam o HSTS por um ano: o domínio fica só
+   em HTTPS.
+3. **O túnel** (Zero Trust > Networks > Tunnels > *Create a tunnel*, tipo *Cloudflared*, nome `budgetplus-beta`).
+   Copie o token (o texto depois de `--token` no comando de instalação que o painel mostra) e **não** rode esse
+   comando: o `cloudflared` é a peça `tunnel` do chart. Em *Public hostnames*, duas rotas, as duas para o serviço
+   `HTTP` `traefik.traefik.svc.cluster.local:80`:
+   - `app.<domínio>`;
+   - `auth.<domínio>`.
+
+   A Cloudflare cria os registros de DNS das duas. Deixe o *Bot Fight Mode* desligado (Security > Bots): ele desafia
+   chamadas que não são de navegador, como as da API e do login.
+4. **Os valores:** em `~/.budgetplus-beta/values.yaml`, o token em `tunnel.token` e os e-mails dos testadores em
+   `identity.allowedEmails`. Depois:
+
+   ```bash
+   bash deploy/kind/beta.sh up        # instala com o túnel do token
+   bash deploy/kind/beta.sh check     # por dentro, pelo Traefik
+   bash deploy/kind/beta.sh publico   # pela internet, no domínio: o que um testador vê
+   ```
+
+   O `publico` confere as mesmas coisas que o ensaio da produção, sem cadastrar ninguém: SPA, front de contas e
+   gateway em HTTPS, HTTP redirecionado para HTTPS, HSTS na SPA e no provedor, issuer e endpoints do provedor em HTTPS,
+   o cookie do provedor com `secure`, a CSP, cadastro fora dos convites recusado e as respostas passando pela
+   Cloudflare.
+5. **O e-mail de feedback** (`beta@<domínio>`, o do [guia do testador](docs/guia-do-testador.md)): em Email >
+   Email Routing, ligue o roteamento e crie o endereço `beta@<domínio>` encaminhando para o seu e-mail (que a
+   Cloudflare pede para confirmar). Ele cria os registros MX e um SPF no domínio. **O domínio só pode ter um registro
+   SPF:** se o provedor de SMTP (BETA-4, abaixo) pedir outro no mesmo nome, junte os dois num só
+   (`v=spf1 include:<da Cloudflare> include:<do provedor> ~all`).
+6. **Um testador de fora:** alguém da lista entra pelo celular, fora do Wi-Fi de casa (no 4G), cria a conta pelo
+   convite e lança um gasto.
+
+### E-mail (SMTP)
+
+O provedor de login manda a redefinição de senha e os avisos de MFA e passkey; o reporting, a confirmação do e-mail
+dos avisos, os alertas de orçamento e os lembretes; o monitor, os avisos do servidor. Os três usam o mesmo SMTP, com
+dois remetentes do domínio: `avisos@<domínio>` (reporting e monitor) e `nao-responda@<domínio>` (provedor).
+
+1. **Um provedor de SMTP** com plano gratuito que caiba no beta (Brevo, Resend, Amazon SES...). Nele, adicione o
+   domínio e crie as credenciais de SMTP.
+2. **SPF e DKIM** (e, se o provedor pedir, o registro de retorno): os registros que o provedor mostra vão no DNS da
+   Cloudflare, sem o proxy (nuvem cinza). Espere o provedor dar o domínio como verificado. Sem isso, os e-mails caem
+   no spam ou são recusados.
+3. **Os valores**, na seção `smtp` do `~/.budgetplus-beta/values.yaml`: `host`, `user` e `password` do provedor, a
+   porta **587** com `useTls: true` (STARTTLS; o provedor e o reporting não falam a 465) e os remetentes que o `init`
+   já preencheu. Em `monitor.emailTo`, quem recebe os avisos do servidor. Depois, `bash deploy/kind/beta.sh up`.
+4. **Um envio de verdade:** em `https://auth.<domínio>/account/forgot-password`, peça a redefinição para o seu
+   e-mail de testador; o e-mail chega de `nao-responda@<domínio>`. Na SPA, em Avisos, cadastre o e-mail dos avisos: a
+   confirmação chega de `avisos@<domínio>`. Confira no e-mail recebido (mostrar original) `SPF: PASS` e `DKIM: PASS`.
+
+A NetworkPolicy libera a saída para a porta do SMTP só para o provedor, o reporting e o monitor.
+
+### Backup fora da máquina
+
+O backup diário grava no volume `backups`, dentro do Docker desta máquina. Às 3h30, o CronJob `backup-offsite` copia
+esse volume (os diários, os semanais e o registro das exclusões de conta) para um bucket compatível com S3, cifrado
+com o rclone (conteúdo e nomes dos arquivos): o provedor do bucket não lê os dumps.
+
+1. Crie um bucket privado no **Cloudflare R2** (os primeiros 10 GB não custam; o backup do beta tem poucos MB) e um
+   token de API do R2 com leitura e escrita **só nesse bucket**. O Backblaze B2 também serve (`provider: Other`,
+   endpoint `https://s3.<região>.backblazeb2.com`).
+2. Em `~/.budgetplus-beta/values.yaml`, na seção `backup.offsite`: o `endpoint`
+   (`https://<id da conta>.r2.cloudflarestorage.com`), o `bucket`, o `accessKeyId` e o `secretAccessKey` do token, e
+   `enabled: true`. A `password` e o `salt` da cifra o `init` já gerou.
+3. **Guarde fora desta máquina** (num gerenciador de senhas) a senha e o sal da cifra e as chaves do bucket: sem a
+   senha e o sal, a cópia não abre; se a máquina se perder, eles se perdem com ela.
+4. `bash deploy/kind/beta.sh up`. Para não esperar a madrugada:
+   `kubectl --context kind-budgetplus-beta -n budgetplus create job --from=cronjob/backup-offsite primeira-copia`.
+
+A cópia não espelha o volume: nada sai do bucket só porque sumiu daqui. O que passou de `backup.offsite.keepDays`
+(35 dias) e já não está no volume sai; versões anteriores do registro de exclusões ficam em `anteriores/`. Assim, num
+cluster recriado, nem o volume vazio (a cópia se recusa a rodar sem um backup completo) nem um backup novo de bancos
+vazios apagam a cópia boa. O monitor avisa quando a última cópia passa de 26 horas (`backup.offsite.maxAgeHours`).
+
+**Depois de perder a máquina** (ou o volume): recrie o beta com os mesmos valores (`beta.sh up`) e restaure da cópia,
+escolhendo o backup de antes da perda (a lista aparece antes da confirmação):
+
+```bash
+bash deploy/restore.sh --context kind-budgetplus-beta --offsite --from daily/<data_hora>
+```
+
 ## Produção (beta fechado)
+
+Plano B do beta ([ADR-0037](docs/adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md)): um servidor alugado.
 
 O servidor do beta roda o `docker-compose.prod.yml` ([ADR-0028](docs/adr/0028-producao-do-beta.md)), não o
 `docker-compose.yml` de desenvolvimento. Diferenças:
@@ -364,7 +528,9 @@ O serviço `monitor` do compose de produção ([ADR-0032](docs/adr/0032-monitora
 - a SPA e o provedor pelo domínio, com o certificado de verdade;
 - o gateway e os serviços pelo `/health/ready`;
 - o uso do disco do servidor;
-- a idade do último backup completo (o marcador `OK` em `backups/daily/<data>/`).
+- a idade do último backup completo (o marcador `OK` em `backups/daily/<data>/`);
+- com `MONITOR_OFFSITE_MAX_AGE_HOURS` (o chart passa quando `backup.offsite` está ligado), a idade da última cópia para
+  fora da máquina (o marcador `backups/offsite-last`; BETA-3.4).
 
 Ele manda e-mail para `MONITOR_EMAIL_TO` quando algo fica 3 minutos fora, quando o disco passa de
 `MONITOR_DISK_MAX_PERCENT` (80%) ou quando o último backup completo tem mais de `MONITOR_BACKUP_MAX_AGE_HOURS` (26 h).

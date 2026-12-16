@@ -1,57 +1,17 @@
 {{/*
 ADR-0036, decisão 4: um MySQL 8.4 por serviço, em StatefulSet com volume persistente. Com banco gerenciado, o
 `enabled: false` do banco tira o StatefulSet e o `host` aponta para fora.
+
+ADR-0038 (mysql.shared): uma instância só ("mysql") com as bases dos bancos ligados, menos os de mysql.separate (que
+seguem com a instância deles), cada uma com um usuário próprio que só a enxerga. O Service de cada banco (o `host`)
+continua e aponta para a instância.
 */}}
+{{- $sharedKeys := list }}
 {{- range $key, $db := .Values.databases }}
 {{- if $db.enabled }}
----
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: {{ $db.host }}
-  labels: {{- include "budgetplus.labels" $db.host | nindent 4 }}
-spec:
-  serviceName: {{ $db.host }}
-  replicas: 1
-  selector:
-    matchLabels: {{- include "budgetplus.labels" $db.host | nindent 6 }}
-  template:
-    metadata:
-      labels: {{- include "budgetplus.labels" $db.host | nindent 8 }}
-    spec:
-      containers:
-        - name: mysql
-          image: {{ $.Values.images.mysql }}
-          imagePullPolicy: {{ $.Values.imagePullPolicy }}
-          ports:
-            - { name: mysql, containerPort: 3306 }
-          env:
-            - name: MYSQL_DATABASE
-              value: {{ $db.name | quote }}
-            - name: MYSQL_USER
-              value: {{ $db.user | quote }}
-            - name: MYSQL_PASSWORD
-              valueFrom:
-                secretKeyRef: { name: budgetplus-secrets, key: {{ $key }}-db-password }
-            - name: MYSQL_ROOT_PASSWORD
-              valueFrom:
-                secretKeyRef: { name: budgetplus-secrets, key: {{ $key }}-db-root-password }
-          readinessProbe:
-            exec:
-              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent"]
-            initialDelaySeconds: 10
-            periodSeconds: 10
-            timeoutSeconds: 5
-          volumeMounts:
-            - { name: data, mountPath: /var/lib/mysql }
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: ["ReadWriteOnce"]
-        resources:
-          requests:
-            storage: {{ $db.storage }}
+{{- $shared := include "budgetplus.inSharedMysql" (dict "root" $ "key" $key) }}
+{{- $pod := ternary "mysql" $db.host (eq $shared "true") }}
+{{- if $shared }}{{ $sharedKeys = append $sharedKeys $key }}{{ end }}
 ---
 apiVersion: v1
 kind: Service
@@ -59,8 +19,34 @@ metadata:
   name: {{ $db.host }}
   labels: {{- include "budgetplus.labels" $db.host | nindent 4 }}
 spec:
-  selector: {{- include "budgetplus.labels" $db.host | nindent 4 }}
+  selector: {{- include "budgetplus.labels" $pod | nindent 4 }}
   ports:
     - { name: mysql, port: 3306, targetPort: mysql }
+{{- if not $shared }}
+---
+{{ include "budgetplus.mysql" (dict "root" $ "name" $db.host "storage" $db.storage "key" $key "db" $db) }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if $sharedKeys }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init
+  labels: {{- include "budgetplus.labels" "mysql" | nindent 4 }}
+data:
+  # Roda na primeira subida do volume: o entrypoint da imagem lê (source) os .sh de docker-entrypoint-initdb.d, e o
+  # docker_process_sql dele entra como root. Uma base e um usuário por banco, com as senhas de <BANCO>_DB_PASSWORD.
+  bases.sh: |
+    {{- range $key := $sharedKeys }}
+    {{- $db := index $.Values.databases $key }}
+    docker_process_sql <<SQL
+    CREATE DATABASE IF NOT EXISTS \`{{ $db.name }}\`;
+    CREATE USER IF NOT EXISTS '{{ $key }}'@'%' IDENTIFIED BY '${ {{- upper $key }}_DB_PASSWORD}';
+    GRANT ALL PRIVILEGES ON \`{{ $db.name }}\`.* TO '{{ $key }}'@'%';
+    SQL
+    {{- end }}
+---
+{{ include "budgetplus.mysql" (dict "root" $ "name" "mysql" "storage" .Values.mysql.storage "keys" $sharedKeys) }}
 {{- end }}

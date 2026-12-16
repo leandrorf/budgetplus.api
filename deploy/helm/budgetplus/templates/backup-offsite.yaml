@@ -1,0 +1,161 @@
+{{/*
+Cópia do backup para fora da máquina (BETA-3.4): o CronJob "backup-offsite" copia o volume "backups" para um bucket
+compatível com S3, com o rclone, cifrado com o rclone crypt (conteúdo e nomes dos arquivos). O provedor do bucket não
+lê os dumps; sem a senha e o sal (backup.offsite.password e salt), ninguém lê, nem o dono.
+
+offsite.sh:
+- push (o CronJob): copia o volume para "atual/" no bucket e grava offsite-last-run a cada tentativa e offsite-last
+  quando dá certo (o monitor confere a idade). Não espelha o volume: o arquivo que muda (o erasures/erased-users.log)
+  tem a versão anterior guardada em "anteriores/<data>/", e só sai do bucket o que passou de backup.offsite.keepDays
+  dias e não está mais no volume (o registro de exclusões atual nunca sai). Antes da cópia, as linhas do registro de
+  exclusões que o bucket tem e o volume não voltam para o volume: num cluster recriado, um registro novo não esconde
+  as exclusões de antes, que a restauração precisa reaplicar (ADR-0031). Assim um cluster recriado, com o volume vazio
+  ou com um backup novo de bancos vazios, não apaga a cópia boa antes de o dono restaurá-la. Sem nenhum backup
+  completo no volume, não roda.
+- pull (o deploy/restore.sh --offsite): copia "atual/" do bucket para o volume, sem apagar nada daqui; o registro de
+  exclusões, juntando as linhas (uma exclusão feita no cluster recriado antes da restauração continua lá).
+*/}}
+{{- if and .Values.backup.enabled .Values.backup.offsite.enabled }}
+{{- $o := .Values.backup.offsite }}
+{{- if not (and $o.endpoint $o.bucket) }}
+{{- fail "backup.offsite: endpoint e bucket são obrigatórios com backup.offsite.enabled" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-offsite-script
+  labels: {{- include "budgetplus.labels" "backup-offsite" | nindent 4 }}
+data:
+  offsite.sh: |
+    #!/bin/sh
+    set -eu
+    # Os dois remotes do rclone pelas variáveis de ambiente: "destino" (o bucket) e "cifrado" (a cifra sobre ele). As
+    # senhas da cifra vão ofuscadas, como o rclone pede, pela entrada padrão (fora da linha de comando).
+    export RCLONE_CONFIG_DESTINO_TYPE=s3
+    export RCLONE_CONFIG_DESTINO_PROVIDER="$OFFSITE_PROVIDER"
+    export RCLONE_CONFIG_DESTINO_ENDPOINT="$OFFSITE_ENDPOINT"
+    export RCLONE_CONFIG_DESTINO_REGION="$OFFSITE_REGION"
+    export RCLONE_CONFIG_DESTINO_ACCESS_KEY_ID="$OFFSITE_ACCESS_KEY_ID"
+    export RCLONE_CONFIG_DESTINO_SECRET_ACCESS_KEY="$OFFSITE_SECRET_ACCESS_KEY"
+    # O bucket já existe (o token do provedor costuma não poder criar buckets).
+    export RCLONE_CONFIG_DESTINO_NO_CHECK_BUCKET=true
+    export RCLONE_CONFIG_CIFRADO_TYPE=crypt
+    export RCLONE_CONFIG_CIFRADO_REMOTE="destino:$OFFSITE_BUCKET/$OFFSITE_PATH"
+    RCLONE_CONFIG_CIFRADO_PASSWORD="$(printf '%s' "$OFFSITE_PASSWORD" | rclone obscure -)"
+    RCLONE_CONFIG_CIFRADO_PASSWORD2="$(printf '%s' "$OFFSITE_SALT" | rclone obscure -)"
+    export RCLONE_CONFIG_CIFRADO_PASSWORD RCLONE_CONFIG_CIFRADO_PASSWORD2
+
+    # O registro de exclusões do bucket, linha a linha, no do volume (só as que faltam, no fim): nem a cópia nem a volta
+    # dela trocam um registro pelo outro. Sem registro no bucket, não faz nada.
+    merge_erasures() {
+      log=/backups/erasures/erased-users.log
+      rclone copyto cifrado:atual/erasures/erased-users.log /tmp/erasures-bucket.log 2>/dev/null || return 0
+      [ -s /tmp/erasures-bucket.log ] || return 0
+      mkdir -p /backups/erasures
+      touch "$log"
+      # awk e não grep -vxFf: o grep do busybox, com o registro local vazio (o provedor cria o arquivo ao subir), não
+      # devolve linha nenhuma.
+      missing="$(awk -v vol="$log" 'BEGIN { while ((getline line < vol) > 0) seen[line] = 1 } !seen[$0]' \
+        /tmp/erasures-bucket.log)"
+      if [ -n "$missing" ]; then
+        printf '%s\n' "$missing" >>"$log"
+        echo "registro de exclusões: $(printf '%s\n' "$missing" | grep -c .) linha(s) do bucket no volume"
+      fi
+    }
+
+    case "${1:-}" in
+      push)
+        stamp="$(date '+%Y-%m-%d %H:%M %Z')"
+        if ! ls /backups/daily/*/OK >/dev/null 2>&1; then
+          echo "$stamp FALHOU: nenhum backup completo no volume (a cópia não roda para não apagar a do bucket)" \
+            | tee /backups/offsite-last-run
+          exit 1
+        fi
+        merge_erasures || exit 1
+        if rclone copy /backups cifrado:atual --backup-dir "cifrado:anteriores/$(date +%Y-%m-%d_%H%M%S)" \
+             --exclude '/offsite-last*' --exclude '/lost+found/**' --exclude '/daily/.*.partial/**' \
+             --stats-one-line -v \
+          && (cd /backups && find . -type f | sed 's|^\.|/atual|') >/tmp/no-volume \
+          && rclone delete cifrado: --min-age "${OFFSITE_KEEP_DAYS}d" --exclude-from /tmp/no-volume \
+               --exclude '/atual/erasures/**' --rmdirs; then
+          echo "$stamp OK" >/backups/offsite-last-run
+          touch /backups/offsite-last
+        else
+          echo "$stamp FALHOU: rclone (veja o log do Job)" >/backups/offsite-last-run
+          exit 1
+        fi
+        ;;
+      pull)
+        rclone copy cifrado:atual /backups --exclude '/erasures/erased-users.log' --stats-one-line -v
+        merge_erasures
+        ;;
+      *) echo "uso: offsite.sh push|pull" >&2; exit 2 ;;
+    esac
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-offsite
+  labels: {{- include "budgetplus.labels" "backup-offsite" | nindent 4 }}
+spec:
+  schedule: {{ $o.schedule | quote }}
+  timeZone: {{ .Values.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels: {{- include "budgetplus.labels" "backup-offsite" | nindent 8 }}
+    spec:
+      # Uma nova tentativa (uma queda de rede no meio); se falhar de novo, o próximo dia tenta e o monitor avisa.
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: {{- include "budgetplus.labels" "backup-offsite" | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: offsite
+              image: {{ .Values.images.rclone }}
+              imagePullPolicy: {{ .Values.imagePullPolicy }}
+              command: ["sh", "/opt/offsite/offsite.sh", "push"]
+              env:
+                - name: TZ
+                  value: {{ .Values.timeZone | quote }}
+                - name: OFFSITE_PROVIDER
+                  value: {{ $o.provider | quote }}
+                - name: OFFSITE_ENDPOINT
+                  value: {{ $o.endpoint | quote }}
+                - name: OFFSITE_REGION
+                  value: {{ $o.region | quote }}
+                - name: OFFSITE_BUCKET
+                  value: {{ $o.bucket | quote }}
+                - name: OFFSITE_PATH
+                  value: {{ $o.path | quote }}
+                - name: OFFSITE_KEEP_DAYS
+                  value: {{ $o.keepDays | quote }}
+                - name: OFFSITE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef: { name: budgetplus-secrets, key: offsite-access-key-id }
+                - name: OFFSITE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: { name: budgetplus-secrets, key: offsite-secret-access-key }
+                - name: OFFSITE_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: budgetplus-secrets, key: offsite-password }
+                - name: OFFSITE_SALT
+                  valueFrom:
+                    secretKeyRef: { name: budgetplus-secrets, key: offsite-salt }
+              volumeMounts:
+                - { name: script, mountPath: /opt/offsite, readOnly: true }
+                - { name: backups, mountPath: /backups }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 256Mi }
+          volumes:
+            - name: script
+              configMap: { name: backup-offsite-script }
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }
+{{- end }}

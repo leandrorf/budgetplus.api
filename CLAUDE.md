@@ -53,6 +53,8 @@ node build/reset-demo-data.mjs --yes   # zera os dados do usuário demo
 bash deploy/kind/up.sh                 # cria o cluster, constrói as imagens daqui e instala o chart
 bash deploy/kind/down.sh               # apaga o cluster
 bash deploy/kind/ensaio.sh             # ensaio da produção num cluster próprio (down para apagar)
+bash deploy/kind/tunel-teste.sh        # Cloudflare Tunnel do chart com um quick tunnel (down para apagar)
+bash deploy/kind/beta.sh up            # o beta (cluster próprio, modo produção, túnel); valores em ~/.budgetplus-beta
 ```
 
 Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração não passam pelo MySQL; mudança em

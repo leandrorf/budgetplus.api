@@ -7,7 +7,97 @@ app.kubernetes.io/part-of: budgetplus
 {{/* Connection string do banco de um serviço, pela chave em .Values.databases. */}}
 {{- define "budgetplus.connectionString" -}}
 {{- $db := index .root.Values.databases .key -}}
-server={{ $db.host }};port=3306;database={{ $db.name }};user={{ $db.user }};password={{ $db.password }};
+server={{ $db.host }};port=3306;database={{ $db.name }};user={{ include "budgetplus.dbUser" . }};password={{ $db.password }};
+{{- end }}
+
+{{/*
+"true" se o banco de um serviço (root e key) fica na instância compartilhada (ADR-0038): mysql.shared, o banco do chart
+(enabled) e fora de mysql.separate.
+*/}}
+{{- define "budgetplus.inSharedMysql" -}}
+{{- $db := index .root.Values.databases .key -}}
+{{- if and .root.Values.mysql.shared $db.enabled (not (has .key .root.Values.mysql.separate)) }}true{{ end -}}
+{{- end }}
+
+{{/* Usuário do banco de um serviço: o de .Values.databases, ou o nome da chave na instância compartilhada (ADR-0038). */}}
+{{- define "budgetplus.dbUser" -}}
+{{- $db := index .root.Values.databases .key -}}
+{{- if include "budgetplus.inSharedMysql" . }}{{ .key }}{{ else }}{{ $db.user }}{{ end -}}
+{{- end }}
+
+{{/*
+StatefulSet de um MySQL 8.4 com volume. Parâmetros: root, name, storage e
+- key e db: um banco só (as variáveis MYSQL_* criam a base e o usuário dele), ou
+- keys: a instância compartilhada (ADR-0038), com o ConfigMap mysql-init criando uma base e um usuário por chave.
+*/}}
+{{- define "budgetplus.mysql" -}}
+{{- $root := .root -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .name }}
+  labels: {{- include "budgetplus.labels" .name | nindent 4 }}
+spec:
+  serviceName: {{ .name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "budgetplus.labels" .name | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" .name | nindent 8 }}
+    spec:
+      containers:
+        - name: mysql
+          image: {{ $root.Values.images.mysql }}
+          imagePullPolicy: {{ $root.Values.imagePullPolicy }}
+          ports:
+            - { name: mysql, containerPort: 3306 }
+          env:
+            {{- if .keys }}
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: mysql-root-password }
+            {{- range $key := .keys }}
+            - name: {{ upper $key }}_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: {{ $key }}-db-password }
+            {{- end }}
+            {{- else }}
+            - name: MYSQL_DATABASE
+              value: {{ .db.name | quote }}
+            - name: MYSQL_USER
+              value: {{ .db.user | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: {{ .key }}-db-password }
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: {{ .key }}-db-root-password }
+            {{- end }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+            {{- if .keys }}
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+            {{- end }}
+      {{- if .keys }}
+      volumes:
+        - name: init
+          configMap: { name: mysql-init }
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .storage }}
 {{- end }}
 
 {{/* Origens aceitas no CORS das APIs: o app e as extras. */}}
@@ -41,6 +131,29 @@ do provedor; o emissor validado é o público, com barra final (ADR-0036, decis�
 {{- end }}
 
 {{/* Token de serviço (client credentials) no provedor, pelo endereço interno. */}}
+{{/*
+SMTP de uma API (o provedor e o reporting; BETA-4): o mesmo servidor, com o remetente de cada uma. Parâmetros: root e
+from. A senha vem do Secret, só com smtp.user.
+*/}}
+{{- define "budgetplus.smtpEnv" -}}
+{{- $s := .root.Values.smtp -}}
+- name: Smtp__Host
+  value: {{ $s.host | quote }}
+- name: Smtp__Port
+  value: {{ $s.port | quote }}
+- name: Smtp__From
+  value: {{ .from | quote }}
+- name: Smtp__UseTls
+  value: {{ $s.useTls | quote }}
+{{- if $s.user }}
+- name: Smtp__User
+  value: {{ $s.user | quote }}
+- name: Smtp__Password
+  valueFrom:
+    secretKeyRef: { name: budgetplus-secrets, key: smtp-password }
+{{- end }}
+{{- end }}
+
 {{- define "budgetplus.serviceAuthEnv" -}}
 - name: ServiceAuth__TokenEndpoint
   value: http://identity:8080/oauth/token

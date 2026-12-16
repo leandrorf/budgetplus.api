@@ -4479,7 +4479,11 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     lista. No compose, a imagem 1.5.0 e `AUTH_ALLOWED_EMAILS` (vazio por padrão: cadastro aberto); README e
     `.env.example`.
   - Estimativa: 3 · **Must** · Dependências: —
-- 🟡 **BETA-3** Deploy de produção num servidor com domínio e HTTPS. → [ADR-0028](adr/0028-producao-do-beta.md).
+- 🟡 **BETA-3** Deploy de produção com domínio e HTTPS. → [ADR-0028](adr/0028-producao-do-beta.md),
+  [ADR-0037](adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md).
+  - **Mudança de caminho (2026-12-07, decisão do dono do produto):** o beta roda nesta máquina, num cluster kind
+    próprio em modo produção, e os testadores chegam pela Cloudflare Tunnel (ADR-0037). O `docker-compose.prod.yml` e
+    o Caddy abaixo ficam como plano B. O que falta virou os subitens BETA-3.1 a BETA-3.5.
   - Aceite: `docker-compose.prod.yml` com proxy reverso e certificado automático (Let's Encrypt); provedor em
     `Production` com chaves próprias, issuer do domínio e HTTPS obrigatório; CORS, redirect do OAuth e build da SPA
     com o domínio; segredos só no `.env`, sem valor padrão; bancos, Jaeger, Prometheus e Mailpit sem porta para fora;
@@ -4495,10 +4499,90 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Ensaio no CI (2026-12-05): workflow `Ensaio da produção` (`infra/ensaio/ensaio.sh`, sob demanda) sobe o
     `docker-compose.prod.yml` inteiro com domínios de teste e a autoridade de certificados do Caddy; smoke test pelo
     Caddy em HTTPS e as conferências do ADR-0028 que não dependem do servidor.
-  - Estimativa: 8 · **Must** · Dependências: BETA-1, BETA-2
-- 🔵 **BETA-4** E-mail de verdade (SMTP).
+  - Estimativa: 8 (+8 dos subitens) · **Must** · Dependências: BETA-1, BETA-2
+  - ✅ **BETA-3.1** ADR-0037: beta nesta máquina pela Cloudflare Tunnel.
+    - Estimativa: 1
+  - ✅ **BETA-3.2** Túnel no chart.
+    - Aceite: peça `tunnel` (`cloudflared` com a imagem fixada, token num Secret, desligada por padrão) que manda os
+      dois hosts para o Traefik; o Traefik confia no `X-Forwarded-Proto` só do `cloudflared`, e o provedor vê HTTPS;
+      NetworkPolicies do `cloudflared` (para o Traefik e saída 443 e 7844), com o `check-network-policies.mjs` e o
+      `check-chart-images.mjs` cobrindo a peça nova; render no CI com o túnel ligado; conferido com um túnel de teste
+      (quick tunnel, sem conta) num cluster descartável.
+    - Feito (2026-12-15): peça `tunnel` (`cloudflare/cloudflared:2026.12.0`, `tunnel.token` no Secret, `tunnel.quick` para
+      teste); o chart recusa o túnel sem token e com TLS no Ingress. NetworkPolicy `tunnel` sem entrada, com saída para o
+      Traefik e para a Cloudflare (443, 7844 TCP e UDP); o `check-network-policies.mjs` recusa entrada no cloudflared e
+      saída de outra peça para outro namespace, e o `check-chart-images.mjs` confere a versão fixada das imagens fora dos
+      composes. Render do beta (produção com o túnel) no CI. `deploy/kind/tunel-teste.sh`: num cluster descartável, o
+      quick tunnel conectou por QUIC e, pelo endereço público, a SPA, o front de contas e o gateway responderam, e o
+      provedor viu HTTPS (cookie com `secure`); 5 de 5 conferências. O Traefik do beta precisa de
+      `ports.web.forwardedHeaders.trustedIPs` com a rede dos pods (BETA-3.3).
+    - Estimativa: 3 · Dependências: BETA-3.1
+  - ✅ **BETA-3.3** Cluster do beta nesta máquina.
+    - Aceite: um script que cria o cluster kind do beta (nome próprio, sem portas no Windows), instala o Traefik e o
+      chart em modo produção com os valores fora do git (`chmod 600`, como o `ensaio.sh`) e atualiza a versão sem
+      apagar os dados; o cluster volta sozinho depois de reiniciar o Windows; a memória medida com o beta e o
+      desenvolvimento no ar; roteiro no README (inclusive BitLocker, sem suspensão, Docker Desktop no login).
+    - Feito (2026-12-16): `deploy/kind/beta.sh` (`init`, `up`, `check`, `status`, `logs`, `down`). O `init` gera os
+      valores com os segredos em `~/.budgetplus-beta` (só o dono lê: chmod 600, ou a ACL no Windows, onde o chmod não
+      vale) e não sobrescreve; o `up` cria o cluster `budgetplus-beta` sem portas, o Traefik aceitando o
+      `X-Forwarded-Proto` da rede dos pods e o chart em produção, com as imagens daqui marcadas com o commit (recusa
+      mudança sem commit em `services/`) e sem as tags das versões anteriores; o `check` confere pelo Traefik, como o
+      túnel entrega, a SPA, o front de contas, o gateway, o issuer em HTTPS e o cookie com `secure`. Memória: MySQL
+      compartilhado com o provedor à parte, workers no processo da API, sem observabilidade. Conferido num cluster de
+      teste com quick tunnel: subida em 7,5 min; atualização para outro commit em 2,3 min, com as migrações da nova
+      revisão e os dados dos dois MySQL intactos; reinício do nó (`docker restart`) com tudo de volta em 1 min. O nó
+      fica com `restart: unless-stopped` (o kind cria com `on-failure:1`, que não religa depois de um desligamento
+      limpo). Memória medida, estável: beta 2,5 GB e desenvolvimento 3,9 GB, de 7,7 GB. Roteiro no README (Docker no
+      login, login depois de reiniciar, sem suspensão, disco cifrado: o Windows 11 Home não tem BitLocker).
+      **Falta conferir:** reiniciar o Windows de verdade com o beta no ar.
+    - Estimativa: 2 · Dependências: BETA-3.2
+  - ✅ **BETA-3.4** Backup fora da máquina.
+    - Aceite: cópia diária do volume `backups` para o destino escolhido pelo dono do produto; o `restore.sh` restaura
+      a partir dessa cópia num cluster descartável; o monitor avisa quando a cópia atrasa.
+    - Destino (dono do produto, 2026-12-16: "tudo é beta", o mais simples): um bucket compatível com S3, com o
+      Cloudflare R2 recomendado (a mesma conta do túnel; o Backblaze B2 também serve).
+    - Feito (2026-12-16): CronJob `backup-offsite` (`rclone/rclone:1.76.1`, desligado por padrão, `backup.offsite`)
+      às 3h30, cifrado com o rclone crypt (conteúdo e nomes; senha e sal no Secret, gerados pelo `beta.sh init`). Não
+      espelha: copia para `atual/`, guarda em `anteriores/` a versão trocada do registro de exclusões e só apaga do
+      bucket o que passou de `keepDays` (35) e já não está no volume; não roda sem um backup completo no volume. O
+      registro de exclusões nunca é trocado, só juntado: na cópia e na volta, as linhas que faltam de um lado entram
+      no outro (num cluster recriado, o registro novo, que o provedor cria vazio, não esconde as exclusões de antes). Grava `offsite-last` e `offsite-last-run` no volume, e o
+      monitor (`MONITOR_OFFSITE_MAX_AGE_HOURS`, de `backup.offsite.maxAgeHours`) avisa depois de 26 h sem cópia.
+      NetworkPolicy `backup-offsite` com saída só para as portas do bucket. `deploy/restore.sh --offsite` traz a cópia
+      para o volume (sem apagar nada) e mostra os backups completos para escolher o `--from`.
+      `deploy/kind/restore-rehearsal.sh --offsite`: um S3 de mentira (`rclone serve s3`) na rede do kind; o ensaio
+      confere o bucket cifrado, apaga o release e todos os volumes (o `backups` também), confere a recusa com o volume
+      vazio e que um backup de bancos vazios mais a cópia não tiram nada do bucket, restaura da cópia e confere as
+      contagens, a pessoa excluída e o smoke test. Render com a cópia ligada no CI. Roteiro no README.
+      **Falta:** o bucket de verdade, com a conta do dono do produto (junto com o BETA-3.5).
+    - Estimativa: 2 · Dependências: BETA-3.3, destino escolhido pelo dono do produto
+  - 🟡 **BETA-3.5** Primeira instalação com o domínio.
+    - Aceite: domínio na Cloudflare, túnel com `app.` e `auth.`, "Always Use HTTPS" e HSTS ligados; as conferências do
+      ensaio da produção passam pelo domínio de verdade; um testador entra de fora da rede de casa.
+    - Pronto (2026-12-16): `bash deploy/kind/beta.sh publico`, as conferências do ensaio da produção
+      (`deploy/kind/ensaio-checks.mjs`) pela internet, no domínio, sem o smoke test (ele cadastraria um usuário) e com as
+      respostas conferidas como da Cloudflare (`cf-ray`, inclusive o redirecionamento para HTTPS); o ensaio ganhou a
+      conferência do cookie do provedor com `secure`. Roteiro no README ("Domínio e Cloudflare"): domínio, HSTS e
+      "Always Use HTTPS", túnel com as duas rotas para o Traefik, valores, `up`, `check` e `publico`.
+    - **Falta (dono do produto):** o domínio e a conta da Cloudflare, o token do túnel e os e-mails dos testadores; depois,
+      `beta.sh up` e `beta.sh publico`, o bucket do BETA-3.4 e um testador entrando pelo 4G.
+    - Estimativa: 1 · Dependências: BETA-3.3, domínio e conta da Cloudflare do dono do produto
+- 🟡 **BETA-4** E-mail de verdade (SMTP).
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
     alertas de orçamento e lembretes); remetente do domínio; um envio de verdade conferido no servidor.
+  - Visto no BETA-3.3: o chart passa só `smtp.host`, `smtp.port` e `smtp.useTls`; falta o usuário, a senha (no Secret) e
+    o remetente de cada serviço (o reporting fixa `avisos@expense.local`), como o `docker-compose.prod.yml` já faz.
+  - Pronto (2026-12-16): o chart passa ao provedor, ao reporting e ao monitor o mesmo SMTP do compose de produção:
+    `smtp.user`, `smtp.password` (no Secret, obrigatória com o usuário), `Smtp__UseTls` (as APIs tinham o padrão
+    desligado) e os remetentes `smtp.fromApp` (reporting e monitor) e `smtp.fromAuth` (provedor). O `beta.sh init`
+    preenche os remetentes com o domínio. Conferido no cluster de desenvolvimento, com o Mailpit exigindo usuário e
+    senha: a redefinição de senha (de `fromAuth`), a confirmação do e-mail dos avisos do reporting e o aviso do monitor
+    (de `fromApp`) chegaram; com a senha errada no Mailpit, o envio foi recusado (535). Roteiro no README ("E-mail
+    (SMTP)"): provedor de SMTP, SPF e DKIM na Cloudflare, valores e o envio de verdade.
+  - **Falta (dono do produto):** a conta no provedor de SMTP com o domínio verificado e um envio de verdade no beta.
+  - Visto: com o SMTP fora, o `POST /account/forgot-password` do provedor respondia 500 só para e-mail com cadastro (e
+    ligar o MFA, depois de gravar, sem mostrar os códigos de recuperação). Corrigido no `lrf.auth.api` 1.7.1
+    ([#47](https://github.com/leandrorf/lrf.auth.api/pull/47)): a falha vai para o log e a resposta não muda.
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟡 **BETA-5** Guia do testador e versão visível.
   - Aceite: guia curto com o que testar (importar extrato e fatura, regras, faturas, orçamentos, metas), as
@@ -4512,8 +4596,13 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     [`docs/guia-do-testador.md`](guia-do-testador.md): por onde começar, o que testar (extrato e fatura reais
     primeiro), as limitações conhecidas, como mandar o retorno (versão, passos, print sem dados sensíveis) e como sair.
     Canal de feedback: e-mail (decisão do dono do produto em 2026-12-05). Texto do convite em
-    [`docs/convite-do-testador.md`](convite-do-testador.md), com o que fazer antes de mandar (lista de convidados). **Falta:** preencher no guia o endereço
-    do site e o e-mail de feedback (espera o servidor e o domínio, BETA-3).
+    [`docs/convite-do-testador.md`](convite-do-testador.md), com o que fazer antes de mandar (lista de convidados).
+    Com o beta nesta máquina (ADR-0037, 2026-12-16): o guia ganhou "Onde o beta roda" (num computador pessoal, fora do
+    ar quando ele ou a internet caem; a conexão pela Cloudflare, que decifra o tráfego no caminho) e a cópia cifrada
+    do backup fora do computador; o convite diz o mesmo em uma frase, lista o que precisa estar pronto antes do
+    primeiro convite (BETA-3.4, 3.5 e 4) e troca o `.env` do compose pelo `identity.allowedEmails` do beta; o e-mail
+    de feedback (`beta@<domínio>`) pelo Email Routing da Cloudflare, no README. **Falta (dono do produto):** preencher
+    no guia e no convite o endereço do site e o e-mail de feedback, quando o domínio existir (BETA-3.5).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟢 **BETA-6** Excluir minha conta e meus dados. → [ADR-0031](adr/0031-excluir-minha-conta.md).
   - Aceite: a pessoa pede a exclusão confirmando a identidade; somem a conta no provedor e os dados dela em accounts,
@@ -4604,9 +4693,10 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
 **Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (26 pts; o BETA-6 foi
 refinado em 2026-12-03 de 5 para 23 pts).
 
-**Precisa do dono do produto (para BETA-3 e BETA-4):** o servidor (sugestão: 2 vCPU e 4 GB de RAM), o domínio e os
-subdomínios (sugestão: `app.` para a SPA e a API, `auth.` para o provedor), o provedor de SMTP com o remetente e a
-lista de e-mails dos testadores (vai para a configuração do servidor, nunca para o repositório).
+**Precisa do dono do produto (para BETA-3 e BETA-4; lista no ADR-0037):** o domínio na Cloudflare (sugestão: `app.`
+para a SPA e a API, `auth.` para o provedor), a conta grátis da Cloudflare com o túnel, o provedor de SMTP com o
+remetente, a lista de e-mails dos testadores (vai para os valores locais, nunca para o repositório) e o destino da
+cópia do backup fora desta máquina. O servidor alugado deixou de ser necessário (2026-12-07).
 
 ## 🟢 EPIC CAD — Cadastro de categorias, subcategorias e "para quem"  · *Done*
 **Problema:** a categoria é texto livre digitado em cada lançamento. Não há uma lista para escolher nem um jeito de
@@ -4794,6 +4884,14 @@ microsserviços possível e executável em Kubernetes.
     `X-Forwarded-Proto` da rede dos pods. `deploy/kind/ensaio.sh` confere, num cluster próprio, o mesmo que o
     `infra/ensaio` e o smoke test pelo Ingress; job sob demanda no workflow "Ensaio da producao".
   - Estimativa: 5 · **Must** · Dependências: K8S-2, K8S-4
+- ✅ **K8S-9** Bases numa instância só de MySQL, por ora (ADR-0038).
+  - Decisão do dono do produto (2026-12-15): com o cluster de desenvolvimento e um segundo cluster no ar, o Docker
+    desta máquina (7,7 GB) ficou sem memória; por ora, as bases do account, do transactions e do reporting numa
+    instância só. A do provedor (lrf.auth.api) segue com a instância dela (decisão do dono, no mesmo dia).
+  - Aceite: `mysql.shared` com um StatefulSet `mysql`, uma base e um usuário só dela por banco, os Services desses bancos
+    apontando para ele; `mysql.separate` (padrão `[identity]`) com os bancos que seguem com a instância própria; desligado, o chart renderiza igual ao de antes; NetworkPolicies do `mysql` conferidas no CI;
+    ligado no `deploy/kind/up.sh` e no teste do túnel; reset do demo e ensaio de restauração nos dois modos.
+  - Estimativa: 2 · **Should** · Dependências: K8S-1
 - 🔵 **K8S-8** Produção no cluster de verdade.
   - Decisão do dono do produto (2026-12-07, ADR-0036): por ora tudo roda na máquina de desenvolvimento, no kind.
     **Onde roda o cluster** da produção (gerenciado, como AKS, EKS, GKE ou DigitalOcean, ou um k3s próprio) fica
