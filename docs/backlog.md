@@ -4822,6 +4822,13 @@ microsserviços possível e executável em Kubernetes.
     `X-Forwarded-Proto` da rede dos pods. `deploy/kind/ensaio.sh` confere, num cluster próprio, o mesmo que o
     `infra/ensaio` e o smoke test pelo Ingress; job sob demanda no workflow "Ensaio da producao".
   - Estimativa: 5 · **Must** · Dependências: K8S-2, K8S-4
+- ✅ **K8S-9** Bases numa instância só de MySQL, por ora (ADR-0038).
+  - Decisão do dono do produto (2026-12-15): com o cluster de desenvolvimento e um segundo cluster no ar, o Docker
+    desta máquina (7,7 GB) ficou sem memória; por ora, as quatro bases numa instância só.
+  - Aceite: `mysql.shared` com um StatefulSet `mysql`, uma base e um usuário só dela por banco, os Services de cada banco
+    apontando para ele; desligado, o chart renderiza igual ao de antes; NetworkPolicies do `mysql` conferidas no CI;
+    ligado no `deploy/kind/up.sh` e no teste do túnel; reset do demo e ensaio de restauração nos dois modos.
+  - Estimativa: 2 · **Should** · Dependências: K8S-1
 - 🔵 **K8S-8** Produção no cluster de verdade.
   - Decisão do dono do produto (2026-12-07, ADR-0036): por ora tudo roda na máquina de desenvolvimento, no kind.
     **Onde roda o cluster** da produção (gerenciado, como AKS, EKS, GKE ou DigitalOcean, ou um k3s próprio) fica
