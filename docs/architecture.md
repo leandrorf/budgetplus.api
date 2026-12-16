@@ -543,7 +543,10 @@ fica para quando o beta pedir escala ou acesso de fora.
   - as migrations rodam num Job por revisão (o modo "só migrar" das quatro APIs com banco), e as réplicas esperam
     por ele;
   - os workers do `transactions` e do `reporting` ficam num Deployment à parte, com uma réplica.
-- **Dados:** os bancos ficam em StatefulSet com volume (ou num banco gerenciado). O backup é um CronJob com o mesmo
+- **Dados:** os bancos ficam em StatefulSet com volume (ou num banco gerenciado). Por ora, nos clusters desta máquina,
+  as bases do `account`, do `transactions` e do `reporting` ficam numa instância só (`mysql.shared`,
+  [ADR-0038](adr/0038-mysql-compartilhado-por-ora.md)), cada uma com um usuário que só a enxerga; os Services desses
+  bancos apontam para ela. O banco do provedor (`identity-db`) segue com a instância própria (`mysql.separate`). O backup é um CronJob com o mesmo
   script, gravando no volume `backups`; a restauração (`deploy/restore.sh`) reaplica as exclusões de conta.
 - **Operação:** o monitor do ADR-0032 roda num Deployment.
 - **Modo produção:** o provedor em `Production`, TLS no Ingress com HSTS e redirecionamento para HTTPS, e cadastro só

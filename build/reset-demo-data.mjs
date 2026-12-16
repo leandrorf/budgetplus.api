@@ -28,12 +28,13 @@ const KUBE_CONTEXT = process.env.KUBE_CONTEXT ?? 'kind-budgetplus';
 const KUBE_NAMESPACE = process.env.KUBE_NAMESPACE ?? 'budgetplus';
 const MYSQL = 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B "$MYSQL_DATABASE" 2>/dev/null';
 
-// Container do compose -> StatefulSet do chart, para cada banco.
+// Container do compose -> StatefulSet do chart e base, para cada banco. Com a instância compartilhada do chart
+// (mysql.shared, ADR-0038), as bases dela ficam no pod mysql-0, sem MYSQL_DATABASE: a base vai no comando.
 const DATABASES = {
-  'expense-identity-db': 'identity-db',
-  'budgetplus-account-db': 'account-db',
-  'expense-transactions-db': 'transactions-db',
-  'expense-reporting-db': 'reporting-db',
+  'expense-identity-db': ['identity-db', 'lrf_auth'],
+  'budgetplus-account-db': ['account-db', 'budgetplus_account'],
+  'expense-transactions-db': ['transactions-db', 'expense_transactions'],
+  'expense-reporting-db': ['reporting-db', 'expense_reporting'],
 };
 
 const quiet = { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' };
@@ -46,7 +47,7 @@ const composeUp = () => {
 };
 const clusterUp = () => {
   try {
-    execFileSync('kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'get', 'statefulset', 'identity-db'], quiet);
+    execFileSync('kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'get', 'service', 'identity-db'], quiet);
     return true;
   } catch {
     return false;
@@ -59,11 +60,29 @@ if (!['compose', 'kubernetes'].includes(TARGET)) {
   process.exit(1);
 }
 
+// No cluster, o banco fica no StatefulSet dele ou, se ele não existir, na instância compartilhada (mysql.shared, ADR-0038;
+// o identity segue com o dele).
+const ownStatefulSet = new Map();
+const hasOwnStatefulSet = (name) => {
+  if (!ownStatefulSet.has(name)) {
+    try {
+      execFileSync('kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'get', 'statefulset', name], quiet);
+      ownStatefulSet.set(name, true);
+    } catch {
+      ownStatefulSet.set(name, false);
+    }
+  }
+  return ownStatefulSet.get(name);
+};
+
 /** Roda SQL no banco (o mysql do proprio container do banco, com as credenciais dele). */
 function sql(container, statements) {
+  const [statefulSet, database] = DATABASES[container];
   const [command, args] = TARGET === 'compose'
     ? ['docker', ['exec', '-i', container, 'sh', '-c', MYSQL]]
-    : ['kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'exec', '-i', `${DATABASES[container]}-0`, '-c', 'mysql', '--', 'sh', '-c', MYSQL]];
+    : !hasOwnStatefulSet(statefulSet)
+      ? ['kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'exec', '-i', 'mysql-0', '-c', 'mysql', '--', 'sh', '-c', MYSQL.replace('"$MYSQL_DATABASE"', database)]]
+      : ['kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'exec', '-i', `${statefulSet}-0`, '-c', 'mysql', '--', 'sh', '-c', MYSQL]];
   return execFileSync(command, args, { input: statements, encoding: 'utf8' }).trim();
 }
 
