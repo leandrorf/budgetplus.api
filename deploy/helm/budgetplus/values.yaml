@@ -52,6 +52,18 @@ databases:
   transactions: { enabled: true, host: transactions-db, name: expense_transactions, user: expense, password: expense, rootPassword: root, storage: 1Gi }
   reporting: { enabled: true, host: reporting-db, name: expense_reporting, user: expense, password: expense, rootPassword: root, storage: 1Gi }
 
+# Uma instância só de MySQL para as bases do chart (ADR-0038, por ora: memória desta máquina). shared: true troca os
+# StatefulSets de cada banco por um só ("mysql"), com as bases separadas dentro dele; os Services de cada banco (o
+# `host` de cada um) continuam e apontam para ele, então as connection strings, o backup e a restauração não mudam.
+# Cada base tem um usuário próprio, com o nome da chave (identity, account, transactions, reporting) e a senha de
+# databases.<x>.password, com acesso só a ela: na instância compartilhada a rede não separa as bases, e o MySQL separa.
+# databases.<x>.user, rootPassword e storage não valem aqui. As bases e os usuários são criados na primeira subida do
+# volume: trocar de modo começa com bancos vazios.
+mysql:
+  shared: false
+  rootPassword: root
+  storage: 4Gi
+
 # Migrations (ADR-0036, decisão 6). job: true roda as do provedor, do account, do transactions e do reporting num Job
 # por revisão do release (no provedor, com o bootstrap), e as réplicas só sobem depois dele (init container
 # wait-migrations), sem migrar na subida. false: migram ao subir, como no compose.

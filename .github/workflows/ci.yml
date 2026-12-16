@@ -143,6 +143,8 @@ jobs:
           helm lint --strict deploy/helm/budgetplus "${files[@]}"
           # Epico NET: rede negada por padrao e uma NetworkPolicy para cada pod.
           helm template budgetplus deploy/helm/budgetplus "${files[@]}" | node build/check-network-policies.mjs
+          # ADR-0038: as bases numa instancia so de MySQL (o deploy/kind/up.sh).
+          helm template budgetplus deploy/helm/budgetplus "${files[@]}" --set mysql.shared=true | node build/check-network-policies.mjs
 
       # O modo producao (ADR-0036): o bootstrap de producao, chaves, convites e TLS no Ingress. O ensaio completo (o
       # deploy/kind/ensaio.sh) roda sob demanda no workflow "Ensaio da producao".

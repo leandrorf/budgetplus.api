@@ -52,12 +52,13 @@ ensaio): nega a entrada e libera a saída só para o DNS do cluster e para o ote
 {{- /* Chaves do token do usuário e token de serviço no provedor. */}}
 {{- $edges = append $edges (dict "from" (concat $apis (list "restore-erase")) "to" "identity" "ports" (list 8080)) }}
 
-{{- /* Cada banco: o serviço dele (API, workers e Job de migração), o backup e a restauração. */}}
+{{- /* Cada banco: o serviço dele (API, workers e Job de migração), o backup e a restauração. Na instância compartilhada
+(mysql.shared, ADR-0038) todos chegam no mesmo pod ("mysql"), e quem separa as bases são os usuários do MySQL. */}}
 {{- $dbUsers := dict "identity" (list "identity" "identity-migrate") "account" (list "account" "account-migrate") "transactions" (concat $tx (list "transactions-migrate")) "reporting" (concat $rp (list "reporting-migrate")) }}
 {{- range $key, $users := $dbUsers }}
 {{- $db := index $.Values.databases $key }}
 {{- if $db.enabled }}
-{{- $edges = append $edges (dict "from" (concat $users $restore) "to" $db.host "ports" (list 3306)) }}
+{{- $edges = append $edges (dict "from" (concat $users $restore) "to" (ternary "mysql" $db.host $.Values.mysql.shared) "ports" (list 3306)) }}
 {{- else }}
 {{- $edges = append $edges (dict "from" (concat $users $restore) "toExternal" true "ports" (list 3306)) }}
 {{- end }}
@@ -99,7 +100,7 @@ ensaio): nega a entrada e libera a saída só para o DNS do cluster e para o ote
 {{- $pieces := list "web" "account-web" "gateway" "account" "identity" "identity-migrate" "account-migrate" "transactions-migrate" "reporting-migrate" "backup" "backup-restore" "restore-erase" "monitor" "otel-collector" "jaeger" "prometheus" "mailpit" }}
 {{- $pieces = concat $pieces $tx $rp }}
 {{- range $key, $db := .Values.databases }}
-{{- if $db.enabled }}{{ $pieces = append $pieces $db.host }}{{ end }}
+{{- if $db.enabled }}{{ $pieces = append $pieces (ternary "mysql" $db.host $.Values.mysql.shared) }}{{ end }}
 {{- end }}
 {{- $external := dict "cidr" $np.external.cidr }}
 {{- if $np.external.except }}{{ $_ := set $external "except" $np.external.except }}{{ end }}
