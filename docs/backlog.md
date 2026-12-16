@@ -4567,11 +4567,20 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     - **Falta (dono do produto):** o domínio e a conta da Cloudflare, o token do túnel e os e-mails dos testadores; depois,
       `beta.sh up` e `beta.sh publico`, o bucket do BETA-3.4 e um testador entrando pelo 4G.
     - Estimativa: 1 · Dependências: BETA-3.3, domínio e conta da Cloudflare do dono do produto
-- 🔵 **BETA-4** E-mail de verdade (SMTP).
+- 🟡 **BETA-4** E-mail de verdade (SMTP).
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
     alertas de orçamento e lembretes); remetente do domínio; um envio de verdade conferido no servidor.
   - Visto no BETA-3.3: o chart passa só `smtp.host`, `smtp.port` e `smtp.useTls`; falta o usuário, a senha (no Secret) e
     o remetente de cada serviço (o reporting fixa `avisos@expense.local`), como o `docker-compose.prod.yml` já faz.
+  - Pronto (2026-12-16): o chart passa ao provedor, ao reporting e ao monitor o mesmo SMTP do compose de produção:
+    `smtp.user`, `smtp.password` (no Secret, obrigatória com o usuário), `Smtp__UseTls` (as APIs tinham o padrão
+    desligado) e os remetentes `smtp.fromApp` (reporting e monitor) e `smtp.fromAuth` (provedor). O `beta.sh init`
+    preenche os remetentes com o domínio. Conferido no cluster de desenvolvimento, com o Mailpit exigindo usuário e
+    senha: a redefinição de senha (de `fromAuth`), a confirmação do e-mail dos avisos do reporting e o aviso do monitor
+    (de `fromApp`) chegaram; com a senha errada no Mailpit, o envio foi recusado (535). Roteiro no README ("E-mail
+    (SMTP)"): provedor de SMTP, SPF e DKIM na Cloudflare, valores e o envio de verdade.
+  - **Falta (dono do produto):** a conta no provedor de SMTP com o domínio verificado e um envio de verdade no beta.
+  - Visto: com o SMTP fora, o `POST /account/forgot-password` do provedor responde 500 (lrf.auth.api).
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟡 **BETA-5** Guia do testador e versão visível.
   - Aceite: guia curto com o que testar (importar extrato e fatura, regras, faturas, orçamentos, metas), as

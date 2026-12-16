@@ -69,12 +69,7 @@ redes de identity.trustedProxyNetworks (cookies Secure, endpoints em https no di
 {{- end }}
 - name: Registration__AllowedEmails
   value: {{ .Values.identity.allowedEmails | quote }}
-- name: Smtp__Host
-  value: {{ .Values.smtp.host | quote }}
-- name: Smtp__Port
-  value: {{ .Values.smtp.port | quote }}
-- name: Smtp__From
-  value: nao-responda@expense.local
+{{ include "budgetplus.smtpEnv" (dict "root" . "from" .Values.smtp.fromAuth) }}
 # ADR-0031: o registro das exclusões vai para a pasta dos backups, como no compose (o volume "backups", em
 # erasures/). Sem o backup do chart, fica num volume temporário.
 - name: Erasure__LogPath

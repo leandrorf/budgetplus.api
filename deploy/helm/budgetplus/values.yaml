@@ -160,12 +160,20 @@ transactions:
   replicas: 1
   indexesFetchEnabled: true
 
-# SMTP: o Mailpit do cluster em desenvolvimento.
+# SMTP: o Mailpit do cluster em desenvolvimento. BETA-4: o de verdade, o mesmo para o provedor, o reporting e o monitor,
+# como o SMTP_* do docker-compose.prod.yml. Vazio (host), os e-mails não saem.
 smtp:
   host: mailpit
   port: 1025
-  # STARTTLS obrigatório no envio do monitor (as APIs têm a configuração delas). O Mailpit não usa.
+  # STARTTLS obrigatório (o provedor e o reporting só falam STARTTLS: use a porta 587, não a 465). O Mailpit não usa.
   useTls: false
+  # Usuário e senha do provedor de SMTP; a senha vai para o Secret. Vazio: sem autenticação (o Mailpit).
+  user: ""
+  password: ""
+  # Remetentes: os avisos do app (reporting e monitor) e os e-mails do provedor de login (redefinição de senha, MFA e
+  # passkey). Com o SMTP de verdade, de um domínio com SPF e DKIM no provedor de SMTP.
+  fromApp: avisos@expense.local
+  fromAuth: nao-responda@expense.local
   mailpit: true
 
 # Monitor (ADR-0032; ADR-0036, decisão 9): o infra/monitor/monitor.sh do compose de produção num Deployment, passado
@@ -176,7 +184,8 @@ monitor:
   script: ""
   interval: 60
   emailTo: monitor@expense.local
-  emailFrom: nao-responda@expense.local
+  # Vazio: smtp.fromApp (como o compose de produção).
+  emailFrom: ""
   diskMaxPercent: 80
   backupMaxAgeHours: 26
   failuresBeforeAlert: 3

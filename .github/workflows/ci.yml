@@ -154,6 +154,14 @@ jobs:
           grep -q 'image: rclone/rclone:' offsite.yaml
           grep -q 'MONITOR_OFFSITE_MAX_AGE_HOURS' offsite.yaml
           node build/check-network-policies.mjs < offsite.yaml
+          # BETA-4: o SMTP de verdade, com usuario e senha (no Secret) para o provedor, o reporting e o monitor.
+          helm template budgetplus deploy/helm/budgetplus "${files[@]}" --set smtp.mailpit=false \
+            --set smtp.host=smtp.exemplo.test --set smtp.port=587 --set smtp.useTls=true \
+            --set smtp.user=usuario --set smtp.password=senha > smtp.yaml
+          grep -q 'smtp-password:' smtp.yaml
+          [ "$(grep -c 'name: Smtp__User' smtp.yaml)" -ge 3 ]
+          grep -q 'name: SMTP_USER' smtp.yaml
+          node build/check-network-policies.mjs < smtp.yaml
 
       # O modo producao (ADR-0036): o bootstrap de producao, chaves, convites e TLS no Ingress. O ensaio completo (o
       # deploy/kind/ensaio.sh) roda sob demanda no workflow "Ensaio da producao".
