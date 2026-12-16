@@ -210,8 +210,13 @@ up() {
     -f "$VALUES" "${extra[@]}" \
     --wait --timeout 20m >/dev/null
 
-  # As imagens de versões anteriores ficam no nó sem uso: o disco é o mesmo dos bancos.
+  # As imagens de versões anteriores ficam sem uso, no nó (o disco é o mesmo dos bancos) e no Docker desta máquina.
+  # No nó, o ctr tira só a tag (o crictl rmi apagaria a imagem com todas as tags, inclusive a desta versão quando o
+  # código não mudou); o prune depois apaga as imagens que ficaram sem tag e sem uso.
+  docker exec "$NODE" sh -c "ctr -n k8s.io images ls -q | grep -E '^docker.io/budgetplus/(gateway|transactions|reporting):beta-' | grep -v ':$version\$' | xargs -r ctr -n k8s.io images rm" >/dev/null 2>&1 || true
   docker exec "$NODE" crictl rmi --prune >/dev/null 2>&1 || true
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^budgetplus/(gateway|transactions|reporting):beta-' \
+    | grep -v ":$version\$" | xargs -r docker rmi >/dev/null 2>&1 || true
   status
 }
 
