@@ -248,7 +248,7 @@ O beta só fica no ar com a máquina ligada, o Docker aberto e o cluster de pé.
 
 ```bash
 bash deploy/kind/beta.sh init budgetplus.com.br   # uma vez: gera ~/.budgetplus-beta/values.yaml com os segredos
-# preencha no values.yaml os campos PREENCHA: e-mails dos testadores e token do túnel (BETA-3.5)
+# preencha no values.yaml os campos PREENCHA: e-mails dos testadores e token do túnel (ver "Domínio e Cloudflare")
 bash deploy/kind/beta.sh up      # cria o cluster, constrói as imagens desta versão e instala
 bash deploy/kind/beta.sh check   # confere pelo Traefik, como o túnel entrega, e o túnel conectado
 bash deploy/kind/beta.sh status  # pods, volumes, conexões do túnel e memória
@@ -268,6 +268,42 @@ bash deploy/kind/beta.sh logs    # logs das peças
   parte ([ADR-0038](docs/adr/0038-mysql-compartilhado-por-ora.md)), workers no processo da API e sem Jaeger,
   Prometheus e collector. Os valores do `init` dizem como religar cada um.
 - **Apagar** (`bash deploy/kind/beta.sh down`) apaga os dados dos testadores e pede para digitar o nome do cluster.
+
+### Domínio e Cloudflare (primeira instalação)
+
+Uma vez, no painel da Cloudflare (o plano gratuito basta) e no `values.yaml` do beta:
+
+1. **Domínio na Cloudflare.** Adicione o domínio (*Add a domain*, plano Free) e troque, no registro do domínio (o
+   registro.br, para `.com.br`), os servidores de DNS pelos dois que a Cloudflare mostrar. Espere o domínio ficar
+   *Active* (minutos a algumas horas).
+2. **HTTPS obrigatório e HSTS** (SSL/TLS > Edge Certificates): *Always Use HTTPS* ligado; *HTTP Strict Transport
+   Security (HSTS)* ligado, com *Max Age* de 12 meses, sem *includeSubDomains* e sem *preload* (o mesmo HSTS do Caddy e
+   do Ingress); *Minimum TLS Version* 1.2. Depois de ligado, os navegadores guardam o HSTS por um ano: o domínio fica só
+   em HTTPS.
+3. **O túnel** (Zero Trust > Networks > Tunnels > *Create a tunnel*, tipo *Cloudflared*, nome `budgetplus-beta`).
+   Copie o token (o texto depois de `--token` no comando de instalação que o painel mostra) e **não** rode esse
+   comando: o `cloudflared` é a peça `tunnel` do chart. Em *Public hostnames*, duas rotas, as duas para o serviço
+   `HTTP` `traefik.traefik.svc.cluster.local:80`:
+   - `app.<domínio>`;
+   - `auth.<domínio>`.
+
+   A Cloudflare cria os registros de DNS das duas. Deixe o *Bot Fight Mode* desligado (Security > Bots): ele desafia
+   chamadas que não são de navegador, como as da API e do login.
+4. **Os valores:** em `~/.budgetplus-beta/values.yaml`, o token em `tunnel.token` e os e-mails dos testadores em
+   `identity.allowedEmails`. Depois:
+
+   ```bash
+   bash deploy/kind/beta.sh up        # instala com o túnel do token
+   bash deploy/kind/beta.sh check     # por dentro, pelo Traefik
+   bash deploy/kind/beta.sh publico   # pela internet, no domínio: o que um testador vê
+   ```
+
+   O `publico` confere as mesmas coisas que o ensaio da produção, sem cadastrar ninguém: SPA, front de contas e
+   gateway em HTTPS, HTTP redirecionado para HTTPS, HSTS na SPA e no provedor, issuer e endpoints do provedor em HTTPS,
+   o cookie do provedor com `secure`, a CSP, cadastro fora dos convites recusado e as respostas passando pela
+   Cloudflare.
+5. **Um testador de fora:** alguém da lista entra pelo celular, fora do Wi-Fi de casa (no 4G), cria a conta pelo
+   convite e lança um gasto.
 
 ### Backup fora da máquina
 

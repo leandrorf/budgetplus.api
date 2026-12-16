@@ -8,6 +8,7 @@
 #                                             atualiza; os bancos e o backup ficam (é o comando de atualizar a versão)
 #   bash deploy/kind/beta.sh status           pods, volumes, endereço do túnel e memória
 #   bash deploy/kind/beta.sh check            confere de dentro do cluster, pelo Traefik, o que o túnel entrega
+#   bash deploy/kind/beta.sh publico          confere pela internet, no domínio de verdade, o que um testador vê (BETA-3.5)
 #   bash deploy/kind/beta.sh logs             logs das peças
 #   bash deploy/kind/beta.sh down             apaga o cluster E OS DADOS (pede confirmação)
 #
@@ -291,6 +292,20 @@ check() {
   [ "$fail" = 0 ] && echo "Beta OK." || { echo "Beta com falhas: bash deploy/kind/beta.sh logs"; exit 1; }
 }
 
+# BETA-3.5: as conferências do ensaio da produção (deploy/kind/ensaio-checks.mjs) pelo domínio de verdade, desta
+# máquina e pela internet, como um testador chega: HTTPS com o certificado da Cloudflare, HTTP redirecionado, HSTS,
+# issuer e endpoints do provedor em HTTPS, CSP, cadastro fora dos convites recusado e as respostas pela Cloudflare. Sem o
+# smoke test (ele cadastraria um usuário).
+publico() {
+  need node
+  [ -f "$VALUES" ] || { echo "Falta $VALUES (bash deploy/kind/beta.sh init <domínio>)." >&2; exit 1; }
+  local app auth
+  app="$(sed -n 's/^  appHost: *//p' "$VALUES")"
+  auth="$(sed -n 's/^  identityHost: *//p' "$VALUES")"
+  echo "==> Pela internet: https://$app e https://$auth"
+  APP="$app" AUTH="$auth" SMOKE=0 CLOUDFLARE=1 TRIES=6 node deploy/kind/ensaio-checks.mjs
+}
+
 down() {
   need kind
   cluster_exists || { echo "O cluster $CLUSTER não existe."; exit 0; }
@@ -305,10 +320,11 @@ case "${1:-}" in
   up) up ;;
   status) status ;;
   check) check ;;
+  publico) publico ;;
   logs)
     for deployment in $(k -n "$NAMESPACE" get deployment -o name); do
       echo "===== $deployment"; k -n "$NAMESPACE" logs "$deployment" --all-containers --tail 100 || true
     done ;;
   down) down ;;
-  *) echo "uso: $0 init <domínio> | up | status | check | logs | down" >&2; exit 2 ;;
+  *) echo "uso: $0 init <domínio> | up | status | check | publico | logs | down" >&2; exit 2 ;;
 esac
