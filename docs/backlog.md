@@ -4517,11 +4517,24 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
       provedor viu HTTPS (cookie com `secure`); 5 de 5 conferências. O Traefik do beta precisa de
       `ports.web.forwardedHeaders.trustedIPs` com a rede dos pods (BETA-3.3).
     - Estimativa: 3 · Dependências: BETA-3.1
-  - 🔵 **BETA-3.3** Cluster do beta nesta máquina.
+  - ✅ **BETA-3.3** Cluster do beta nesta máquina.
     - Aceite: um script que cria o cluster kind do beta (nome próprio, sem portas no Windows), instala o Traefik e o
       chart em modo produção com os valores fora do git (`chmod 600`, como o `ensaio.sh`) e atualiza a versão sem
       apagar os dados; o cluster volta sozinho depois de reiniciar o Windows; a memória medida com o beta e o
       desenvolvimento no ar; roteiro no README (inclusive BitLocker, sem suspensão, Docker Desktop no login).
+    - Feito (2026-12-16): `deploy/kind/beta.sh` (`init`, `up`, `check`, `status`, `logs`, `down`). O `init` gera os
+      valores com os segredos em `~/.budgetplus-beta` (só o dono lê: chmod 600, ou a ACL no Windows, onde o chmod não
+      vale) e não sobrescreve; o `up` cria o cluster `budgetplus-beta` sem portas, o Traefik aceitando o
+      `X-Forwarded-Proto` da rede dos pods e o chart em produção, com as imagens daqui marcadas com o commit (recusa
+      mudança sem commit em `services/`) e sem as tags das versões anteriores; o `check` confere pelo Traefik, como o
+      túnel entrega, a SPA, o front de contas, o gateway, o issuer em HTTPS e o cookie com `secure`. Memória: MySQL
+      compartilhado com o provedor à parte, workers no processo da API, sem observabilidade. Conferido num cluster de
+      teste com quick tunnel: subida em 7,5 min; atualização para outro commit em 2,3 min, com as migrações da nova
+      revisão e os dados dos dois MySQL intactos; reinício do nó (`docker restart`) com tudo de volta em 1 min. O nó
+      fica com `restart: unless-stopped` (o kind cria com `on-failure:1`, que não religa depois de um desligamento
+      limpo). Memória medida, estável: beta 2,5 GB e desenvolvimento 3,9 GB, de 7,7 GB. Roteiro no README (Docker no
+      login, login depois de reiniciar, sem suspensão, disco cifrado: o Windows 11 Home não tem BitLocker).
+      **Falta conferir:** reiniciar o Windows de verdade com o beta no ar.
     - Estimativa: 2 · Dependências: BETA-3.2
   - 🔵 **BETA-3.4** Backup fora da máquina.
     - Aceite: cópia diária do volume `backups` para o destino escolhido pelo dono do produto; o `restore.sh` restaura
@@ -4534,6 +4547,8 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
 - 🔵 **BETA-4** E-mail de verdade (SMTP).
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
     alertas de orçamento e lembretes); remetente do domínio; um envio de verdade conferido no servidor.
+  - Visto no BETA-3.3: o chart passa só `smtp.host`, `smtp.port` e `smtp.useTls`; falta o usuário, a senha (no Secret) e
+    o remetente de cada serviço (o reporting fixa `avisos@expense.local`), como o `docker-compose.prod.yml` já faz.
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟡 **BETA-5** Guia do testador e versão visível.
   - Aceite: guia curto com o que testar (importar extrato e fatura, regras, faturas, orçamentos, metas), as
