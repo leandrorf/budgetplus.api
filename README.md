@@ -181,7 +181,9 @@ de conta reaplicadas:
 
 ```bash
 bash deploy/restore.sh                         # pede confirmação; --yes não pede
+bash deploy/restore.sh --offsite --from daily/<data_hora>   # traz antes a cópia de fora da máquina (BETA-3.4)
 bash deploy/kind/restore-rehearsal.sh          # ensaio completo no kind (APAGA os bancos do cluster local)
+bash deploy/kind/restore-rehearsal.sh --offsite   # o mesmo perdendo também o volume backups, com um S3 de mentira
 ```
 
 O reset do usuário demo (`node build/reset-demo-data.mjs --yes`, o `npm run e2e:reset` do web) funciona também no
@@ -266,6 +268,35 @@ bash deploy/kind/beta.sh logs    # logs das peças
   parte ([ADR-0038](docs/adr/0038-mysql-compartilhado-por-ora.md)), workers no processo da API e sem Jaeger,
   Prometheus e collector. Os valores do `init` dizem como religar cada um.
 - **Apagar** (`bash deploy/kind/beta.sh down`) apaga os dados dos testadores e pede para digitar o nome do cluster.
+
+### Backup fora da máquina
+
+O backup diário grava no volume `backups`, dentro do Docker desta máquina. Às 3h30, o CronJob `backup-offsite` copia
+esse volume (os diários, os semanais e o registro das exclusões de conta) para um bucket compatível com S3, cifrado
+com o rclone (conteúdo e nomes dos arquivos): o provedor do bucket não lê os dumps.
+
+1. Crie um bucket privado no **Cloudflare R2** (os primeiros 10 GB não custam; o backup do beta tem poucos MB) e um
+   token de API do R2 com leitura e escrita **só nesse bucket**. O Backblaze B2 também serve (`provider: Other`,
+   endpoint `https://s3.<região>.backblazeb2.com`).
+2. Em `~/.budgetplus-beta/values.yaml`, na seção `backup.offsite`: o `endpoint`
+   (`https://<id da conta>.r2.cloudflarestorage.com`), o `bucket`, o `accessKeyId` e o `secretAccessKey` do token, e
+   `enabled: true`. A `password` e o `salt` da cifra o `init` já gerou.
+3. **Guarde fora desta máquina** (num gerenciador de senhas) a senha e o sal da cifra e as chaves do bucket: sem a
+   senha e o sal, a cópia não abre; se a máquina se perder, eles se perdem com ela.
+4. `bash deploy/kind/beta.sh up`. Para não esperar a madrugada:
+   `kubectl --context kind-budgetplus-beta -n budgetplus create job --from=cronjob/backup-offsite primeira-copia`.
+
+A cópia não espelha o volume: nada sai do bucket só porque sumiu daqui. O que passou de `backup.offsite.keepDays`
+(35 dias) e já não está no volume sai; versões anteriores do registro de exclusões ficam em `anteriores/`. Assim, num
+cluster recriado, nem o volume vazio (a cópia se recusa a rodar sem um backup completo) nem um backup novo de bancos
+vazios apagam a cópia boa. O monitor avisa quando a última cópia passa de 26 horas (`backup.offsite.maxAgeHours`).
+
+**Depois de perder a máquina** (ou o volume): recrie o beta com os mesmos valores (`beta.sh up`) e restaure da cópia,
+escolhendo o backup de antes da perda (a lista aparece antes da confirmação):
+
+```bash
+bash deploy/restore.sh --context kind-budgetplus-beta --offsite --from daily/<data_hora>
+```
 
 ## Produção (beta fechado)
 
@@ -436,7 +467,9 @@ O serviço `monitor` do compose de produção ([ADR-0032](docs/adr/0032-monitora
 - a SPA e o provedor pelo domínio, com o certificado de verdade;
 - o gateway e os serviços pelo `/health/ready`;
 - o uso do disco do servidor;
-- a idade do último backup completo (o marcador `OK` em `backups/daily/<data>/`).
+- a idade do último backup completo (o marcador `OK` em `backups/daily/<data>/`);
+- com `MONITOR_OFFSITE_MAX_AGE_HOURS` (o chart passa quando `backup.offsite` está ligado), a idade da última cópia para
+  fora da máquina (o marcador `backups/offsite-last`; BETA-3.4).
 
 Ele manda e-mail para `MONITOR_EMAIL_TO` quando algo fica 3 minutos fora, quando o disco passa de
 `MONITOR_DISK_MAX_PERCENT` (80%) ou quando o último backup completo tem mais de `MONITOR_BACKUP_MAX_AGE_HOURS` (26 h).

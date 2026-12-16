@@ -12,6 +12,8 @@
 #   MONITOR_DISK_MAX_PERCENT       uso maximo do disco (padrao 80)
 #   MONITOR_BACKUP_DIR             pasta dos backups (ADR-0027), so leitura; vazio: nao confere o backup
 #   MONITOR_BACKUP_MAX_AGE_HOURS   idade maxima do ultimo backup completo (padrao 26: um diario mais folga)
+#   MONITOR_OFFSITE_MAX_AGE_HOURS  idade maxima da ultima copia para fora da maquina (BETA-3.4: o marcador offsite-last
+#                                  na pasta dos backups); vazio: nao confere a copia
 #   MONITOR_FAILURES_BEFORE_ALERT  rodadas seguidas com falha antes do aviso (padrao 3: um restart nao avisa)
 #   MONITOR_REMIND_HOURS           repete o aviso enquanto o problema durar (padrao 6; 0 desliga)
 #   MONITOR_INTERVAL               segundos entre as rodadas (padrao 60)
@@ -27,6 +29,7 @@ MONITOR_DISK_PATHS="${MONITOR_DISK_PATHS:-/host}"
 MONITOR_DISK_MAX_PERCENT="${MONITOR_DISK_MAX_PERCENT:-80}"
 MONITOR_BACKUP_DIR="${MONITOR_BACKUP_DIR:-}"
 MONITOR_BACKUP_MAX_AGE_HOURS="${MONITOR_BACKUP_MAX_AGE_HOURS:-26}"
+MONITOR_OFFSITE_MAX_AGE_HOURS="${MONITOR_OFFSITE_MAX_AGE_HOURS:-}"
 MONITOR_FAILURES_BEFORE_ALERT="${MONITOR_FAILURES_BEFORE_ALERT:-3}"
 MONITOR_REMIND_HOURS="${MONITOR_REMIND_HOURS:-6}"
 MONITOR_INTERVAL="${MONITOR_INTERVAL:-60}"
@@ -135,6 +138,31 @@ check_backup() {
   fi
 }
 
+# BETA-3.4: a copia diaria do volume dos backups para fora da maquina grava offsite-last quando da certo e
+# offsite-last-run a cada tentativa. Avisa se a ultima copia passou de MONITOR_OFFSITE_MAX_AGE_HOURS; sem nenhuma, conta
+# desde a primeira rodada do monitor.
+check_offsite() {
+  [ -n "$MONITOR_BACKUP_DIR" ] && [ -n "$MONITOR_OFFSITE_MAX_AGE_HOURS" ] || return 0
+  now="$(date +%s)"
+  marker="$MONITOR_BACKUP_DIR/offsite-last"
+  if [ -f "$marker" ]; then
+    since="$(date -r "$marker" +%s)"
+    what="ultima copia para fora da maquina em $(date -r "$marker" '+%Y-%m-%d %H:%M %Z')"
+  else
+    [ -f "$STATE_DIR/started" ] || echo "$now" >"$STATE_DIR/started"
+    since="$(cat "$STATE_DIR/started")"
+    what="nenhuma copia para fora da maquina"
+  fi
+
+  age_hours=$(( (now - since) / 3600 ))
+  if [ "$age_hours" -ge "$MONITOR_OFFSITE_MAX_AGE_HOURS" ]; then
+    last="$(cat "$MONITOR_BACKUP_DIR/offsite-last-run" 2>/dev/null || true)"
+    record "copia do backup" "$what, ha ${age_hours} h (limite ${MONITOR_OFFSITE_MAX_AGE_HOURS} h)${last:+; ultima tentativa: $last}"
+  else
+    record "copia do backup" ok
+  fi
+}
+
 send_email() {
   subject="$1" body_file="$2"
   if [ -z "$MONITOR_EMAIL_TO" ] || [ -z "$SMTP_HOST" ] || [ -z "$MONITOR_EMAIL_FROM" ]; then
@@ -177,6 +205,7 @@ round() {
   check_urls
   check_disks
   check_backup
+  check_offsite
 
   if [ -f "$STATE_DIR/round.problems" ] || [ -f "$STATE_DIR/round.recovered" ]; then
     body="$STATE_DIR/body.txt"

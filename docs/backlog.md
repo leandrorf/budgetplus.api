@@ -4536,9 +4536,25 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
       login, login depois de reiniciar, sem suspensão, disco cifrado: o Windows 11 Home não tem BitLocker).
       **Falta conferir:** reiniciar o Windows de verdade com o beta no ar.
     - Estimativa: 2 · Dependências: BETA-3.2
-  - 🔵 **BETA-3.4** Backup fora da máquina.
+  - ✅ **BETA-3.4** Backup fora da máquina.
     - Aceite: cópia diária do volume `backups` para o destino escolhido pelo dono do produto; o `restore.sh` restaura
       a partir dessa cópia num cluster descartável; o monitor avisa quando a cópia atrasa.
+    - Destino (dono do produto, 2026-12-16: "tudo é beta", o mais simples): um bucket compatível com S3, com o
+      Cloudflare R2 recomendado (a mesma conta do túnel; o Backblaze B2 também serve).
+    - Feito (2026-12-16): CronJob `backup-offsite` (`rclone/rclone:1.76.1`, desligado por padrão, `backup.offsite`)
+      às 3h30, cifrado com o rclone crypt (conteúdo e nomes; senha e sal no Secret, gerados pelo `beta.sh init`). Não
+      espelha: copia para `atual/`, guarda em `anteriores/` a versão trocada do registro de exclusões e só apaga do
+      bucket o que passou de `keepDays` (35) e já não está no volume; não roda sem um backup completo no volume. O
+      registro de exclusões nunca é trocado, só juntado: na cópia e na volta, as linhas que faltam de um lado entram
+      no outro (num cluster recriado, o registro novo, que o provedor cria vazio, não esconde as exclusões de antes). Grava `offsite-last` e `offsite-last-run` no volume, e o
+      monitor (`MONITOR_OFFSITE_MAX_AGE_HOURS`, de `backup.offsite.maxAgeHours`) avisa depois de 26 h sem cópia.
+      NetworkPolicy `backup-offsite` com saída só para as portas do bucket. `deploy/restore.sh --offsite` traz a cópia
+      para o volume (sem apagar nada) e mostra os backups completos para escolher o `--from`.
+      `deploy/kind/restore-rehearsal.sh --offsite`: um S3 de mentira (`rclone serve s3`) na rede do kind; o ensaio
+      confere o bucket cifrado, apaga o release e todos os volumes (o `backups` também), confere a recusa com o volume
+      vazio e que um backup de bancos vazios mais a cópia não tiram nada do bucket, restaura da cópia e confere as
+      contagens, a pessoa excluída e o smoke test. Render com a cópia ligada no CI. Roteiro no README.
+      **Falta:** o bucket de verdade, com a conta do dono do produto (junto com o BETA-3.5).
     - Estimativa: 2 · Dependências: BETA-3.3, destino escolhido pelo dono do produto
   - 🔵 **BETA-3.5** Primeira instalação com o domínio.
     - Aceite: domínio na Cloudflare, túnel com `app.` e `auth.`, "Always Use HTTPS" e HSTS ligados; as conferências do
