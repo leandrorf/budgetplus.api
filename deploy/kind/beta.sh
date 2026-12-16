@@ -7,6 +7,7 @@
 #   bash deploy/kind/beta.sh up               cria o cluster (se faltar), constrói as imagens desta versão e instala ou
 #                                             atualiza; os bancos e o backup ficam (é o comando de atualizar a versão)
 #   bash deploy/kind/beta.sh status           pods, volumes, endereço do túnel e memória
+#   bash deploy/kind/beta.sh check            confere de dentro do cluster, pelo Traefik, o que o túnel entrega
 #   bash deploy/kind/beta.sh logs             logs das peças
 #   bash deploy/kind/beta.sh down             apaga o cluster E OS DADOS (pede confirmação)
 #
@@ -14,8 +15,9 @@
 # SMTP e os segredos gerados no init (senhas dos bancos e as chaves de assinatura dos tokens). Guarde uma cópia em
 # lugar seguro: sem ela, os tokens emitidos deixam de valer e os bancos não abrem com outras senhas.
 #
-# BETA_QUICK_TUNNEL=1 troca o túnel do token por um quick tunnel (*.trycloudflare.com, sem conta): serve para experimentar
-# antes do domínio existir (BETA-3.5). O app abre por ele, mas o login não, porque o provedor espera o domínio.
+# BETA_QUICK_TUNNEL=1 troca o túnel do token por um quick tunnel (*.trycloudflare.com, sem conta): serve para subir e
+# conferir o beta antes do domínio existir (BETA-3.5). O túnel conecta, mas pelo endereço dele o Traefik responde 404,
+# porque o Ingress espera os hosts do domínio; o "check" confere o app por dentro, com os hosts certos.
 #
 # Precisa de Docker, kind, kubectl, helm, git e openssl.
 set -euo pipefail
@@ -230,6 +232,42 @@ status() {
   docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}' | grep -- '-control-plane' || true
 }
 
+# Conferências pelo Traefik, como o cloudflared entrega (Host do domínio e X-Forwarded-Proto: https), num pod fora do
+# namespace do BudgetPlus (as NetworkPolicies de lá só deixam o túnel chegar no Traefik). Mais o túnel conectado.
+check() {
+  need kubectl
+  cluster_exists || { echo "O cluster $CLUSTER não existe (bash deploy/kind/beta.sh up)." >&2; exit 1; }
+  local app auth image out
+  app="$(sed -n 's/^  appHost: *//p' "$VALUES")"
+  auth="$(sed -n 's/^  identityHost: *//p' "$VALUES")"
+  image="$(sed -n 's/^  monitor: *//p' deploy/helm/budgetplus/values.yaml)"
+  # O sleep: o kubectl run -i às vezes se conecta depois de o pod começar, e a primeira linha se perderia.
+  out="$(k -n default run beta-check --rm -i --quiet --restart=Never --image="$image" --command -- sh -c "
+    sleep 3
+    c() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H \"Host: \$1\" -H 'X-Forwarded-Proto: https' \"http://traefik.traefik\$2\"; }
+    echo spa=\$(c $app /)
+    echo conta=\$(c $app /conta/perfil)
+    echo api=\$(c $app /api/accounts)
+    echo login=\$(c $auth /health/ready)
+    echo issuer=\$(curl -s --max-time 10 -H 'Host: $auth' -H 'X-Forwarded-Proto: https' http://traefik.traefik/.well-known/openid-configuration | grep -o '\"issuer\": *\"[^\"]*\"' | grep -o 'https*://[^\"]*')
+    echo cookie=\$(curl -s -D - -o /dev/null --max-time 10 -H 'Host: $auth' -H 'X-Forwarded-Proto: https' http://traefik.traefik/account/login | grep -i '^set-cookie: lrf.auth.antiforgery' | grep -ci 'secure')
+  " 2>&1)"
+  local registered fail=0
+  registered="$(k -n "$NAMESPACE" logs deploy/tunnel 2>/dev/null | grep -c 'Registered tunnel connection' || true)"
+  ok() { if [ "$2" = "$3" ]; then echo "  ✓ $1 ($2)"; else echo "  ✗ $1 ($2, esperado $3)"; fail=1; fi; }
+  get() { echo "$out" | sed -n "s/^$1=//p" | tr -d '\r'; }
+  echo "==> Pelo Traefik, como o túnel entrega"
+  ok "SPA em https://$app/" "$(get spa)" 200
+  ok "front de contas" "$(get conta)" 200
+  ok "gateway sem token" "$(get api)" 401
+  ok "provedor em https://$auth/" "$(get login)" 200
+  ok "issuer do provedor" "$(get issuer)" "https://$auth/"
+  ok "o provedor vê HTTPS (cookie com secure)" "$(get cookie)" 1
+  echo "==> Túnel"
+  if [ "${registered:-0}" -gt 0 ]; then echo "  ✓ conectado à Cloudflare (conexões registradas: $registered)"; else echo "  ✗ sem conexão com a Cloudflare"; fail=1; fi
+  [ "$fail" = 0 ] && echo "Beta OK." || { echo "Beta com falhas: bash deploy/kind/beta.sh logs"; exit 1; }
+}
+
 down() {
   need kind
   cluster_exists || { echo "O cluster $CLUSTER não existe."; exit 0; }
@@ -243,10 +281,11 @@ case "${1:-}" in
   init) init "${2:-}" ;;
   up) up ;;
   status) status ;;
+  check) check ;;
   logs)
     for deployment in $(k -n "$NAMESPACE" get deployment -o name); do
       echo "===== $deployment"; k -n "$NAMESPACE" logs "$deployment" --all-containers --tail 100 || true
     done ;;
   down) down ;;
-  *) echo "uso: $0 init <domínio> | up | status | logs | down" >&2; exit 2 ;;
+  *) echo "uso: $0 init <domínio> | up | status | check | logs | down" >&2; exit 2 ;;
 esac
