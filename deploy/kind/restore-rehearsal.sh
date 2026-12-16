@@ -22,12 +22,11 @@ cd "$ROOT"
 
 k() { kubectl --context "$CONTEXT" -n "$NAMESPACE" "$@"; }
 
-# O pod do banco: o StatefulSet de cada um, ou o "mysql" da instância compartilhada (mysql.shared, ADR-0038). As
-# consultas dizem a base, então valem nos dois modos.
-if k get statefulset mysql >/dev/null 2>&1; then SHARED_MYSQL=1; else SHARED_MYSQL=; fi
+# O pod do banco: o StatefulSet dele, se existir, ou o "mysql" da instância compartilhada (mysql.shared, ADR-0038; o
+# identity segue com o dele). As consultas dizem a base, então valem nos dois modos.
 query() {
   local pod="$1-0"
-  [ -n "$SHARED_MYSQL" ] && pod=mysql-0
+  k get statefulset "$1" >/dev/null 2>&1 || pod=mysql-0
   k exec "$pod" -c mysql -- sh -c "MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" mysql -uroot -N -B -e \"$2\""
 }
 

@@ -29,7 +29,7 @@ const KUBE_NAMESPACE = process.env.KUBE_NAMESPACE ?? 'budgetplus';
 const MYSQL = 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B "$MYSQL_DATABASE" 2>/dev/null';
 
 // Container do compose -> StatefulSet do chart e base, para cada banco. Com a instância compartilhada do chart
-// (mysql.shared, ADR-0038), todas as bases ficam no pod mysql-0, sem MYSQL_DATABASE: a base vai no comando.
+// (mysql.shared, ADR-0038), as bases dela ficam no pod mysql-0, sem MYSQL_DATABASE: a base vai no comando.
 const DATABASES = {
   'expense-identity-db': ['identity-db', 'lrf_auth'],
   'budgetplus-account-db': ['account-db', 'budgetplus_account'],
@@ -60,22 +60,27 @@ if (!['compose', 'kubernetes'].includes(TARGET)) {
   process.exit(1);
 }
 
-const sharedMysql = () => {
-  try {
-    execFileSync('kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'get', 'statefulset', 'mysql'], quiet);
-    return true;
-  } catch {
-    return false;
+// No cluster, o banco fica no StatefulSet dele ou, se ele não existir, na instância compartilhada (mysql.shared, ADR-0038;
+// o identity segue com o dele).
+const ownStatefulSet = new Map();
+const hasOwnStatefulSet = (name) => {
+  if (!ownStatefulSet.has(name)) {
+    try {
+      execFileSync('kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'get', 'statefulset', name], quiet);
+      ownStatefulSet.set(name, true);
+    } catch {
+      ownStatefulSet.set(name, false);
+    }
   }
+  return ownStatefulSet.get(name);
 };
-const SHARED = TARGET === 'kubernetes' && sharedMysql();
 
 /** Roda SQL no banco (o mysql do proprio container do banco, com as credenciais dele). */
 function sql(container, statements) {
   const [statefulSet, database] = DATABASES[container];
   const [command, args] = TARGET === 'compose'
     ? ['docker', ['exec', '-i', container, 'sh', '-c', MYSQL]]
-    : SHARED
+    : !hasOwnStatefulSet(statefulSet)
       ? ['kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'exec', '-i', 'mysql-0', '-c', 'mysql', '--', 'sh', '-c', MYSQL.replace('"$MYSQL_DATABASE"', database)]]
       : ['kubectl', ['--context', KUBE_CONTEXT, '-n', KUBE_NAMESPACE, 'exec', '-i', `${statefulSet}-0`, '-c', 'mysql', '--', 'sh', '-c', MYSQL]];
   return execFileSync(command, args, { input: statements, encoding: 'utf8' }).trim();

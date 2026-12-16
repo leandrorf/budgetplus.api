@@ -4824,9 +4824,10 @@ microsserviços possível e executável em Kubernetes.
   - Estimativa: 5 · **Must** · Dependências: K8S-2, K8S-4
 - ✅ **K8S-9** Bases numa instância só de MySQL, por ora (ADR-0038).
   - Decisão do dono do produto (2026-12-15): com o cluster de desenvolvimento e um segundo cluster no ar, o Docker
-    desta máquina (7,7 GB) ficou sem memória; por ora, as quatro bases numa instância só.
-  - Aceite: `mysql.shared` com um StatefulSet `mysql`, uma base e um usuário só dela por banco, os Services de cada banco
-    apontando para ele; desligado, o chart renderiza igual ao de antes; NetworkPolicies do `mysql` conferidas no CI;
+    desta máquina (7,7 GB) ficou sem memória; por ora, as bases do account, do transactions e do reporting numa
+    instância só. A do provedor (lrf.auth.api) segue com a instância dela (decisão do dono, no mesmo dia).
+  - Aceite: `mysql.shared` com um StatefulSet `mysql`, uma base e um usuário só dela por banco, os Services desses bancos
+    apontando para ele; `mysql.separate` (padrão `[identity]`) com os bancos que seguem com a instância própria; desligado, o chart renderiza igual ao de antes; NetworkPolicies do `mysql` conferidas no CI;
     ligado no `deploy/kind/up.sh` e no teste do túnel; reset do demo e ensaio de restauração nos dois modos.
   - Estimativa: 2 · **Should** · Dependências: K8S-1
 - 🔵 **K8S-8** Produção no cluster de verdade.

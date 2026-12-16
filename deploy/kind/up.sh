@@ -44,7 +44,8 @@ helm upgrade --install traefik traefik/traefik --kube-context "$CONTEXT" \
   --set ingressClass.isDefaultClass=true \
   --wait --timeout 5m >/dev/null
 
-# Por ora (ADR-0038), as quatro bases numa instância só de MySQL, para caber na memória do Docker junto com outro
+# Por ora (ADR-0038), as bases do account, do transactions e do reporting numa instância só de MySQL (a do provedor
+# segue com a dela), para caber na memória do Docker junto com outro
 # cluster (o do beta, o do ensaio). Um cluster criado antes, com um MySQL por banco, sobe com os bancos vazios (os
 # volumes antigos ficam, sem uso: kubectl -n budgetplus get pvc).
 echo "==> BudgetPlus (chart deploy/helm/budgetplus)"

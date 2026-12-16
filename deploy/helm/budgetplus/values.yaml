@@ -53,14 +53,17 @@ databases:
   reporting: { enabled: true, host: reporting-db, name: expense_reporting, user: expense, password: expense, rootPassword: root, storage: 1Gi }
 
 # Uma instância só de MySQL para as bases do chart (ADR-0038, por ora: memória desta máquina). shared: true troca os
-# StatefulSets de cada banco por um só ("mysql"), com as bases separadas dentro dele; os Services de cada banco (o
-# `host` de cada um) continuam e apontam para ele, então as connection strings, o backup e a restauração não mudam.
-# Cada base tem um usuário próprio, com o nome da chave (identity, account, transactions, reporting) e a senha de
-# databases.<x>.password, com acesso só a ela: na instância compartilhada a rede não separa as bases, e o MySQL separa.
-# databases.<x>.user, rootPassword e storage não valem aqui. As bases e os usuários são criados na primeira subida do
+# StatefulSets dos bancos por um só ("mysql"), com as bases separadas dentro dele, menos os de `separate`, que seguem
+# com a instância própria. Os Services de cada banco (o `host` de cada um) continuam e apontam para a instância deles,
+# então as connection strings, o backup e a restauração não mudam. Na instância compartilhada, cada base tem um usuário
+# próprio, com o nome da chave (account, transactions, reporting) e a senha de databases.<x>.password, com acesso só a
+# ela: lá a rede não separa as bases, e o MySQL separa. databases.<x>.user, rootPassword e storage não valem para elas. As bases e os usuários são criados na primeira subida do
 # volume: trocar de modo começa com bancos vazios.
 mysql:
   shared: false
+  # Bancos que seguem com a instância própria mesmo com shared: true. O do provedor de login (lrf.auth.api: senhas,
+  # chaves e sessões) fica à parte, por decisão do dono do produto (2026-12-15).
+  separate: [identity]
   rootPassword: root
   storage: 4Gi
 

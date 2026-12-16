@@ -2,14 +2,15 @@
 ADR-0036, decisão 4: um MySQL 8.4 por serviço, em StatefulSet com volume persistente. Com banco gerenciado, o
 `enabled: false` do banco tira o StatefulSet e o `host` aponta para fora.
 
-ADR-0038 (mysql.shared): uma instância só ("mysql") com as bases dos bancos ligados, cada uma com um usuário próprio
-que só a enxerga. O Service de cada banco (o `host`) continua e aponta para a instância.
+ADR-0038 (mysql.shared): uma instância só ("mysql") com as bases dos bancos ligados, menos os de mysql.separate (que
+seguem com a instância deles), cada uma com um usuário próprio que só a enxerga. O Service de cada banco (o `host`)
+continua e aponta para a instância.
 */}}
-{{- $shared := .Values.mysql.shared }}
 {{- $sharedKeys := list }}
 {{- range $key, $db := .Values.databases }}
 {{- if $db.enabled }}
-{{- $pod := ternary "mysql" $db.host $shared }}
+{{- $shared := include "budgetplus.inSharedMysql" (dict "root" $ "key" $key) }}
+{{- $pod := ternary "mysql" $db.host (eq $shared "true") }}
 {{- if $shared }}{{ $sharedKeys = append $sharedKeys $key }}{{ end }}
 ---
 apiVersion: v1

@@ -10,10 +10,19 @@ app.kubernetes.io/part-of: budgetplus
 server={{ $db.host }};port=3306;database={{ $db.name }};user={{ include "budgetplus.dbUser" . }};password={{ $db.password }};
 {{- end }}
 
+{{/*
+"true" se o banco de um serviço (root e key) fica na instância compartilhada (ADR-0038): mysql.shared, o banco do chart
+(enabled) e fora de mysql.separate.
+*/}}
+{{- define "budgetplus.inSharedMysql" -}}
+{{- $db := index .root.Values.databases .key -}}
+{{- if and .root.Values.mysql.shared $db.enabled (not (has .key .root.Values.mysql.separate)) }}true{{ end -}}
+{{- end }}
+
 {{/* Usuário do banco de um serviço: o de .Values.databases, ou o nome da chave na instância compartilhada (ADR-0038). */}}
 {{- define "budgetplus.dbUser" -}}
 {{- $db := index .root.Values.databases .key -}}
-{{- if and .root.Values.mysql.shared $db.enabled }}{{ .key }}{{ else }}{{ $db.user }}{{ end -}}
+{{- if include "budgetplus.inSharedMysql" . }}{{ .key }}{{ else }}{{ $db.user }}{{ end -}}
 {{- end }}
 
 {{/*
