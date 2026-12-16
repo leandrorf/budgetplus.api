@@ -14,8 +14,9 @@ retorno é o que decide o quê.
 - **Endereço:** ✏️ `https://app.<domínio>`
 - **Cadastro só por convite.** Crie a conta com o e-mail que recebeu o convite; outro e-mail não é aceito.
 - **Use o navegador.** Não há app de celular.
-- **Seus dados são reais e são só seus.** Ninguém de fora vê o que você lança. Há backup diário. Quem administra o
-  servidor tem acesso técnico aos bancos de dados, como em qualquer serviço, e só o usa para manter o sistema no ar.
+- **Seus dados são reais e são só seus.** Outro testador não vê o que você lança. Há backup diário, com uma cópia
+  cifrada fora do computador do app. Quem administra o app tem acesso técnico aos bancos de dados, como em qualquer
+  serviço, e só o usa para mantê-lo no ar.
 - **Proteja a conta:** em **Segurança** (no topo do app), ligue a verificação em duas etapas ou cadastre uma passkey.
 - **Cada tela tem um botão Ajuda** com o que ela faz e por onde começar. No **Resumo**, a Ajuda traz de volta os
   primeiros passos.
@@ -60,6 +61,16 @@ renda**.
 - **Recorrência só conta no Resumo e nos orçamentos depois de lançada.** Antes disso, aparece só na Previsão.
 - **Pagar a fatura não é um gasto novo:** cada compra no cartão já foi contada.
 - **E-mails** (recuperação de senha, avisos) podem cair no spam nas primeiras vezes.
+
+### Onde o beta roda
+
+- **Num computador de quem faz o app, não num data center.** Se a energia, a internet ou o computador caírem, o site
+  fica fora do ar até voltar; nas atualizações, ele pode ficar fora por alguns minutos. Nada do que você lançou se
+  perde com isso.
+- **A conexão passa pela Cloudflare**, uma empresa que protege muitos sites na internet: ela cuida do HTTPS (o
+  cadeado) e esconde o endereço do computador. Para isso, o tráfego é decifrado e cifrado de novo dentro da
+  Cloudflare no caminho, como acontece em boa parte dos sites que a usam. Entre ela e você, e entre ela e o
+  computador do app, tudo vai cifrado.
 
 ## Como mandar o seu retorno
 
