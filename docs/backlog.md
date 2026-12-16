@@ -4580,7 +4580,9 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     (de `fromApp`) chegaram; com a senha errada no Mailpit, o envio foi recusado (535). Roteiro no README ("E-mail
     (SMTP)"): provedor de SMTP, SPF e DKIM na Cloudflare, valores e o envio de verdade.
   - **Falta (dono do produto):** a conta no provedor de SMTP com o domínio verificado e um envio de verdade no beta.
-  - Visto: com o SMTP fora, o `POST /account/forgot-password` do provedor responde 500 (lrf.auth.api).
+  - Visto: com o SMTP fora, o `POST /account/forgot-password` do provedor respondia 500 só para e-mail com cadastro (e
+    ligar o MFA, depois de gravar, sem mostrar os códigos de recuperação). Corrigido no `lrf.auth.api` 1.7.1
+    ([#47](https://github.com/leandrorf/lrf.auth.api/pull/47)): a falha vai para o log e a resposta não muda.
   - Estimativa: 2 · **Must** · Dependências: BETA-3
 - 🟡 **BETA-5** Guia do testador e versão visível.
   - Aceite: guia curto com o que testar (importar extrato e fatura, regras, faturas, orçamentos, metas), as

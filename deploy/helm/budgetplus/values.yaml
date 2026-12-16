@@ -16,7 +16,7 @@ timeZone: America/Sao_Paulo
 # Imagens. As de fora deste repositório estão fixadas como nos composes; as daqui (gateway, transactions, reporting)
 # são construídas e carregadas no cluster pelo deploy/kind/up.sh.
 images:
-  identity: ghcr.io/leandrorf/lrf.auth.api:1.7.0
+  identity: ghcr.io/leandrorf/lrf.auth.api:1.7.1
   account: ghcr.io/leandrorf/budgetplus.account.api:1.3.0
   transactions: budgetplus/transactions:local
   reporting: budgetplus/reporting:local
