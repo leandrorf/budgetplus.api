@@ -47,7 +47,8 @@ Tunnel.** Escolha do dono do produto (2026-12-07).
    máquina; para dados de terceiros isso não basta. Uma cópia diária vai para fora dela (um destino escolhido pelo dono
    do produto, como uma pasta sincronizada com a nuvem ou um bucket), e um ensaio de restauração parte dessa cópia.
 7. **Disponibilidade.** O beta só fica no ar com a máquina ligada: sem suspensão, Docker Desktop iniciando com o
-   Windows e o cluster voltando sozinho depois de um reinício (a conferir no BETA-3). O heartbeat externo do monitor
+   Windows e o cluster voltando sozinho depois de um reinício (BETA-3.3: o nó do kind com `restart: unless-stopped`;
+   o Docker Desktop só abre com alguém entrando no Windows, então uma reinicialização deixa o beta fora até o login). O heartbeat externo do monitor
    (`monitor.heartbeatUrl`, BETA-7) avisa quando a máquina inteira cai.
 
 ## Consequências

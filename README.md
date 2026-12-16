@@ -208,7 +208,68 @@ bash deploy/kind/tunel-teste.sh       # cria o cluster, instala com o quick tunn
 bash deploy/kind/tunel-teste.sh down  # apaga o cluster do teste
 ```
 
+## Beta nesta máquina (cluster kind + Cloudflare Tunnel)
+
+O beta roda nesta máquina, num cluster kind próprio (`budgetplus-beta`), com o chart em modo produção, e os testadores
+chegam pela Cloudflare Tunnel ([ADR-0037](docs/adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md)). O cluster não
+publica porta nenhuma no Windows e é separado do de desenvolvimento: `deploy/kind/down.sh` não apaga os dados dos
+testadores. O compose de produção com o Caddy, na seção seguinte, fica como plano B.
+
+### Preparar a máquina (uma vez)
+
+O beta só fica no ar com a máquina ligada, o Docker aberto e o cluster de pé. No Windows:
+
+1. **Docker Desktop abrindo sozinho:** Settings > General > *Start Docker Desktop when you sign in to your computer*.
+   O nó do cluster do beta tem `restart: unless-stopped` (o `beta.sh up` configura), então volta quando o Docker sobe.
+2. **Login depois de reiniciar:** o Docker Desktop só abre quando alguém entra no Windows. Depois de uma atualização do
+   Windows que reinicia a máquina, o beta fica fora até alguém entrar. O heartbeat do monitor (`monitor.heartbeatUrl`,
+   BETA-7) avisa quando isso acontece. Ajuste o horário ativo do Windows Update (Configurações > Windows Update >
+   Opções avançadas) para as reinicializações caírem fora do horário dos testadores.
+3. **Sem suspensão na tomada**, com a tampa fechada também (num terminal):
+
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0
+   powercfg /setactive SCHEME_CURRENT
+   ```
+
+4. **Disco cifrado** (os dados financeiros de terceiros ficam nesta máquina). O Windows 11 **Home** não tem BitLocker:
+   confira se há *Criptografia do dispositivo* (Configurações > Privacidade e segurança). Sem ela, as opções são o
+   Windows Pro (BitLocker) ou o Linux com o disco cifrado (LUKS), em que o `beta.sh` roda igual.
+5. **Memória do Docker:** por padrão o WSL2 fica com metade da RAM (7,7 GB numa máquina de 16 GB). Medido em
+   2026-12-16, estável: o beta usa cerca de 2,5 GB (2,7 GB na subida) e o cluster de desenvolvimento, com quatro MySQL
+   e a observabilidade, cerca de 3,9 GB; juntos, 6,4 de 7,7 GB. Cabem, mas apertados. Para folga, crie `%USERPROFILE%\.wslconfig` com `[wsl2]` e `memory=11GB`, e rode
+   `wsl --shutdown` (derruba o Docker até reabrir).
+
+### Instalar e atualizar
+
+```bash
+bash deploy/kind/beta.sh init budgetplus.com.br   # uma vez: gera ~/.budgetplus-beta/values.yaml com os segredos
+# preencha no values.yaml os campos PREENCHA: e-mails dos testadores e token do túnel (BETA-3.5)
+bash deploy/kind/beta.sh up      # cria o cluster, constrói as imagens desta versão e instala
+bash deploy/kind/beta.sh check   # confere pelo Traefik, como o túnel entrega, e o túnel conectado
+bash deploy/kind/beta.sh status  # pods, volumes, conexões do túnel e memória
+bash deploy/kind/beta.sh logs    # logs das peças
+```
+
+- **Os valores** (`~/.budgetplus-beta/values.yaml`, `BETA_DIR` para outro lugar) ficam fora do repositório e só o seu
+  usuário lê (chmod 600; no Windows, a ACL). Eles guardam as senhas dos bancos e as chaves que assinam os tokens:
+  **guarde uma cópia em lugar seguro.** O `init` não sobrescreve um arquivo que já existe.
+- **Atualizar a versão** é `git pull` e `bash deploy/kind/beta.sh up` de novo. As imagens daqui levam o commit na tag
+  (`budgetplus/gateway:beta-<commit>`), o Helm troca os pods, e os bancos e o volume de backup ficam. O `up` recusa
+  mudanças sem commit em `services/`, e no fim remove do nó as imagens das versões anteriores.
+- **Antes do domínio:** `BETA_QUICK_TUNNEL=1 bash deploy/kind/beta.sh up` sobe com um túnel temporário sem conta. O
+  túnel conecta, mas pelo endereço dele o Traefik responde 404 (o Ingress espera os hosts do domínio); o `check`
+  confere o app por dentro.
+- **Memória:** as bases do `account`, do `transactions` e do `reporting` numa instância só de MySQL, a do provedor à
+  parte ([ADR-0038](docs/adr/0038-mysql-compartilhado-por-ora.md)), workers no processo da API e sem Jaeger,
+  Prometheus e collector. Os valores do `init` dizem como religar cada um.
+- **Apagar** (`bash deploy/kind/beta.sh down`) apaga os dados dos testadores e pede para digitar o nome do cluster.
+
 ## Produção (beta fechado)
+
+Plano B do beta ([ADR-0037](docs/adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md)): um servidor alugado.
 
 O servidor do beta roda o `docker-compose.prod.yml` ([ADR-0028](docs/adr/0028-producao-do-beta.md)), não o
 `docker-compose.yml` de desenvolvimento. Diferenças:
