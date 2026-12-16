@@ -1,0 +1,67 @@
+{{/*
+Cloudflare Tunnel (ADR-0037): o cloudflared liga para a Cloudflare (saída 443 e 7844, TCP e UDP) e traz de volta o
+tráfego dos domínios, que entrega ao Traefik por HTTP dentro do cluster. Nada entra no pod: a NetworkPolicy "tunnel"
+não libera entrada nenhuma, e a saída vai só para o Traefik e para a Cloudflare.
+
+Com token, as rotas (app.<domínio> e auth.<domínio> -> tunnel.origin) ficam no painel da Cloudflare; com tunnel.quick,
+um endereço temporário *.trycloudflare.com manda tudo para tunnel.origin (só para teste, sem conta).
+
+As probes leem o /ready do cloudflared (200 com ao menos uma conexão com a Cloudflare). Com várias réplicas do mesmo
+token, a Cloudflare reparte o tráfego entre elas.
+*/}}
+{{- if .Values.tunnel.enabled }}
+{{- if and (not .Values.tunnel.quick) (not .Values.tunnel.token) }}
+{{- fail "tunnel.token: obrigatório com tunnel.enabled (o token do túnel no painel da Cloudflare), ou tunnel.quick: true para um teste sem conta" }}
+{{- end }}
+{{- if .Values.ingress.tls.secretName }}
+{{- fail "tunnel.enabled: o TLS termina na Cloudflare (ADR-0037); deixe ingress.tls.secretName vazio" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tunnel
+  labels: {{- include "budgetplus.labels" "tunnel" | nindent 4 }}
+spec:
+  replicas: {{ .Values.tunnel.replicas }}
+  selector:
+    matchLabels: {{- include "budgetplus.labels" "tunnel" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "budgetplus.labels" "tunnel" | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        # O usuário "nonroot" da imagem (distroless), pelo número: o kubelet não confere um nome.
+        runAsUser: 65532
+      containers:
+        - name: cloudflared
+          image: {{ .Values.images.cloudflared }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- if .Values.tunnel.quick }}
+          args: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "--url", {{ .Values.tunnel.origin | quote }}]
+          {{- else }}
+          args: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef: { name: budgetplus-secrets, key: tunnel-token }
+          {{- end }}
+          ports:
+            - { name: metrics, containerPort: 2000 }
+          readinessProbe:
+            httpGet: { path: /ready, port: metrics }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /ready, port: metrics }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+{{- end }}

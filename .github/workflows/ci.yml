@@ -151,3 +151,21 @@ jobs:
       - name: Render do chart em modo producao
         run: |
           helm template budgetplus deploy/helm/budgetplus             --set-file identity.bootstrapJson=infra/identity/appsettings.Production.json             --set-file observability.otelCollectorConfig=infra/observability/otel-collector.yaml             --set-file observability.prometheusConfig=infra/observability/prometheus.yml             --set-file backup.script=infra/backup/backup.sh             --set-file monitor.script=infra/monitor/monitor.sh             --set identity.environment=Production --set identity.allowedEmails=testador@budgetplus.test             --set secrets.authSigningKeyPem=chave --set secrets.authEncryptionKey=chave             --set public.appUrl=https://app.budgetplus.test --set public.identityUrl=https://auth.budgetplus.test             --set ingress.appHost=app.budgetplus.test --set ingress.identityHost=auth.budgetplus.test             --set ingress.tls.secretName=budgetplus-tls | node build/check-network-policies.mjs
+
+      # O beta (ADR-0037): modo producao com a Cloudflare Tunnel ligada e o TLS terminando na Cloudflare (Ingress sem
+      # TLS). O teste com um tunel de verdade (quick tunnel) e o deploy/kind/tunel-teste.sh, na maquina de quem desenvolve.
+      - name: Render do chart com o tunel (beta)
+        run: |
+          helm template budgetplus deploy/helm/budgetplus \
+            --set-file identity.bootstrapJson=infra/identity/appsettings.Production.json \
+            --set-file observability.otelCollectorConfig=infra/observability/otel-collector.yaml \
+            --set-file observability.prometheusConfig=infra/observability/prometheus.yml \
+            --set-file backup.script=infra/backup/backup.sh \
+            --set-file monitor.script=infra/monitor/monitor.sh \
+            --set identity.environment=Production --set identity.allowedEmails=testador@budgetplus.test \
+            --set secrets.authSigningKeyPem=chave --set secrets.authEncryptionKey=chave \
+            --set public.appUrl=https://app.budgetplus.test --set public.identityUrl=https://auth.budgetplus.test \
+            --set ingress.appHost=app.budgetplus.test --set ingress.identityHost=auth.budgetplus.test \
+            --set tunnel.enabled=true --set tunnel.token=token-de-teste > tunel.yaml
+          grep -q 'image: cloudflare/cloudflared:' tunel.yaml
+          node build/check-network-policies.mjs < tunel.yaml

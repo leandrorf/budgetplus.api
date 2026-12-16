@@ -9,8 +9,9 @@ Conexão: dict com
 - origem: "from" (lista de peças, pelo rótulo app.kubernetes.io/name), "fromNamespace" (o controlador do Ingress) ou
   "fromAnywhere" (os NodePorts do kind: o tráfego chega de fora, pelo nó; a mesma faixa de networkPolicies.external,
   que tira a rede dos pods: sem ela, o kindnet deixaria qualquer pod entrar pela regra do NodePort);
-- destino: "to" (uma peça) ou "toExternal" (fora do cluster: networkPolicies.external);
-- "ports": as portas TCP.
+- destino: "to" (uma peça), "toNamespace" (o Traefik, só para o túnel) ou "toExternal" (fora do cluster:
+  networkPolicies.external);
+- "ports": as portas TCP; "udp": as UDP, se houver.
 
 A policy "budgetplus-padrao" vale para todo pod do namespace (inclusive os criados pelo deploy/restore.sh e pelo
 ensaio): nega a entrada e libera a saída só para o DNS do cluster e para o otel-collector. As demais somam a ela.
@@ -91,6 +92,13 @@ os de mysql.separate seguem com o pod deles. */}}
 {{- $edges = append $edges (dict "from" (list (ternary "transactions-workers" "transactions" .Values.workers.separate)) "toExternal" true "ports" (list 443)) }}
 {{- end }}
 
+{{- /* Túnel (ADR-0037): o cloudflared entrega ao Traefik e liga para a Cloudflare (443 para a API e 7844, TCP e UDP,
+para as conexões do túnel). Nada entra nele. */}}
+{{- if .Values.tunnel.enabled }}
+{{- $edges = append $edges (dict "from" (list "tunnel") "toNamespace" $np.ingressNamespace "ports" (list (int $np.ingressPort))) }}
+{{- $edges = append $edges (dict "from" (list "tunnel") "toExternal" true "ports" (list 443 7844) "udp" (list 7844)) }}
+{{- end }}
+
 {{- /* Observabilidade: os traces vão ao Jaeger e o Prometheus lê as métricas do collector. */}}
 {{- if .Values.observability.enabled }}
 {{- $edges = append $edges (dict "from" (list "otel-collector") "to" "jaeger" "ports" (list 4317)) }}
@@ -100,6 +108,7 @@ os de mysql.separate seguem com o pod deles. */}}
 {{- /* As peças com policy própria: as do mapa e as que só falam com o padrão (DNS e telemetria). */}}
 {{- $pieces := list "web" "account-web" "gateway" "account" "identity" "identity-migrate" "account-migrate" "transactions-migrate" "reporting-migrate" "backup" "backup-restore" "restore-erase" "monitor" "otel-collector" "jaeger" "prometheus" "mailpit" }}
 {{- $pieces = concat $pieces $tx $rp }}
+{{- if .Values.tunnel.enabled }}{{ $pieces = append $pieces "tunnel" }}{{ end }}
 {{- range $key, $db := .Values.databases }}
 {{- if $db.enabled }}{{ $pieces = append $pieces (ternary "mysql" $db.host (eq (include "budgetplus.inSharedMysql" (dict "root" $ "key" $key)) "true")) }}{{ end }}
 {{- end }}
@@ -134,6 +143,7 @@ spec:
 {{- range $edge := $edges }}
 {{- $ports := list }}
 {{- range $edge.ports }}{{ $ports = append $ports (dict "protocol" "TCP" "port" .) }}{{ end }}
+{{- range (default list $edge.udp) }}{{ $ports = append $ports (dict "protocol" "UDP" "port" .) }}{{ end }}
 {{- if eq (default "" $edge.to) $piece }}
 {{- $peer := dict }}
 {{- if $edge.from }}
@@ -149,6 +159,8 @@ spec:
 {{- $peer := dict }}
 {{- if $edge.toExternal }}
 {{- $peer = dict "ipBlock" $external }}
+{{- else if $edge.toNamespace }}
+{{- $peer = dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $edge.toNamespace)) }}
 {{- else }}
 {{- $peer = dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" $edge.to)) }}
 {{- end }}

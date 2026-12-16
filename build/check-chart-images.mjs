@@ -6,7 +6,9 @@
 //   node build/check-chart-images.mjs --fix    copia para o chart a tag dos composes
 //
 // Cada imagem do chart é comparada pelo repositório (o nome sem a tag) com as dos dois composes, inclusive o padrão
-// de um "${VARIAVEL:-imagem}". Ficam de fora as construídas aqui (":local") e as que nenhum compose usa (busybox).
+// de um "${VARIAVEL:-imagem}". Ficam de fora as construídas aqui (":local"). As que nenhum compose usa (busybox, o
+// cloudflared do túnel) sobem à mão: para elas, o script confere só que a versão está fixada (sem "latest" e sem tag
+// flutuante como "1" ou "stable").
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -46,12 +48,20 @@ if (!imagesBlock) {
 
 const problems = [];
 const fixes = [];
+const outsideComposes = [];
+// Uma tag fixada tem ao menos major.minor (1.37, 2026.12.0, v3.16.0) ou é um digest.
+const pinned = (image, tag) => image.includes('@sha256:') || /^v?\d+\.\d+/.test(tag);
 for (const line of imagesBlock[1].split(/\r?\n/)) {
   const m = line.match(/^\s+([A-Za-z0-9]+):\s*(\S+)\s*$/);
   if (!m) continue;
   const [, key, image] = m;
   const [repo, tag] = split(image);
-  if (tag === 'local' || !composeTags.has(repo)) continue;
+  if (tag === 'local') continue;
+  if (!composeTags.has(repo)) {
+    if (!pinned(image, tag)) problems.push(`images.${key}: ${image} sem versão fixada (use a tag de uma versão, como 1.2.3)`);
+    outsideComposes.push(key);
+    continue;
+  }
   const tags = composeTags.get(repo);
   if (tags.size > 1) {
     const list = [...tags].map(([t, w]) => `${t} (${w.join(', ')})`).join('; ');
@@ -83,4 +93,4 @@ if (problems.length) {
   if (fixes.length) console.error('Para copiar a tag dos composes para o chart: node build/check-chart-images.mjs --fix');
   process.exit(1);
 }
-console.log(`Imagens do chart iguais às dos composes (${composeTags.size} repositórios nos composes).`);
+console.log(`Imagens do chart iguais às dos composes (${composeTags.size} repositórios nos composes); fora deles, com versão fixada: ${outsideComposes.join(', ')}.`);

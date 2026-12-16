@@ -29,6 +29,9 @@ images:
   jaeger: jaegertracing/jaeger:2.23.0
   prometheus: prom/prometheus:v3.16.0
   monitor: curlimages/curl:8.21.0
+  # Conector da Cloudflare Tunnel (ADR-0037). Nenhum compose usa: a versão sobe à mão (o build/check-chart-images.mjs
+  # só confere que está fixada).
+  cloudflared: cloudflare/cloudflared:2026.12.0
   # Espera o banco abrir a porta antes de a API subir (a API aplica as migrations ao subir).
   wait: busybox:1.37
 
@@ -173,6 +176,27 @@ ingress:
   tls:
     secretName: ""
 
+# Cloudflare Tunnel (ADR-0037): o cloudflared num Deployment ("tunnel") manda o tráfego dos domínios para o Traefik. Só
+# faz conexões de saída (443 e 7844), então nenhuma porta fica aberta. Desligado por padrão: o desenvolvimento e o
+# ensaio não mudam.
+# - Com token (o beta): o túnel criado no painel da Cloudflare (Zero Trust > Networks > Tunnels). As rotas ficam no
+#   painel, em "Public Hostname": app.<domínio> e auth.<domínio>, as duas para HTTP em `origin`. O token vai só para os
+#   valores locais (Secret budgetplus-secrets).
+# - quick: true (só para teste): um túnel temporário sem conta, num endereço aleatório *.trycloudflare.com (aparece no log
+#   do pod), que manda tudo para `origin`.
+# O TLS termina na Cloudflare ("Always Use HTTPS" e HSTS no domínio): o Ingress fica sem tls.secretName. O Traefik tem de
+# aceitar o X-Forwarded-Proto vindo da rede dos pods (ports.web.forwardedHeaders.trustedIPs), e o provedor, o do Traefik
+# (identity.trustedProxyNetworks), para os dois verem HTTPS. Pela rede, só o cloudflared fala com o Traefik deste
+# namespace (networkPolicies).
+tunnel:
+  enabled: false
+  token: ""
+  quick: false
+  # O Service do Traefik (o release "traefik" no namespace networkPolicies.ingressNamespace), na porta 80.
+  origin: http://traefik.traefik.svc.cluster.local:80
+  # Mais de uma réplica é o mesmo túnel com conectores redundantes (com token; o quick tem um endereço por réplica).
+  replicas: 1
+
 # Restrição de rede (ADR-0036, decisão 8; épico NET): NetworkPolicies que negam tudo por padrão e liberam só quem
 # conversa (o mapa está em templates/networkpolicies.yaml). Precisa de uma rede de cluster que aplique NetworkPolicy:
 # a do kind (kindnet) aplica (conferido no kind 0.33); nos gerenciados, confira (Calico, Cilium ou a do provedor).
@@ -180,6 +204,8 @@ networkPolicies:
   enabled: true
   # Namespace do controlador do Ingress (o Traefik do deploy/kind/up.sh), o único que entra nas SPAs, no gateway e no login.
   ingressNamespace: traefik
+  # Porta do container do Traefik que atende o HTTP (a "web" do chart do Traefik): a saída do cloudflared para ele.
+  ingressPort: 8000
   # O DNS do cluster, a única saída liberada para todo pod (com o otel-collector).
   dns:
     namespace: kube-system
