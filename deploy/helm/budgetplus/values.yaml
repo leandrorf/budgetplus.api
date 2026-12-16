@@ -29,6 +29,8 @@ images:
   jaeger: jaegertracing/jaeger:2.23.0
   prometheus: prom/prometheus:v3.16.0
   monitor: curlimages/curl:8.21.0
+  # Cópia do backup para fora da máquina (BETA-3.4). Nenhum compose usa: a versão sobe à mão.
+  rclone: rclone/rclone:1.76.1
   # Conector da Cloudflare Tunnel (ADR-0037). Nenhum compose usa: a versão sobe à mão (o build/check-chart-images.mjs
   # só confere que está fixada).
   cloudflared: cloudflare/cloudflared:2026.12.0
@@ -90,6 +92,34 @@ backup:
   weeklyDay: 7
   storage: 2Gi
   accessMode: ReadWriteOnce
+  # Cópia diária do volume "backups" para fora da máquina (BETA-3.4), num bucket compatível com S3 (Cloudflare R2,
+  # Backblaze B2...). O CronJob "backup-offsite" copia o volume (as diárias, as semanais e o registro das exclusões)
+  # com o rclone, cifrado (rclone crypt: conteúdo e nomes) com offsite.password e salt, e grava offsite-last no volume;
+  # o monitor avisa quando ela atrasa. Não espelha: um cluster novo, vazio, não apaga a cópia (templates/backup-offsite.yaml).
+  # Para restaurar a partir dela: bash deploy/restore.sh --offsite.
+  offsite:
+    enabled: false
+    # Depois do backup das 3h.
+    schedule: "30 3 * * *"
+    # provider do rclone (Cloudflare para o R2; Other para o Backblaze B2 e outros), endpoint
+    # (R2: https://<conta>.r2.cloudflarestorage.com), região (R2: auto), bucket e pasta dentro dele.
+    provider: Cloudflare
+    endpoint: ""
+    region: auto
+    bucket: ""
+    path: budgetplus
+    accessKeyId: ""
+    secretAccessKey: ""
+    # A senha da cifra e o sal (rclone crypt password e password2). Sem eles a cópia não abre: guarde fora desta máquina.
+    password: ""
+    salt: ""
+    # Dias que cada arquivo fica no bucket (os diários, os semanais e as versões anteriores do registro de exclusões).
+    # A cópia não espelha o volume: o que a rotação apaga aqui só sai de lá passado este prazo.
+    keepDays: 35
+    # Portas do destino, para a NetworkPolicy (443 nos provedores).
+    ports: [443]
+    # O monitor avisa quando a última cópia passa disto.
+    maxAgeHours: 26
 
 # Provedor de login. Development: chaves de assinatura temporárias (como no compose). O bootstrap (recurso, clientes e
 # usuário demo) vem do infra/identity/appsettings.Development.json, passado pelo up.sh com --set-file.

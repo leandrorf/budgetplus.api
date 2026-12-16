@@ -126,6 +126,24 @@ monitor:
   # Opcional (BETA-7): um serviço externo que avisa quando esta máquina inteira cai (healthchecks.io, por exemplo).
   heartbeatUrl: ""
 
+# BETA-3.4: a cópia diária do volume dos backups para fora desta máquina, cifrada, num bucket compatível com S3
+# (Cloudflare R2 ou Backblaze B2). PREENCHA endpoint, bucket e as chaves de acesso de um token só deste bucket, e ligue
+# (enabled: true). A senha e o sal da cifra foram gerados aqui: sem eles a cópia não abre, então guarde os dois FORA
+# desta máquina (num gerenciador de senhas), junto com as chaves do bucket.
+backup:
+  offsite:
+    enabled: false
+    # Cloudflare R2: https://<id da conta>.r2.cloudflarestorage.com, região auto. Backblaze B2: provider Other,
+    # endpoint https://s3.<região>.backblazeb2.com e a região do bucket.
+    provider: Cloudflare
+    endpoint: ""
+    region: auto
+    bucket: ""
+    accessKeyId: ""
+    secretAccessKey: ""
+    password: $(openssl rand -hex 32)
+    salt: $(openssl rand -hex 32)
+
 databases:
 EOF
     for db in identity account transactions reporting; do

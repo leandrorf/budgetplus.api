@@ -92,6 +92,12 @@ os de mysql.separate seguem com o pod deles. */}}
 {{- $edges = append $edges (dict "from" (list (ternary "transactions-workers" "transactions" .Values.workers.separate)) "toExternal" true "ports" (list 443)) }}
 {{- end }}
 
+{{- /* Cópia do backup para fora da máquina (BETA-3.4): o bucket, nas portas dele. */}}
+{{- $offsite := and .Values.backup.enabled .Values.backup.offsite.enabled }}
+{{- if $offsite }}
+{{- $edges = append $edges (dict "from" (list "backup-offsite") "toExternal" true "ports" .Values.backup.offsite.ports) }}
+{{- end }}
+
 {{- /* Túnel (ADR-0037): o cloudflared entrega ao Traefik e liga para a Cloudflare (443 para a API e 7844, TCP e UDP,
 para as conexões do túnel). Nada entra nele. */}}
 {{- if .Values.tunnel.enabled }}
@@ -109,6 +115,7 @@ para as conexões do túnel). Nada entra nele. */}}
 {{- $pieces := list "web" "account-web" "gateway" "account" "identity" "identity-migrate" "account-migrate" "transactions-migrate" "reporting-migrate" "backup" "backup-restore" "restore-erase" "monitor" "otel-collector" "jaeger" "prometheus" "mailpit" }}
 {{- $pieces = concat $pieces $tx $rp }}
 {{- if .Values.tunnel.enabled }}{{ $pieces = append $pieces "tunnel" }}{{ end }}
+{{- if $offsite }}{{ $pieces = append $pieces "backup-offsite" }}{{ end }}
 {{- range $key, $db := .Values.databases }}
 {{- if $db.enabled }}{{ $pieces = append $pieces (ternary "mysql" $db.host (eq (include "budgetplus.inSharedMysql" (dict "root" $ "key" $key)) "true")) }}{{ end }}
 {{- end }}

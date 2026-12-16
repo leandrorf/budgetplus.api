@@ -104,4 +104,23 @@ backup_round
 [ "$(mails)" = 5 ] || fail "esperava o e-mail de normalizado do backup"
 last_text | grep -q "backup voltou ao normal" || fail "o texto nao cita a volta do backup: $(last_text)"
 
-echo "Monitor conferido: avisa na falha seguida, nao repete, avisa a volta, o disco cheio e o backup atrasado."
+offsite_round() { round offsite -e MONITOR_CHECKS= -e MONITOR_DISK_MAX_PERCENT=100 -e MONITOR_FAILURES_BEFORE_ALERT=1 \
+  -e MONITOR_BACKUP_DIR=/backups -e MONITOR_BACKUP_MAX_AGE_HOURS=26 -e MONITOR_OFFSITE_MAX_AGE_HOURS=26 \
+  -v "$backups:/backups:ro"; }
+
+echo "== copia para fora da maquina atrasada (BETA-3.4): avisa, com a ultima tentativa"
+touch -d '40 hours ago' "$backups/offsite-last"
+echo "2026-01-02 03:30 FALHOU" >"$backups/offsite-last-run"
+offsite_round
+[ "$(mails)" = 6 ] || fail "esperava o aviso da copia atrasada"
+last_text | grep -q "copia do backup: ultima copia para fora da maquina em" || fail "o texto nao cita a copia: $(last_text)"
+last_text | grep -q "ha 40 h" || fail "o texto nao traz a idade da copia: $(last_text)"
+last_text | grep -q "ultima tentativa: 2026-01-02 03:30 FALHOU" || fail "o texto nao traz a ultima tentativa: $(last_text)"
+
+echo "== copia nova: avisa que normalizou"
+touch "$backups/offsite-last"
+offsite_round
+[ "$(mails)" = 7 ] || fail "esperava o e-mail de normalizado da copia"
+last_text | grep -q "copia do backup voltou ao normal" || fail "o texto nao cita a volta da copia: $(last_text)"
+
+echo "Monitor conferido: avisa na falha seguida, nao repete, avisa a volta, o disco cheio, o backup e a copia atrasados."

@@ -145,6 +145,15 @@ jobs:
           helm template budgetplus deploy/helm/budgetplus "${files[@]}" | node build/check-network-policies.mjs
           # ADR-0038: as bases numa instancia so de MySQL, com a do provedor a parte (o deploy/kind/up.sh).
           helm template budgetplus deploy/helm/budgetplus "${files[@]}" --set mysql.shared=true | node build/check-network-policies.mjs
+          # BETA-3.4: a copia do backup para fora da maquina (o ensaio com um S3 de mentira e o
+          # deploy/kind/restore-rehearsal.sh --offsite, na maquina de quem desenvolve).
+          helm template budgetplus deploy/helm/budgetplus "${files[@]}" --set backup.offsite.enabled=true \
+            --set backup.offsite.endpoint=https://conta.r2.cloudflarestorage.com --set backup.offsite.bucket=budgetplus \
+            --set backup.offsite.accessKeyId=chave --set backup.offsite.secretAccessKey=segredo \
+            --set backup.offsite.password=senha --set backup.offsite.salt=sal > offsite.yaml
+          grep -q 'image: rclone/rclone:' offsite.yaml
+          grep -q 'MONITOR_OFFSITE_MAX_AGE_HOURS' offsite.yaml
+          node build/check-network-policies.mjs < offsite.yaml
 
       # O modo producao (ADR-0036): o bootstrap de producao, chaves, convites e TLS no Ingress. O ensaio completo (o
       # deploy/kind/ensaio.sh) roda sob demanda no workflow "Ensaio da producao".

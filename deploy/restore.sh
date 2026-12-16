@@ -2,7 +2,12 @@
 # ADR-0036 (decisão 4): restaura, num cluster Kubernetes, um backup feito pelo CronJob "backup" do chart
 # deploy/helm/budgetplus. É o infra/backup/restore.sh do compose, com kubectl no lugar do docker compose.
 #
-#   bash deploy/restore.sh [--context <ctx>] [--namespace <ns>] [--from daily/<data_hora>] [--yes] [all|identity|account|transactions|reporting ...]
+#   bash deploy/restore.sh [--context <ctx>] [--namespace <ns>] [--offsite] [--from daily/<data_hora>] [--yes] [all|identity|account|transactions|reporting ...]
+#
+# --offsite (BETA-3.4): antes, traz para o volume backups a cópia de fora da máquina (o bucket do CronJob
+# backup-offsite), sem apagar nada do volume; é o caminho depois de perder a máquina ou o volume. Num cluster recriado
+# que já fez um backup próprio (de bancos vazios), esse backup é o mais recente: passe --from com o de antes da perda
+# (a lista dos backups completos no volume aparece antes da confirmação).
 #
 # Sem --context e --namespace, usa o cluster local (kind-budgetplus, budgetplus). Sem --from, usa o backup diário mais
 # recente que terminou bem (com o marcador OK). Sem banco, restaura todos os do backup (o recomendado: o reporting lê o
@@ -22,6 +27,7 @@ CONTEXT=kind-budgetplus
 NAMESPACE=budgetplus
 from=""
 yes=0
+offsite=0
 names=()
 
 while [ $# -gt 0 ]; do
@@ -30,9 +36,10 @@ while [ $# -gt 0 ]; do
     --namespace) NAMESPACE="$2"; shift 2 ;;
     --from) from="${2%/}"; shift 2 ;;
     --yes) yes=1; shift ;;
+    --offsite) offsite=1; shift ;;
     all) names+=(identity account transactions reporting); shift ;;
     identity|account|transactions|reporting) names+=("$1"); shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "argumento desconhecido: $1" >&2; exit 2 ;;
   esac
 done
@@ -43,12 +50,43 @@ done
 
 k() { kubectl --context "$CONTEXT" -n "$NAMESPACE" "$@"; }
 HELPER=backup-restore
+PULL=backup-offsite-pull
 JOB_PREFIX=restore-erase
 
-cleanup() { k delete pod "$HELPER" --ignore-not-found --wait=false >/dev/null 2>&1 || true; }
+cleanup() { k delete pod "$HELPER" "$PULL" --ignore-not-found --wait=false >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 k get cronjob backup >/dev/null || { echo "o CronJob backup não existe em $NAMESPACE (backup.enabled no chart)" >&2; exit 1; }
+
+# A cópia de fora da máquina: o template do CronJob backup-offsite, com "pull" no lugar de "push". O rótulo continua
+# o do CronJob (a NetworkPolicy dele libera a saída para o bucket).
+if [ "$offsite" -eq 1 ]; then
+  k get cronjob backup-offsite >/dev/null || { echo "o CronJob backup-offsite não existe em $NAMESPACE (backup.offsite.enabled no chart)" >&2; exit 1; }
+  echo "== Trazendo a cópia de fora da máquina ($PULL)"
+  k delete pod "$PULL" --ignore-not-found --wait >/dev/null
+  k get cronjob backup-offsite -o json | PULL="$PULL" node -e '
+    const cron = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const template = cron.spec.jobTemplate.spec.template;
+    template.spec.restartPolicy = "Never";
+    template.spec.containers[0].command = ["sh", "/opt/offsite/offsite.sh", "pull"];
+    const pod = { apiVersion: "v1", kind: "Pod", metadata: { name: process.env.PULL, labels: template.metadata.labels },
+      spec: template.spec };
+    process.stdout.write(JSON.stringify(pod));
+  ' | k apply -f - >/dev/null
+  phase=""
+  for _ in $(seq 1 360); do
+    phase="$(k get pod "$PULL" -o jsonpath='{.status.phase}')"
+    case "$phase" in Succeeded|Failed) break ;; esac
+    sleep 5
+  done
+  if [ "$phase" != Succeeded ]; then
+    k logs "pod/$PULL" --tail=30 >&2 || true
+    echo "não foi possível trazer a cópia de fora da máquina" >&2
+    exit 1
+  fi
+  k logs "pod/$PULL" --tail=3 || true
+  k delete pod "$PULL" --wait >/dev/null
+fi
 
 # Pod auxiliar: o template do CronJob, dormindo em vez de fazer backup.
 echo "== Pod auxiliar ($HELPER)"
@@ -72,6 +110,11 @@ read -r -a backed <<<"$(in_helper 'echo "$BACKUP_TARGETS"')"
 for name in "${names[@]}"; do
   [[ " ${backed[*]} " == *" $name "* ]] || { echo "o banco $name não está no backup deste cluster (BACKUP_TARGETS: ${backed[*]})" >&2; exit 1; }
 done
+
+if [ "$offsite" -eq 1 ]; then
+  echo "Backups completos no volume:"
+  in_helper 'cd /backups && for d in $(ls -1d daily/*/ weekly/*/ 2>/dev/null | sort); do [ -f "$d/OK" ] && echo "  ${d%/}"; done' || true
+fi
 
 if [ -z "$from" ]; then
   from="$(in_helper 'cd /backups && for d in $(ls -1d daily/*/ 2>/dev/null | sort -r); do [ -f "$d/OK" ] && { echo "${d%/}"; break; }; done' || true)"

@@ -556,7 +556,9 @@ fica para quando o beta pedir escala ou acesso de fora.
   as bases do `account`, do `transactions` e do `reporting` ficam numa instância só (`mysql.shared`,
   [ADR-0038](adr/0038-mysql-compartilhado-por-ora.md)), cada uma com um usuário que só a enxerga; os Services desses
   bancos apontam para ela. O banco do provedor (`identity-db`) segue com a instância própria (`mysql.separate`). O backup é um CronJob com o mesmo
-  script, gravando no volume `backups`; a restauração (`deploy/restore.sh`) reaplica as exclusões de conta.
+  script, gravando no volume `backups`; a restauração (`deploy/restore.sh`) reaplica as exclusões de conta. Com
+  `backup.offsite`, outro CronJob (`backup-offsite`, rclone) copia o volume, cifrado, para um bucket compatível com S3
+  fora da máquina, sem espelhar (BETA-3.4); o `deploy/restore.sh --offsite` restaura dele.
 - **Operação:** o monitor do ADR-0032 roda num Deployment.
 - **Modo produção:** o provedor em `Production`, TLS no Ingress com HSTS e redirecionamento para HTTPS, e cadastro só
   por convite. O TLS termina no Ingress, e o provedor vê o HTTPS pelo `X-Forwarded-Proto` da rede dos pods.

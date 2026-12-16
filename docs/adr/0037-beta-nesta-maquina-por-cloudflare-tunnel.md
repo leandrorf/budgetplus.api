@@ -46,6 +46,8 @@ Tunnel.** Escolha do dono do produto (2026-12-07).
 6. **Backup fora da máquina antes de dados reais.** O CronJob grava no volume `backups`, dentro do Docker desta
    máquina; para dados de terceiros isso não basta. Uma cópia diária vai para fora dela (um destino escolhido pelo dono
    do produto, como uma pasta sincronizada com a nuvem ou um bucket), e um ensaio de restauração parte dessa cópia.
+   (BETA-3.4: um bucket compatível com S3, o Cloudflare R2 recomendado, cifrado com o rclone crypt; a cópia não
+   espelha o volume, para um cluster recriado não apagar a cópia boa.)
 7. **Disponibilidade.** O beta só fica no ar com a máquina ligada: sem suspensão, Docker Desktop iniciando com o
    Windows e o cluster voltando sozinho depois de um reinício (BETA-3.3: o nó do kind com `restart: unless-stopped`;
    o Docker Desktop só abre com alguém entrando no Windows, então uma reinicialização deixa o beta fora até o login). O heartbeat externo do monitor
