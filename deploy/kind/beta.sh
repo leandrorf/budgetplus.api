@@ -10,7 +10,7 @@
 #   bash deploy/kind/beta.sh logs             logs das peças
 #   bash deploy/kind/beta.sh down             apaga o cluster E OS DADOS (pede confirmação)
 #
-# Os valores ficam em $BETA_DIR (padrão ~/.budgetplus-beta/values.yaml, chmod 600): domínio, convites, token do túnel,
+# Os valores ficam em $BETA_DIR (padrão ~/.budgetplus-beta/values.yaml, só o dono lê: chmod 600, ou a ACL no Windows): domínio, convites, token do túnel,
 # SMTP e os segredos gerados no init (senhas dos bancos e as chaves de assinatura dos tokens). Guarde uma cópia em
 # lugar seguro: sem ela, os tokens emitidos deixam de valer e os bancos não abrem com outras senhas.
 #
@@ -37,6 +37,15 @@ TRAEFIK_CHART_VERSION="$(sed -n 's/^TRAEFIK_CHART_VERSION=//p' deploy/kind/up.sh
 k() { kubectl --context "$CONTEXT" "$@"; }
 need() { for tool in "$@"; do command -v "$tool" >/dev/null || { echo "Falta o $tool no PATH." >&2; exit 1; }; done; }
 cluster_exists() { kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; }
+# Só o dono lê: chmod no Linux; no Windows (Git Bash) o chmod não vale no NTFS, e a ACL fica só com o usuário.
+owner_only() {
+  chmod "$2" "$1"
+  if command -v icacls >/dev/null && command -v cygpath >/dev/null && [ -n "${USERNAME:-}" ]; then
+    local grant="$USERNAME:F"
+    [ -d "$1" ] && grant="$USERNAME:(OI)(CI)F"
+    icacls "$(cygpath -w "$1")" /inheritance:r /grant:r "$grant" >/dev/null
+  fi
+}
 
 init() {
   local domain="${1:-}"
@@ -46,7 +55,7 @@ init() {
     echo "Já existe $VALUES: o init não sobrescreve (os segredos dele abrem os bancos do beta)." >&2
     exit 1
   fi
-  mkdir -p "$BETA_DIR" && chmod 700 "$BETA_DIR"
+  mkdir -p "$BETA_DIR" && owner_only "$BETA_DIR" 700
   secret() { openssl rand -hex 24; }
   umask 077
   {
@@ -131,8 +140,8 @@ secrets:
 EOF
     openssl genrsa 2048 2>/dev/null | sed 's/^/    /'
   } > "$VALUES"
-  chmod 600 "$VALUES"
-  echo "Valores do beta em $VALUES (chmod 600)."
+  owner_only "$VALUES" 600
+  echo "Valores do beta em $VALUES (só o seu usuário lê)."
   echo "Preencha os campos PREENCHA (convites e token do túnel) e rode: bash deploy/kind/beta.sh up"
 }
 
