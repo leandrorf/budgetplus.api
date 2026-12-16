@@ -528,17 +528,26 @@ fica para quando o beta pedir escala ou acesso de fora.
     - as APIs e os workers buscam as chaves e o token de serviço no provedor;
     - cada banco só recebe o próprio serviço (API, workers e Job de migração), o backup e a restauração;
     - o SMTP recebe o provedor, o `reporting` e o monitor, e o monitor confere a saúde das peças;
-    - o collector manda os traces ao Jaeger, e o Prometheus lê as métricas dele.
+    - o collector manda os traces ao Jaeger, e o Prometheus lê as métricas dele;
+    - com o túnel, o cloudflared entrega ao Traefik: é a única saída para outro namespace, e nada entra nele.
   - **Fora do cluster:** só os índices do Banco Central (e só de quem roda os workers do `transactions`), o SMTP
-    real, o banco gerenciado e o heartbeat do monitor. NetworkPolicy filtra por faixa e porta, não por domínio.
+    real, o banco gerenciado, o heartbeat do monitor e a Cloudflare (o cloudflared, em 443 e 7844 TCP e UDP).
+    NetworkPolicy filtra por faixa e porta, não por domínio.
   - **Valores:** `networkPolicies.enabled` (ligado por padrão), `ingressNamespace`, `dns` e `external`, este com a
     faixa de "fora do cluster", sem a rede dos pods e a dos Services.
   - **Conferências:**
-    - o CI (`build/check-network-policies.mjs`) recusa o chart com um pod sem policy própria;
+    - o CI (`build/check-network-policies.mjs`) recusa o chart com um pod sem policy própria, com outra peça saindo
+      para outro namespace ou com entrada no cloudflared;
     - o ensaio da produção testa o bloqueio com pods descartáveis, com o rótulo de cada peça.
   - **Rede do cluster:** o kindnet do kind aplica as policies. Nos primeiros segundos de um pod novo, a saída dele
     ainda não é filtrada (ADR-0036).
   - **Produção:** a rede do cluster precisa aplicar as policies, com os valores dele (NET-5, depois do K8S-8).
+- **Entrada pela Cloudflare Tunnel** ([ADR-0037](adr/0037-beta-nesta-maquina-por-cloudflare-tunnel.md), o beta):
+  a peça `tunnel` (desligada por padrão) roda o `cloudflared`, que só faz conexões de saída e entrega `app.` e `auth.`
+  ao Traefik por HTTP. O TLS termina na Cloudflare; o Traefik aceita o `X-Forwarded-Proto` da rede dos pods (pela
+  rede, só o cloudflared chega nele) e o provedor, o do Traefik, então os dois veem HTTPS. O token fica no Secret; as
+  rotas, no painel da Cloudflare. `tunnel.quick` abre um túnel temporário sem conta, para teste
+  (`deploy/kind/tunel-teste.sh`).
 - **Várias réplicas:**
   - as migrations rodam num Job por revisão (o modo "só migrar" das quatro APIs com banco), e as réplicas esperam
     por ele;

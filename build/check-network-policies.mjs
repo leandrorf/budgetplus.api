@@ -8,7 +8,8 @@
 // Conferências:
 // - a "budgetplus-padrao" vale para todo pod (podSelector vazio) e nega entrada e saída;
 // - cada pod de Deployment, StatefulSet, Job e CronJob tem uma policy pelo rótulo app.kubernetes.io/name;
-// - também os pods que os scripts criam: backup-restore e restore-erase (deploy/restore.sh).
+// - também os pods que os scripts criam: backup-restore e restore-erase (deploy/restore.sh);
+// - com o túnel (ADR-0037), o cloudflared é o único que sai para o namespace do Traefik, e nada entra nele.
 import { readFileSync } from 'node:fs';
 
 const rendered = readFileSync(0, 'utf8').replace(/\r\n/g, '\n');
@@ -45,6 +46,14 @@ for (const doc of policies) {
   }
   const name = spec.match(/^ {2}podSelector:\s*\n\s*matchLabels:\s*\{\s*app\.kubernetes\.io\/name:\s*([^\s}]+)/m)?.[1];
   if (name) selected.add(name);
+  // A saída para outro namespace (namespaceSelector no egress) é só do túnel, para o Traefik.
+  const egress = spec.slice(spec.search(/^ {2}egress:/m));
+  if (name && name !== 'tunnel' && /namespaceSelector/.test(egress)) {
+    failures.push(`a policy "${name}" libera saída para outro namespace (só o túnel fala com o Traefik)`);
+  }
+  if (name === 'tunnel' && !/^ {2}ingress:\s*\[\]\s*$/m.test(spec)) {
+    failures.push('a policy "tunnel" libera entrada no cloudflared (ele só faz conexões de saída)');
+  }
 }
 
 if (!defaultPolicy) failures.push('falta a budgetplus-padrao (podSelector vazio, Ingress e Egress, sem entrada liberada)');

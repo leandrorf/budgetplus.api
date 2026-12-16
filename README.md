@@ -197,6 +197,17 @@ bash deploy/kind/ensaio.sh logs  # logs das peças, se falhar
 bash deploy/kind/ensaio.sh down  # apaga o cluster do ensaio
 ```
 
+Para o beta, a entrada é a Cloudflare Tunnel (ADR-0037): a peça `tunnel` do chart (`tunnel.enabled`, com o token do
+túnel em `tunnel.token`) roda o `cloudflared`, que só faz conexões de saída e entrega os dois domínios ao Traefik; o TLS
+termina na Cloudflare, e o Ingress fica sem TLS. O teste usa um túnel temporário da Cloudflare, sem conta
+(`*.trycloudflare.com`), num cluster kind descartável (`budgetplus-tunel`), e confere de fora a SPA, o gateway e o
+provedor vendo HTTPS:
+
+```bash
+bash deploy/kind/tunel-teste.sh       # cria o cluster, instala com o quick tunnel e confere pelo endereço público
+bash deploy/kind/tunel-teste.sh down  # apaga o cluster do teste
+```
+
 ## Produção (beta fechado)
 
 O servidor do beta roda o `docker-compose.prod.yml` ([ADR-0028](docs/adr/0028-producao-do-beta.md)), não o

@@ -4502,12 +4502,20 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Estimativa: 8 (+8 dos subitens) · **Must** · Dependências: BETA-1, BETA-2
   - ✅ **BETA-3.1** ADR-0037: beta nesta máquina pela Cloudflare Tunnel.
     - Estimativa: 1
-  - 🔵 **BETA-3.2** Túnel no chart.
+  - ✅ **BETA-3.2** Túnel no chart.
     - Aceite: peça `tunnel` (`cloudflared` com a imagem fixada, token num Secret, desligada por padrão) que manda os
       dois hosts para o Traefik; o Traefik confia no `X-Forwarded-Proto` só do `cloudflared`, e o provedor vê HTTPS;
       NetworkPolicies do `cloudflared` (para o Traefik e saída 443 e 7844), com o `check-network-policies.mjs` e o
       `check-chart-images.mjs` cobrindo a peça nova; render no CI com o túnel ligado; conferido com um túnel de teste
       (quick tunnel, sem conta) num cluster descartável.
+    - Feito (2026-12-15): peça `tunnel` (`cloudflare/cloudflared:2026.12.0`, `tunnel.token` no Secret, `tunnel.quick` para
+      teste); o chart recusa o túnel sem token e com TLS no Ingress. NetworkPolicy `tunnel` sem entrada, com saída para o
+      Traefik e para a Cloudflare (443, 7844 TCP e UDP); o `check-network-policies.mjs` recusa entrada no cloudflared e
+      saída de outra peça para outro namespace, e o `check-chart-images.mjs` confere a versão fixada das imagens fora dos
+      composes. Render do beta (produção com o túnel) no CI. `deploy/kind/tunel-teste.sh`: num cluster descartável, o
+      quick tunnel conectou por QUIC e, pelo endereço público, a SPA, o front de contas e o gateway responderam, e o
+      provedor viu HTTPS (cookie com `secure`); 5 de 5 conferências. O Traefik do beta precisa de
+      `ports.web.forwardedHeaders.trustedIPs` com a rede dos pods (BETA-3.3).
     - Estimativa: 3 · Dependências: BETA-3.1
   - 🔵 **BETA-3.3** Cluster do beta nesta máquina.
     - Aceite: um script que cria o cluster kind do beta (nome próprio, sem portas no Windows), instala o Traefik e o
