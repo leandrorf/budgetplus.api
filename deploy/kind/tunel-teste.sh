@@ -98,12 +98,17 @@ done
 HOST="${URL#https://}"
 echo "    túnel: $URL ($(k -n "$NAMESPACE" logs deploy/tunnel | grep -o 'protocol=[a-z0-9]*' | head -1))"
 
+# O nome *.trycloudflare.com nasce com o túnel: perguntado ao DNS do sistema antes de propagar, a resposta "não existe"
+# fica no cache (no Windows, por minutos) e as tentativas seguintes falham na hora. O curl resolve pelo DNS da Cloudflare
+# (DoH), sem esse cache.
+CURL=(curl -s --max-time 15 --doh-url https://cloudflare-dns.com/dns-query)
+
 pass=0
 fail=0
 check() { # check <rótulo> <esperado> <url>
   local code=000
   for _ in $(seq 1 30); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$3" || true)"
+    code="$("${CURL[@]}" -o /dev/null -w '%{http_code}' "$3" || true)"
     [ "$code" = "$2" ] && break
     sleep 4
   done
@@ -118,7 +123,7 @@ check "gateway sem token" 401 "$URL/api/accounts"
 echo "==> O provedor no endereço do túnel"
 chart --set ingress.appHost=app.invalid --set "ingress.identityHost=$HOST" --set "public.identityUrl=$URL"
 check "discovery do provedor" 200 "$URL/.well-known/openid-configuration"
-cookie="$(curl -s -D - -o /dev/null --max-time 15 "$URL/account/login" | grep -i '^set-cookie: lrf.auth.antiforgery' || true)"
+cookie="$("${CURL[@]}" -D - -o /dev/null "$URL/account/login" | grep -i '^set-cookie: lrf.auth.antiforgery' || true)"
 if echo "$cookie" | grep -qi '; *secure'; then
   echo "  ✓ o provedor vê HTTPS (cookie de antiforgery com secure)"; pass=$((pass + 1))
 else
