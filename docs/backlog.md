@@ -4556,9 +4556,16 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
       contagens, a pessoa excluída e o smoke test. Render com a cópia ligada no CI. Roteiro no README.
       **Falta:** o bucket de verdade, com a conta do dono do produto (junto com o BETA-3.5).
     - Estimativa: 2 · Dependências: BETA-3.3, destino escolhido pelo dono do produto
-  - 🔵 **BETA-3.5** Primeira instalação com o domínio.
+  - 🟡 **BETA-3.5** Primeira instalação com o domínio.
     - Aceite: domínio na Cloudflare, túnel com `app.` e `auth.`, "Always Use HTTPS" e HSTS ligados; as conferências do
       ensaio da produção passam pelo domínio de verdade; um testador entra de fora da rede de casa.
+    - Pronto (2026-12-16): `bash deploy/kind/beta.sh publico`, as conferências do ensaio da produção
+      (`deploy/kind/ensaio-checks.mjs`) pela internet, no domínio, sem o smoke test (ele cadastraria um usuário) e com as
+      respostas conferidas como da Cloudflare (`cf-ray`, inclusive o redirecionamento para HTTPS); o ensaio ganhou a
+      conferência do cookie do provedor com `secure`. Roteiro no README ("Domínio e Cloudflare"): domínio, HSTS e
+      "Always Use HTTPS", túnel com as duas rotas para o Traefik, valores, `up`, `check` e `publico`.
+    - **Falta (dono do produto):** o domínio e a conta da Cloudflare, o token do túnel e os e-mails dos testadores; depois,
+      `beta.sh up` e `beta.sh publico`, o bucket do BETA-3.4 e um testador entrando pelo 4G.
     - Estimativa: 1 · Dependências: BETA-3.3, domínio e conta da Cloudflare do dono do produto
 - 🔵 **BETA-4** E-mail de verdade (SMTP).
   - Aceite: provedor e reporting enviam por um SMTP configurado (redefinição de senha, avisos de MFA e passkey,
