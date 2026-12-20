@@ -4688,6 +4688,18 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Feito: `mysql:8.4` nos quatro bancos e no `backup` dos dois composes, sem `--default-authentication-plugin` (que
     o 8.4 não aceita). Volumes locais do 8.0: recriar (`docker compose down -v`), ver o ADR.
   - Estimativa: 1 · **Must** · Dependências: nenhuma
+- 🟡 **BETA-9** Serviço de contas 1.3.1: cartão de débito e runtime do .NET corrigido.
+  - Visto na verificação dos cinco repositórios (2026-12-20):
+    - **Débito:** não dava para lançar gasto nem criar recorrência no cartão de débito pela tela. O catálogo
+      `/payment-methods` marcava o débito com `requiresCard: true`, a SPA pedia um cartão de crédito e o `transactions`
+      recusava com `400 transaction.card_not_allowed`. A importação de extrato tirava o débito da lista de meios.
+    - **Segurança:** a imagem `budgetplus.account.api:1.3.0` roda o .NET 10.0.15, afetado por GHSA-jhxf-6qff-p2jg e
+      GHSA-47j5-f64q-w7xc (negação de serviço). A correção do `Microsoft.Bcl.Cryptography` estava no `main` dele sem
+      versão publicada.
+  - Aceite: o catálogo só exige cartão no crédito
+    ([budgetplus.account.api #8](https://github.com/leandrorf/budgetplus.account.api/pull/8)); a tag `v1.3.1` publica
+    a imagem com as duas correções; os dois composes e o chart usam a 1.3.1; um gasto no débito é lançado pela tela.
+  - Estimativa: 1 · **Must** · Dependências: nenhuma
 
 **Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.
 **Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (26 pts; o BETA-6 foi
