@@ -11,6 +11,8 @@ namespace Expense.Tracking.Reporting.Application.Projection;
 /// <item><c>reporting.projection.checkpoint</c>: ultima sequencia aplicada.</item>
 /// </list>
 /// Antes da primeira leitura bem-sucedida nada e medido: um atraso desconhecido nao vira zero.
+/// BETA-10: tambem guarda a hora da ultima leitura bem-sucedida, para o <c>/health/projection</c> avisar quando a
+/// projecao para.
 /// </summary>
 public sealed class ProjectionStatus : IDisposable
 {
@@ -18,10 +20,14 @@ public sealed class ProjectionStatus : IDisposable
     public const string CheckpointInstrument = "reporting.projection.checkpoint";
 
     private readonly Meter _meter;
+    private readonly TimeProvider _clock;
+    private readonly DateTimeOffset _startedAt;
     private Snapshot? _last;
 
-    public ProjectionStatus(IMeterFactory meterFactory)
+    public ProjectionStatus(IMeterFactory meterFactory, TimeProvider clock)
     {
+        _clock = clock;
+        _startedAt = clock.GetUtcNow();
         _meter = meterFactory.Create(ProjectionTelemetry.SourceName);
         _meter.CreateObservableGauge(
             LagInstrument,
@@ -37,8 +43,16 @@ public sealed class ProjectionStatus : IDisposable
 
     public long? Lag => Volatile.Read(ref _last)?.Lag;
 
+    /// <summary>Hora da ultima leitura bem-sucedida do feed; nula antes da primeira.</summary>
+    public DateTimeOffset? LastReadAt => Volatile.Read(ref _last)?.ReadAt;
+
+    /// <summary>
+    /// Tempo sem leitura bem-sucedida do feed: desde a ultima ou, se nenhuma deu certo ainda, desde a subida.
+    /// </summary>
+    public TimeSpan SinceLastRead => _clock.GetUtcNow() - (LastReadAt ?? _startedAt);
+
     public void Record(ProjectionBatchResult result) =>
-        Volatile.Write(ref _last, new Snapshot(result.Checkpoint, result.Lag));
+        Volatile.Write(ref _last, new Snapshot(result.Checkpoint, result.Lag, _clock.GetUtcNow()));
 
     public void Dispose() => _meter.Dispose();
 
@@ -48,5 +62,5 @@ public sealed class ProjectionStatus : IDisposable
         return last is null ? [] : [new Measurement<long>(select(last))];
     }
 
-    private sealed record Snapshot(long Checkpoint, long Lag);
+    private sealed record Snapshot(long Checkpoint, long Lag, DateTimeOffset ReadAt);
 }

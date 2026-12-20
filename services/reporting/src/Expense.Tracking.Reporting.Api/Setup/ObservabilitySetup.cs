@@ -21,6 +21,9 @@ public static class ObservabilitySetup
     public const string ServiceName = "expense-tracking-reporting";
     private const string OtlpEndpointKey = "OTEL_EXPORTER_OTLP_ENDPOINT";
     public const string ReadyTag = "ready";
+
+    /// <summary>BETA-10: checks do <c>/health/projection</c>, fora da prontidao.</summary>
+    public const string ProjectionTag = "projection";
     private const string HealthPath = "/health";
     private const string RuntimeMeterName = "System.Runtime";
     private const string EmptyTraceId = "00000000000000000000000000000000";
@@ -105,6 +108,8 @@ public static class ObservabilitySetup
     /// <item><c>/health/ready</c>: as dependencias do proprio servico (checks com a tag
     /// <see cref="ReadyTag"/>) estao ok. 503 quando alguma falha.</item>
     /// <item><c>/health</c>: alias de <c>/health/live</c>, mantido por compatibilidade.</item>
+    /// <item><c>/health/projection</c> (BETA-10): a projecao le o feed do transactions (checks com a tag
+    /// <see cref="ProjectionTag"/>). 503 quando parou; o monitor confere. Com o worker desligado, nao ha check.</item>
     /// </list>
     /// </summary>
     public static WebApplication MapHealthEndpoints(this WebApplication app)
@@ -119,6 +124,11 @@ public static class ObservabilitySetup
         app.MapHealthChecks(HealthPath, live);
         app.MapHealthChecks(HealthPath + "/live", live);
         app.MapHealthChecks(HealthPath + "/ready", ready);
+        app.MapHealthChecks(HealthPath + "/projection", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains(ProjectionTag),
+            ResponseWriter = WriteHealthJsonAsync,
+        });
 
         return app;
     }
