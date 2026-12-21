@@ -5094,7 +5094,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     total da fatura do banco. Specs ajustadas onde conferem o valor do campo, e `money-field.cy.ts` nova; E2E com os
     dois branches: 73 de 73 (Chrome). Entra nos composes e no chart com o `budgetplus.web` 1.6.0 e o
     `budgetplus.account.web` 1.2.0 (#87).
-- 🟡 **DT-3** CNPJ alfanumérico (`budgetplus.account.api`, `reporting`, `budgetplus.account.web` e `budgetplus.web`).
+- 🟢 **DT-3** CNPJ alfanumérico (`budgetplus.account.api`, `reporting`, `budgetplus.account.web` e `budgetplus.web`).
   - Problema: desde julho de 2026, a Receita Federal emite CNPJ com letras nas 12 primeiras posições (as 2 últimas, os
     dígitos verificadores, continuam números). O `accounts` (`TaxId.Create`) descarta o que não é dígito, o
     `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras e a máscara do DT-1 só aceita números: uma empresa
@@ -5111,7 +5111,19 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     conferidos na conta, no imposto e nas máscaras. Documento já gravado com dígito errado continua lá; documento novo
     ou trocado com dígito errado é recusado (`taxid.check_digits` na conta, `tax_mapping.tax_id_check_digits` no
     imposto). No imposto, editar a associação ou renomear a categoria com o documento de antes continua funcionando.
-  - Em andamento: budgetplus.account.api#12 (conta) e o PR do `reporting` aqui; os fronts e o E2E em seguida.
+  - Feito (2026-12-21): budgetplus.account.api#12 (conta), budgetplus.api#94 (imposto, no `reporting`),
+    budgetplus.web#31 e budgetplus.account.web#16 (campo de CPF/CNPJ). A regra da Receita (cada caractere vale o código
+    ASCII menos 48, com os pesos e o módulo 11 do CNPJ numérico) está no `Cnpj` da conta, no `TaxDocument` do
+    `reporting` e no `taxId.ts` dos dois fronts, conferida contra os mesmos casos (o exemplo da Receita
+    `12.ABC.345/01DE-35`, verificador errado, todos iguais). Nos fronts, o `TaxIdField` aceita letra nas 12 primeiras
+    posições do CNPJ (em maiúsculas, com o teclado comum no celular) e põe o aviso no `setCustomValidity`: incompleto
+    ou com o dígito errado, o formulário não envia. O `transactions` não mudou: a exportação contábil formata pela
+    posição e leva o CNPJ com letras no nome do ZIP. Sem migration (as colunas já eram `varchar(14)`) e sem mudança no
+    contrato (`taxId` continua texto). Specs do Cypress: `tax-id-field`, `tax-report` e `account-web` (o CPF errado do
+    Perfil agora é barrado no campo), e a jornada contábil passou a gerar um CNPJ com letras e verificadores
+    calculados (o carimbo de tempo dava verificador qualquer, que a conferência recusa). E2E com as quatro branches:
+    75 de 75. Entra nos composes e no chart com o `budgetplus.account.api` 1.4.0, o `budgetplus.web` 1.8.0 e o
+    `budgetplus.account.web` 1.4.0.
 - 🟢 **DT-4** Testes de arquitetura das camadas (`transactions`, `reporting`, `budgetplus.account.api` e `lrf.auth.api`).
   - Problema: a separação da arquitetura hexagonal (Domain, Application, Infrastructure, Api) só existe nas referências
     entre os projetos e na revisão. As referências impedem o caminho de volta (o Domain não enxerga o Application),
