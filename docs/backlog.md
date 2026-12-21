@@ -4688,7 +4688,7 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Feito: `mysql:8.4` nos quatro bancos e no `backup` dos dois composes, sem `--default-authentication-plugin` (que
     o 8.4 não aceita). Volumes locais do 8.0: recriar (`docker compose down -v`), ver o ADR.
   - Estimativa: 1 · **Must** · Dependências: nenhuma
-- 🟡 **BETA-9** Serviço de contas 1.3.1: cartão de débito e runtime do .NET corrigido.
+- ✅ **BETA-9** Serviço de contas 1.3.1: cartão de débito e runtime do .NET corrigido.
   - Visto na verificação dos cinco repositórios (2026-12-20):
     - **Débito:** não dava para lançar gasto nem criar recorrência no cartão de débito pela tela. O catálogo
       `/payment-methods` marcava o débito com `requiresCard: true`, a SPA pedia um cartão de crédito e o `transactions`
@@ -4699,6 +4699,10 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
   - Aceite: o catálogo só exige cartão no crédito
     ([budgetplus.account.api #8](https://github.com/leandrorf/budgetplus.account.api/pull/8)); a tag `v1.3.1` publica
     a imagem com as duas correções; os dois composes e o chart usam a 1.3.1; um gasto no débito é lançado pela tela.
+  - Feito (2026-12-20): a `v1.3.1` saiu do #8 (imagem com o .NET 10.0.16); os composes e o chart passaram a usá-la
+    no #77, e o ensaio da produção passou com ela. O E2E do `budgetplus.web` lança o gasto, a recorrência e a
+    importação no débito pela tela (`debit-card.cy.ts`,
+    [budgetplus.web #22](https://github.com/leandrorf/budgetplus.web/pull/22)), e a suíte inteira passou.
   - Estimativa: 1 · **Must** · Dependências: nenhuma
 
 **Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.
