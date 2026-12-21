@@ -19,6 +19,12 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- DT-5 (ADR-0039): o contrato com o servico de contas, na raiz do repositorio. -->
+  <ItemGroup>
+    <None Include="..\..\..\..\contracts\budgetplus.account.api.json"
+          Link="ConsumerContracts\budgetplus.account.api.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Expense.Tracking.Reporting.Api\Expense.Tracking.Reporting.Api.csproj" />
     <ProjectReference Include="..\..\src\Expense.Tracking.Reporting.Infrastructure\Expense.Tracking.Reporting.Infrastructure.csproj" />

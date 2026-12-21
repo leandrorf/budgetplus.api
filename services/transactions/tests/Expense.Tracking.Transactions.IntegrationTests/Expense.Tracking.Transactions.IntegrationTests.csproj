@@ -25,6 +25,12 @@
           LinkBase="Imports\Samples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- DT-5 (ADR-0039): o contrato com o servico de contas, na raiz do repositorio. -->
+  <ItemGroup>
+    <None Include="..\..\..\..\contracts\budgetplus.account.api.json"
+          Link="ConsumerContracts\budgetplus.account.api.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Expense.Tracking.Transactions.Api\Expense.Tracking.Transactions.Api.csproj" />
     <ProjectReference Include="..\..\src\Expense.Tracking.Transactions.Infrastructure\Expense.Tracking.Transactions.Infrastructure.csproj" />

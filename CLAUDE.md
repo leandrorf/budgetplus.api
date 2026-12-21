@@ -33,6 +33,8 @@ continuar algo:
 - `deploy/`: chart Helm (`deploy/helm/budgetplus`) e o cluster local (`deploy/kind`), do ADR-0036. Peça nova ou
   variável nova no compose entra também no chart.
 - `services/<serviço>/`: `src/` (Domain, Application, Infrastructure, Api) e `tests/` (UnitTests, IntegrationTests).
+- `contracts/`: contrato com o serviço de contas, escrito pelos consumidores e conferido no CI dos dois lados
+  (ADR-0039). Chamada nova ao serviço de contas, ou campo novo lido dele, entra ali.
 - `infra/identity/`: recurso, clientes OAuth e usuário demo que este repositório declara no provedor (bootstrap).
 
 ## Comandos

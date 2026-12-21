@@ -5130,6 +5130,21 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     integração de cada serviço (o do `lrf.auth.api` passou a referenciar também o Domain e o Application). Os 16
     testes (4 por serviço) passaram de primeira no CI: as camadas já estavam limpas.
 
+- 🟡 **DT-5** Testes de contrato com o serviço de contas (`budgetplus.api` e `budgetplus.account.api`).
+  → [ADR-0039](adr/0039-contrato-com-o-servico-de-contas.md).
+  - Problema: o `transactions` e o `reporting` fazem 8 chamadas ao serviço de contas e leem os campos pelo nome. Desde
+    que ele foi para um repositório próprio (ADR-0034), uma mudança na resposta (campo renomeado, tipo trocado, valor
+    novo no escopo) passa no CI dos dois lados, cada um com o seu dublê, e só aparece no E2E ou na produção.
+  - Aceite:
+    - contrato em `contracts/budgetplus.account.api.json`, escrito pelos consumidores: pedido, autenticação, status
+      e só os campos lidos, com o tipo de cada um;
+    - no `budgetplus.api`, um teste em cada consumidor confere por reflexão que o que os clientes HTTP leem está no
+      contrato, com tipo e `null` compatíveis, e que as chamadas listadas para ele são as do mapa do teste;
+    - no `budgetplus.account.api`, um teste da categoria `Contract` monta o estado, faz cada pedido na API e confere
+      a resposta contra o contrato do `main` do `budgetplus.api` (o CI baixa o arquivo);
+    - no CI do `budgetplus.api`, um job confere o contrato do PR contra o `main` do serviço de contas.
+  - Estimativa: 3 · **Should** · Visto em 2026-12-21, depois do DT-4.
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
