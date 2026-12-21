@@ -35,7 +35,7 @@ public static class AccountingCsv
     public static string Date(DateOnly value) =>
         value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
-    /// <summary>CNPJ (14 digitos) ou CPF (11) com a pontuacao; outro tamanho sai como veio.</summary>
+    /// <summary>CNPJ (14 caracteres, com letras ou nao; DT-3) ou CPF (11) com a pontuacao; outro tamanho sai como veio.</summary>
     public static string TaxId(string? digits) => digits?.Length switch
     {
         14 => $"{digits[..2]}.{digits[2..5]}.{digits[5..8]}/{digits[8..12]}-{digits[12..]}",

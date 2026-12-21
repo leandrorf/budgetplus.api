@@ -38,6 +38,7 @@ public sealed class AccountingCsvTests
 
     [Theory]
     [InlineData("12345678000195", "12.345.678/0001-95")]
+    [InlineData("12ABC34501DE35", "12.ABC.345/01DE-35")] // DT-3: CNPJ com letras
     [InlineData("12345678909", "123.456.789-09")]
     [InlineData(null, "")]
     public void TaxId_IsPunctuated(string? digits, string expected) => Assert.Equal(expected, AccountingCsv.TaxId(digits));

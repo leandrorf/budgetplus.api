@@ -36,6 +36,45 @@ public sealed class TaxReportTests
             TaxMapping.Create(Guid.NewGuid(), "Mercado", TaxItemKind.Ignore, null, "x", null, Now).Error.Code);
     }
 
+    // DT-3: CPF e CNPJ, com letras ou nao, com mascara ou sem; guarda sem mascara e em maiusculas.
+    [Theory]
+    [InlineData("529.982.247-25", "52998224725")]
+    [InlineData("11.222.333/0001-81", "11222333000181")]
+    [InlineData("12.ABC.345/01DE-35", "12ABC34501DE35")]
+    [InlineData("12.abc.345/01de-35", "12ABC34501DE35")]
+    [InlineData(" 12 ABC 345 01DE 35 ", "12ABC34501DE35")]
+    public void Mapping_AcceptsCpfAndCnpjWithOrWithoutLetters(string input, string stored) =>
+        Assert.Equal(stored, TaxMapping.Create(Guid.NewGuid(), "Consultoria", TaxItemKind.TaxableIncome, null, null, input, Now).Value.PartyTaxId);
+
+    [Theory]
+    [InlineData("529.982.247-24", "tax_mapping.tax_id_check_digits")]
+    [InlineData("11.222.333/0001-82", "tax_mapping.tax_id_check_digits")]
+    [InlineData("12.ABC.345/01DE-36", "tax_mapping.tax_id_check_digits")]
+    [InlineData("12.ABD.345/01DE-35", "tax_mapping.tax_id_check_digits")]
+    [InlineData("111.111.111-11", "tax_mapping.tax_id_check_digits")]
+    [InlineData("00.000.000/0000-00", "tax_mapping.tax_id_check_digits")]
+    [InlineData("123", "tax_mapping.tax_id_invalid")]
+    [InlineData("5299822472A", "tax_mapping.tax_id_invalid")]
+    [InlineData("12.ABC.345/01DE-3X", "tax_mapping.tax_id_invalid")]
+    [InlineData("12.ÁBC.345/01DE-35", "tax_mapping.tax_id_invalid")]
+    public void Mapping_RejectsAWrongCheckDigit_AndWhatIsNotACpfNorACnpj(string input, string code) =>
+        Assert.Equal(code, TaxMapping.Create(Guid.NewGuid(), "Consultoria", TaxItemKind.TaxableIncome, null, null, input, Now).Error.Code);
+
+    // DT-3: um documento gravado antes da conferencia, com o verificador errado, nao impede editar a associacao nem
+    // renomear a categoria; so trocar por outro documento errado e recusado.
+    [Fact]
+    public void Mapping_KeepsATaxIdSavedBeforeTheCheck()
+    {
+        var mapping = TaxMapping.Create(Guid.NewGuid(), "Escola", TaxItemKind.Payment, "01", "Colégio", null, Now).Value;
+        typeof(TaxMapping).GetProperty(nameof(TaxMapping.PartyTaxId))!.SetValue(mapping, "11222333000182");
+
+        Assert.True(mapping.RenameCategory("Educação", Now).IsSuccess);
+        Assert.True(mapping.Update("Educação", TaxItemKind.Payment, "01", "Colégio Novo", "11.222.333/0001-82", Now).IsSuccess);
+        Assert.Equal(("educacao", "11222333000182"), (mapping.CategoryKey, mapping.PartyTaxId));
+        Assert.Equal("tax_mapping.tax_id_check_digits",
+            mapping.Update("Educação", TaxItemKind.Payment, "01", null, "11.222.333/0001-83", Now).Error.Code);
+    }
+
     [Fact]
     public void Report_UsesPaymentMappingsOnlyForExpenses_AndIgnoreForBoth()
     {
