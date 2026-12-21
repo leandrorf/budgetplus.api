@@ -71,6 +71,20 @@ Servidor OAuth2/OIDC sem bibliotecas de terceiros.
   - **Atenção (2026-12-04):** este item descreve o monorepo `expense.tracking`, arquivado. Desde a separação (ADR-0029) o `identity` tem repositório próprio e o Cypress roda no budgetplus.web, só sob demanda; o ruleset `main gate (CI-3)` deste repositório exige os 4 jobs `build & test (accounts|gateway|reporting|transactions)`, sem bypass (conferido pela API do GitHub).
   - Procedência: configurado e confirmado na UI do GitHub pelo dono do repo; o token `gh` desta sessão é read-only e não inspeciona rulesets. Prova automática: os required checks aparecem no próximo PR para `main`.
   - Estimativa: 2
+- 🟡 **CI-4** Testes de integração contra MySQL 8.4 de verdade (Testcontainers) no `transactions` e no `reporting`.
+  - Visto na análise de "utilizável e testável" (2026-12-20): os testes de integração usam EF InMemory, que não roda
+    migrations nem respeita índice único, collation ou precisão de decimal. Uma migration que falha no MySQL ou um
+    índice único errado só aparecia no smoke test ou no E2E, que rodam sob demanda.
+  - Aceite: com `BUDGETPLUS_MYSQL_TESTS=1`, que o CI define no passo de testes, a categoria `MySql` sobe um MySQL 8.4
+    pelo Testcontainers e confere, em cada serviço, que as migrations aplicam e batem com o modelo
+    (`HasPendingModelChanges`). No `transactions`: o lançamento importado não entra duas vezes na conta e os
+    digitados (`external_id` nulo) não colidem; "Software" e "software" são contas contábeis diferentes (collation
+    binária); centavos exatos até o maior valor de `decimal(18,2)`. No `reporting`: um só orçamento aberto por dono,
+    escopo e categoria e uma só meta aberta por escopo, com os encerrados de fora (índice único sobre coluna nula);
+    o maior limite de orçamento volta igual. Sem a variável, os testes são pulados, e `dotnet test` continua sem
+    Docker.
+  - Feito até aqui: os dois serviços, verdes no CI. **Falta:** o mesmo no `budgetplus.account.api`.
+  - Estimativa: 3
 
 ## 🟢 EPIC OBS — Observabilidade  · *Done*
 **Objetivo:** enxergar o que acontece entre os serviços.
