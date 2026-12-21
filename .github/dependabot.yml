@@ -7,18 +7,21 @@ updates:
   # IDP-11 (ADR-0015): versao nova da imagem do provedor de identidade (ghcr.io/leandrorf/lrf.auth.api)
   # troca a versao fixada no docker-compose.yml. Restrito ao provedor: atualizar MySQL, Jaeger,
   # Collector e Prometheus seria outra decisao.
+  # O Dependabot nomeia a imagem sem o registro ("leandrorf/lrf.auth.api"): com "ghcr.io/" no nome, o allow
+  # nao casava com nada e o job terminava em "Found no dependencies to update after filtering allowed updates".
+  # O "*" no comeco casa com as duas formas.
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: weekly
     allow:
-      - dependency-name: ghcr.io/leandrorf/lrf.auth.api
+      - dependency-name: "*leandrorf/lrf.auth.api"
       # ADR-0029: versao nova da SPA (ghcr.io/leandrorf/budgetplus.web) tambem vira PR de troca de versao.
-      - dependency-name: ghcr.io/leandrorf/budgetplus.web
+      - dependency-name: "*leandrorf/budgetplus.web"
       # ADR-0034: versao nova do servico de contas (ghcr.io/leandrorf/budgetplus.account.api).
-      - dependency-name: ghcr.io/leandrorf/budgetplus.account.api
+      - dependency-name: "*leandrorf/budgetplus.account.api"
       # ADR-0035: e o front dele (ghcr.io/leandrorf/budgetplus.account.web).
-      - dependency-name: ghcr.io/leandrorf/budgetplus.account.web
+      - dependency-name: "*leandrorf/budgetplus.account.web"
     commit-message:
       prefix: "chore(deps)"
 
