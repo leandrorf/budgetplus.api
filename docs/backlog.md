@@ -5130,7 +5130,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     integração de cada serviço (o do `lrf.auth.api` passou a referenciar também o Domain e o Application). Os 16
     testes (4 por serviço) passaram de primeira no CI: as camadas já estavam limpas.
 
-- 🟡 **DT-5** Testes de contrato com o serviço de contas (`budgetplus.api` e `budgetplus.account.api`).
+- 🟢 **DT-5** Testes de contrato com o serviço de contas (`budgetplus.api` e `budgetplus.account.api`).
   → [ADR-0039](adr/0039-contrato-com-o-servico-de-contas.md).
   - Problema: o `transactions` e o `reporting` fazem 8 chamadas ao serviço de contas e leem os campos pelo nome. Desde
     que ele foi para um repositório próprio (ADR-0034), uma mudança na resposta (campo renomeado, tipo trocado, valor
@@ -5144,6 +5144,12 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
       a resposta contra o contrato do `main` do `budgetplus.api` (o CI baixa o arquivo);
     - no CI do `budgetplus.api`, um job confere o contrato do PR contra o `main` do serviço de contas.
   - Estimativa: 3 · **Should** · Visto em 2026-12-21, depois do DT-4.
+  - Feito (2026-12-21): budgetplus.api#92 (contrato e lado dos consumidores), budgetplus.account.api#11 (lado do
+    provedor) e budgetplus.api#93 (job `contrato (budgetplus.account.api)` no CI daqui). O contrato cobre as 8
+    chamadas e os 404 de conta e cartão de outro dono. Nos consumidores, 7 conferências no `transactions` e 8 no
+    `reporting`; no provedor, uma por chamada. Os dois lados têm um teste que prova que a conferência acusa campo
+    faltando, tipo errado e `null`. O job daqui reprova se nenhum teste de contrato rodou. Fica com o dono pôr o job
+    entre os checks obrigatórios do ruleset.
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
