@@ -71,7 +71,8 @@ Servidor OAuth2/OIDC sem bibliotecas de terceiros.
   - **Atenção (2026-12-04):** este item descreve o monorepo `expense.tracking`, arquivado. Desde a separação (ADR-0029) o `identity` tem repositório próprio e o Cypress roda no budgetplus.web, só sob demanda; o ruleset `main gate (CI-3)` deste repositório exige os 4 jobs `build & test (accounts|gateway|reporting|transactions)`, sem bypass (conferido pela API do GitHub).
   - Procedência: configurado e confirmado na UI do GitHub pelo dono do repo; o token `gh` desta sessão é read-only e não inspeciona rulesets. Prova automática: os required checks aparecem no próximo PR para `main`.
   - Estimativa: 2
-- 🟡 **CI-4** Testes de integração contra MySQL 8.4 de verdade (Testcontainers) no `transactions` e no `reporting`.
+- 🟢 **CI-4** Testes de integração contra MySQL 8.4 de verdade (Testcontainers) no `transactions`, no `reporting` e
+  no `budgetplus.account.api`.
   - Visto na análise de "utilizável e testável" (2026-12-20): os testes de integração usam EF InMemory, que não roda
     migrations nem respeita índice único, collation ou precisão de decimal. Uma migration que falha no MySQL ou um
     índice único errado só aparecia no smoke test ou no E2E, que rodam sob demanda.
@@ -83,10 +84,10 @@ Servidor OAuth2/OIDC sem bibliotecas de terceiros.
     escopo e categoria e uma só meta aberta por escopo, com os encerrados de fora (índice único sobre coluna nula);
     o maior limite de orçamento volta igual. Sem a variável, os testes são pulados, e `dotnet test` continua sem
     Docker.
-  - Feito até aqui: os dois serviços, verdes no CI. No `budgetplus.account.api` (PR #9 de lá, verde no CI): as
-    migrations, os centavos do limite do cartão e do saldo inicial, o `DateTimeOffset` gravado em UTC até o
-    microssegundo e os ciclos do cartão (`date`) saindo com ele no `erase`. **Falta:** o merge dos dois PRs; depois,
-    o item fica ✅.
+  - Feito (2026-12-21): os dois serviços daqui (#83). No `budgetplus.account.api` (PR #9 de lá): as migrations, os
+    centavos do limite do cartão e do saldo inicial, o `DateTimeOffset` gravado em UTC até o microssegundo e os
+    ciclos do cartão (`date`) saindo com ele no `erase`. No CI, as três suítes rodam contra o MySQL, sem teste
+    pulado.
   - Estimativa: 3
 
 ## 🟢 EPIC OBS — Observabilidade  · *Done*
