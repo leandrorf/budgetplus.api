@@ -83,7 +83,10 @@ Servidor OAuth2/OIDC sem bibliotecas de terceiros.
     escopo e categoria e uma só meta aberta por escopo, com os encerrados de fora (índice único sobre coluna nula);
     o maior limite de orçamento volta igual. Sem a variável, os testes são pulados, e `dotnet test` continua sem
     Docker.
-  - Feito até aqui: os dois serviços, verdes no CI. **Falta:** o mesmo no `budgetplus.account.api`.
+  - Feito até aqui: os dois serviços, verdes no CI. No `budgetplus.account.api` (PR #9 de lá, verde no CI): as
+    migrations, os centavos do limite do cartão e do saldo inicial, o `DateTimeOffset` gravado em UTC até o
+    microssegundo e os ciclos do cartão (`date`) saindo com ele no `erase`. **Falta:** o merge dos dois PRs; depois,
+    o item fica ✅.
   - Estimativa: 3
 
 ## 🟢 EPIC OBS — Observabilidade  · *Done*
