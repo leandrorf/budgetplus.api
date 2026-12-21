@@ -55,6 +55,10 @@ A opção 3, com o heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`):
 - **Fora de escopo:** alertas de desempenho (latência, erros 5xx); se forem precisos, entram como verificações novas
   no mesmo script ou levam ao Alertmanager. A idade do backup, que estava aqui, entrou em 2026-12-04: um backup que
   falha em silêncio só apareceria na hora de restaurar.
+- **A projeção do `reporting`** entrou em 2026-12-20 (BETA-10): o `/health/projection` responde 503 quando o worker
+  passa de `Projection:HealthMaxSilenceMinutes` (5 min) sem ler o feed do `transactions`, e o monitor o confere como
+  os outros. Fica fora do `/health/ready` de propósito: uma queda do `transactions` não tira o `reporting` do ar, mas
+  deixa o Resumo velho sem ninguém saber.
 - **No Kubernetes** (ADR-0036, decisão 9): o mesmo script roda num Deployment do chart, com a saúde pelos Services, o
   disco e a idade do backup pelo volume `backups`. A dica de onde ver os logs, no fim do e-mail, vem de
   `MONITOR_LOGS_HINT`.

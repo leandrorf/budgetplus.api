@@ -36,4 +36,15 @@ public sealed class HealthEndpointsTests(ReportingApiFactory factory) : IClassFi
         Assert.Equal("Healthy", checks.GetProperty("database").GetProperty("status").GetString());
         Assert.Single(checks.EnumerateObject());
     }
+
+    [Fact]
+    public async Task ProjectionHealth_HasNoCheck_WhenTheWorkerIsOff()
+    {
+        // BETA-10: sem o worker (Projection:Enabled=false, como nesta factory), nao ha projecao para vigiar.
+        var response = await _factory.CreateClient().GetAsync("/health/projection");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Empty(body.GetProperty("checks").EnumerateObject());
+    }
 }

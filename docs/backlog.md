@@ -4704,6 +4704,20 @@ servidor e um testador fez de ponta a ponta login, importação de um extrato re
     importação no débito pela tela (`debit-card.cy.ts`,
     [budgetplus.web #22](https://github.com/leandrorf/budgetplus.web/pull/22)), e a suíte inteira passou.
   - Estimativa: 1 · **Must** · Dependências: nenhuma
+- 🟡 **BETA-10** Aviso quando a projeção do `reporting` para. → [ADR-0032](adr/0032-monitoramento-minimo.md).
+  - Visto na verificação dos cinco repositórios (2026-12-20): o Resumo, os orçamentos, as metas e a previsão vêm da
+    projeção que o `reporting` monta com o feed de eventos do `transactions`. Quando o worker não consegue ler o feed
+    (o `transactions` ou o provedor fora, um evento que não se aplica), ele registra o erro e tenta de novo a cada
+    10 s, mas ninguém é avisado: o testador vê números velhos. O `/health/ready` não confere a projeção, de
+    propósito, para uma queda do `transactions` não tirar o `reporting` do ar.
+  - Aceite: o `/health/projection` do `reporting` responde 503 quando o worker passa de 5 min
+    (`Projection:HealthMaxSilenceMinutes`) sem uma leitura bem-sucedida do feed, e 200 enquanto lê; a prontidão não
+    muda; o monitor do compose de produção e o do chart conferem o endereço e avisam por e-mail, como nos outros
+    checks.
+  - Feito até aqui: o check e o endpoint, com testes (relógio manual e o worker ligado), e o `projecao` no
+    `MONITOR_CHECKS` do compose de produção e do monitor do chart. **Falta:** ver um aviso de verdade, que espera o
+    SMTP, como o BETA-7.
+  - Estimativa: 2 · **Should** · Dependências: BETA-7
 
 **Ordem:** BETA-1 → BETA-2 → BETA-3 → BETA-4 → BETA-5; depois BETA-6 e BETA-7, já com os testadores usando.
 **Priorização (MoSCoW):** Must = BETA-1 a BETA-5 (20 pts); Should = BETA-6 e BETA-7 (26 pts; o BETA-6 foi

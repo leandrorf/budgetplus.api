@@ -454,6 +454,8 @@ serviço, sem biblioteca compartilhada).
     503 quando algum falha. `gateway` não tem banco, e nenhum serviço checa outros serviços, para
     uma queda não se propagar em cascata.
   - `/health`: alias de `/health/live`, mantido por compatibilidade.
+  - `/health/projection` (só no `reporting`, BETA-10): 503 quando o worker da projeção passa de 5 min sem ler o feed
+    do `transactions`. Fica fora da prontidão, pela mesma razão; o monitor confere.
 - Quando o chamador não envia `X-Correlation-Id`, o correlation id dos logs é o próprio trace id,
   o que liga uma linha de log ao trace no Jaeger.
 
@@ -503,8 +505,8 @@ fora da exclusão sem ser declarada global.
 ### Monitoramento ([ADR-0032](adr/0032-monitoramento-minimo.md))
 
 O serviço `monitor` (imagem `curlimages/curl` com `infra/monitor/monitor.sh`) confere a cada minuto a SPA e o
-provedor pelo Caddy, o gateway e os serviços pelo `/health/ready`, o disco do servidor e a idade do último backup
-completo. Avisa por e-mail (o mesmo SMTP dos serviços) depois de 3 falhas seguidas, repete a cada 6 h e avisa a
+provedor pelo Caddy, o gateway e os serviços pelo `/health/ready`, a projeção do `reporting` pelo
+`/health/projection`, o disco do servidor e a idade do último backup completo. Avisa por e-mail (o mesmo SMTP dos serviços) depois de 3 falhas seguidas, repete a cada 6 h e avisa a
 volta. Um heartbeat externo opcional (`MONITOR_HEARTBEAT_URL`) cobre o servidor inteiro fora do ar. Testado no CI
 (job `monitor`, com o Mailpit).
 
