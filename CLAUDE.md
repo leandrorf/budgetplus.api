@@ -43,6 +43,9 @@ dotnet test services/gateway/Expense.Tracking.Gateway.slnx
 dotnet test services/reporting/Expense.Tracking.Reporting.slnx
 dotnet test services/transactions/Expense.Tracking.Transactions.slnx
 
+# Incluindo os da categoria MySql (MySQL 8.4 pelo Testcontainers; precisa do Docker), como o CI
+BUDGETPLUS_MYSQL_TESTS=1 dotnet test services/reporting/Expense.Tracking.Reporting.slnx
+
 # Stack completo e smoke test pelo gateway (precisa de Docker e Node 20+)
 cp .env.example .env
 docker compose up -d --build
@@ -57,8 +60,11 @@ bash deploy/kind/tunel-teste.sh        # Cloudflare Tunnel do chart com um quick
 bash deploy/kind/beta.sh up            # o beta (cluster próprio, modo produção, túnel); valores em ~/.budgetplus-beta
 ```
 
-Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração não passam pelo MySQL; mudança em
-migration, collation ou precisão de decimal precisa do stack com Docker e do smoke test.
+Não há `global.json`: compila com o SDK 10 ou mais novo. Os testes de integração usam EF InMemory, que não roda
+migrations nem respeita índice único, collation ou precisão de decimal. Os da categoria `MySql` (pasta
+`tests/*IntegrationTests/MySql`) conferem isso num MySQL 8.4 do Testcontainers, só com `BUDGETPLUS_MYSQL_TESTS=1` (o
+CI define; sem a variável, são pulados). Regra nova de banco (índice, collation, decimal) ganha um teste ali; mudança
+que vai além disso continua pedindo o stack com Docker e o smoke test.
 
 Os bancos são MySQL 8.4 (ADR-0033). Volumes locais criados ainda com o 8.0 têm usuários com `mysql_native_password`,
 que o 8.4 recusa: se os serviços não conectarem ao banco, recrie os volumes (`docker compose down -v`).

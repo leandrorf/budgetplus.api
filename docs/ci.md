@@ -13,14 +13,15 @@ Pipeline de CI do budgetplus.api no GitHub Actions. A SPA tem o próprio CI (e o
   `dotnet test` na respectiva solução `.slnx`. Qualquer teste reprovado falha o job.
 - **Matriz:** um job por serviço (`fail-fast: false`), então uma falha num
   serviço não esconde o resultado dos demais.
-- **Sem banco:** os testes de integração usam EF InMemory + fakes
-  (`*ApiFactory`), não dependem de MySQL nem de outros serviços no ar.
+- **Banco:** os testes de integração usam EF InMemory + fakes (`*ApiFactory`), sem outros serviços no ar. Os da
+  categoria `MySql` (CI-4) sobem um MySQL 8.4 pelo Testcontainers, no Docker do runner (`BUDGETPLUS_MYSQL_TESTS=1` no
+  passo de testes): as migrations e o modelo, os índices únicos, a collation e os decimais.
 - **Artefatos:** resultados `.trx` publicados por serviço.
 
 ### Dependabot (`.github/dependabot.yml`)
 - **Semanal**, com minor e patch agrupados num PR por ecossistema; major vem em PR próprio.
-- **Ecossistemas:** NuGet dos quatro serviços, GitHub Actions e as imagens do `lrf.auth.api` e do
-  `budgetplus.web` no `docker-compose.yml` (só elas: as demais imagens do compose ficam fixas).
+- **Ecossistemas:** NuGet dos três serviços, GitHub Actions e as imagens irmãs nos composes (`lrf.auth.api`,
+  `budgetplus.web`, `budgetplus.account.api` e `budgetplus.account.web`; as demais imagens do compose ficam fixas).
 - **Sem major de runtime:** `Microsoft.AspNetCore.*`, `Microsoft.EntityFrameworkCore*` e
   `Microsoft.Extensions.*` só sobem de major junto com a troca de .NET.
 - Cada PR do Dependabot passa pelo CI antes do merge.
