@@ -5062,7 +5062,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     (`TaxId.Create`) descarta o que não é dígito, e o `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras.
     Também em aberto: conferir os dígitos verificadores, que hoje ninguém confere.
   - Estimativa: 2 (só a máscara; o CNPJ alfanumérico mexe no backend e pede estimativa própria) · **Should**
-- 🔵 **DT-2** Máscara de dinheiro nos campos de valor do front (`budgetplus.web`).
+- 🟢 **DT-2** Máscara de dinheiro nos campos de valor do front (`budgetplus.web` e `budgetplus.account.web`).
   - Problema: os campos de valor são campos numéricos do navegador (`type="number"`), sem formatação: `100000` não
     aparece como `100.000,00`, e fica fácil digitar um zero a mais ou a menos sem perceber. São 11 campos: Saldo
     (Contas), Valor mensal e Novo valor (Orçamentos), Limite (Cartões, ao criar e ao editar), Valor do pagamento e
@@ -5076,6 +5076,15 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
   - Fora: percentuais, dias e anos (Atenção a partir de %, Percentual do reajuste, dia de fechamento e vencimento,
     dias de antecedência), que continuam numéricos.
   - Estimativa: 3 · **Should** · Junto com o DT-1, se der: os dois mexem nos campos de `src/ui/Field.tsx`.
+  - Feito (2026-12-21): budgetplus.web#27 e budgetplus.account.web#12. O `MoneyField` (`src/ui/Field.tsx`, com
+    `src/ui/money.ts`, iguais nos dois fronts) põe a máscara do real enquanto digita, em todos os campos de valor e no
+    reajuste por valor novo das recorrências. O ponto digitado vira a vírgula dos centavos, porque há teclado de
+    celular só com ponto. Colar aceita `1.234,56`, `1234.56`, `1,234.56` e `R$ 1.234,56`. A API recebe o número
+    (`parseMoney`), e o valor que vem dela volta formatado para editar (`formatMoney`). `positive` recusa zero com o
+    aviso do navegador nos campos que o backend exige maiores que zero; `allowNegative` vale no saldo da conta e no
+    total da fatura do banco. Specs ajustadas onde conferem o valor do campo, e `money-field.cy.ts` nova; E2E com os
+    dois branches: 73 de 73 (Chrome). Entra nos composes e no chart com o `budgetplus.web` 1.6.0 e o
+    `budgetplus.account.web` 1.2.0 (#87).
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
