@@ -5094,7 +5094,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     total da fatura do banco. Specs ajustadas onde conferem o valor do campo, e `money-field.cy.ts` nova; E2E com os
     dois branches: 73 de 73 (Chrome). Entra nos composes e no chart com o `budgetplus.web` 1.6.0 e o
     `budgetplus.account.web` 1.2.0 (#87).
-- 🔵 **DT-3** CNPJ alfanumérico (`budgetplus.account.api`, `reporting`, `budgetplus.account.web` e `budgetplus.web`).
+- 🟡 **DT-3** CNPJ alfanumérico (`budgetplus.account.api`, `reporting`, `budgetplus.account.web` e `budgetplus.web`).
   - Problema: desde julho de 2026, a Receita Federal emite CNPJ com letras nas 12 primeiras posições (as 2 últimas, os
     dígitos verificadores, continuam números). O `accounts` (`TaxId.Create`) descarta o que não é dígito, o
     `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras e a máscara do DT-1 só aceita números: uma empresa
@@ -5107,6 +5107,11 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
   - A decidir junto: conferir os dígitos verificadores também do CPF e do CNPJ numérico, que hoje só o CPF do perfil
     confere.
   - Estimativa: 3 · **Could** · Visto no DT-1 (decisão do dono do produto em 2026-12-21: a máscara saiu só numérica).
+  - Decidido (dono do produto, 2026-12-21): os dígitos verificadores do CPF e do CNPJ (numérico e com letras) são
+    conferidos na conta, no imposto e nas máscaras. Documento já gravado com dígito errado continua lá; documento novo
+    ou trocado com dígito errado é recusado (`taxid.check_digits` na conta, `tax_mapping.tax_id_check_digits` no
+    imposto). No imposto, editar a associação ou renomear a categoria com o documento de antes continua funcionando.
+  - Em andamento: budgetplus.account.api#12 (conta) e o PR do `reporting` aqui; os fronts e o E2E em seguida.
 - 🟢 **DT-4** Testes de arquitetura das camadas (`transactions`, `reporting`, `budgetplus.account.api` e `lrf.auth.api`).
   - Problema: a separação da arquitetura hexagonal (Domain, Application, Infrastructure, Api) só existe nas referências
     entre os projetos e na revisão. As referências impedem o caminho de volta (o Domain não enxerga o Application),

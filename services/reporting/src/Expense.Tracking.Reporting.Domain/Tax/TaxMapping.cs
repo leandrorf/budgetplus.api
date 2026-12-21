@@ -120,7 +120,7 @@ public sealed class TaxMapping
     /// <summary>Beneficiario (gasto) ou fonte pagadora (receita).</summary>
     public string? PartyName { get; private set; }
 
-    /// <summary>CPF (11) ou CNPJ (14), so digitos.</summary>
+    /// <summary>CPF (11 digitos) ou CNPJ (14 caracteres, com letras ou nao; DT-3), sem mascara e em maiusculas.</summary>
     public string? PartyTaxId { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -167,11 +167,21 @@ public sealed class TaxMapping
             return Result.Failure(TaxErrors.PartyInvalid);
         }
 
-        var digits = string.IsNullOrWhiteSpace(partyTaxId) ? null : new string(partyTaxId.Where(char.IsAsciiDigit).ToArray());
-        if (digits is not null && (digits.Length is not (11 or 14) || kind == TaxItemKind.Ignore
-            || partyTaxId!.Any(c => !char.IsAsciiDigit(c) && c is not ('.' or '-' or '/' or ' '))))
+        string? taxId = null;
+        if (!string.IsNullOrWhiteSpace(partyTaxId))
         {
-            return Result.Failure(TaxErrors.TaxIdInvalid);
+            taxId = TaxDocument.Normalize(partyTaxId);
+            if (taxId is null || kind == TaxItemKind.Ignore)
+            {
+                return Result.Failure(TaxErrors.TaxIdInvalid);
+            }
+
+            // DT-3: documento novo ou trocado tem de ter os verificadores certos; o ja gravado continua valendo, para
+            // editar a associacao ou renomear a categoria sem ter de corrigir um documento de antes da conferencia.
+            if (taxId != PartyTaxId && !TaxDocument.HasValidCheckDigits(taxId))
+            {
+                return Result.Failure(TaxErrors.TaxIdCheckDigits);
+            }
         }
 
         Category = trimmed;
@@ -179,7 +189,7 @@ public sealed class TaxMapping
         Kind = kind;
         Code = normalizedCode;
         PartyName = name;
-        PartyTaxId = digits;
+        PartyTaxId = taxId;
         UpdatedAtUtc = nowUtc;
         return Result.Success();
     }
@@ -199,7 +209,12 @@ public static class TaxErrors
     public static readonly Error PartyInvalid = Error.Validation(
         "tax_mapping.party_invalid", "O nome do beneficiario ou da fonte vai ate 120 caracteres (e nao existe em 'nao declarar').");
 
-    public static readonly Error TaxIdInvalid = Error.Validation("tax_mapping.tax_id_invalid", "Informe um CPF (11 digitos) ou CNPJ (14 digitos).");
+    public static readonly Error TaxIdInvalid = Error.Validation(
+        "tax_mapping.tax_id_invalid",
+        "Informe um CPF (11 digitos) ou um CNPJ (14 caracteres, com letras ou nao, e os 2 ultimos digitos).");
+
+    public static readonly Error TaxIdCheckDigits = Error.Validation(
+        "tax_mapping.tax_id_check_digits", "CPF ou CNPJ com digito verificador errado: confira o numero.");
 
     public static readonly Error Duplicate = Error.Conflict("tax_mapping.duplicate", "Essa categoria ja tem uma associacao.");
 

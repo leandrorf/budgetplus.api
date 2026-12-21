@@ -53,6 +53,8 @@ public sealed class TaxReportApiTests(InvoicesApiFactory factory) : IClassFixtur
             (Mapping("Salario", "TaxableIncome", "26"), "tax_mapping.code_invalid"),
             (Mapping("Salario", "Pix"), "tax_mapping.kind_invalid"),
             (Mapping("Salario", "TaxableIncome", partyTaxId: "123"), "tax_mapping.tax_id_invalid"),
+            (Mapping("Salario", "TaxableIncome", partyTaxId: "11.222.333/0001-82"), "tax_mapping.tax_id_check_digits"),
+            (Mapping("Salario", "TaxableIncome", partyTaxId: "12.ABC.345/01DE-36"), "tax_mapping.tax_id_check_digits"),
             (Mapping(" ", "Ignore"), "tax_mapping.category_invalid"),
         })
         {
@@ -65,6 +67,17 @@ public sealed class TaxReportApiTests(InvoicesApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.NotFound, (await ClientFor(Guid.NewGuid()).DeleteAsync($"/reports/tax/mappings/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/reports/tax/mappings/{id}")).StatusCode);
         Assert.Equal(10, (await client.GetFromJsonAsync<JsonElement[]>("/reports/tax/catalog") ?? []).Length);
+    }
+
+    // DT-3: o CNPJ com letras (o exemplo da Receita), em minusculas e com mascara, volta sem mascara e em maiusculas.
+    [Fact]
+    public async Task Mapping_AcceptsTheAlphanumericCnpj()
+    {
+        var created = await ClientFor(Guid.NewGuid()).PostAsJsonAsync("/reports/tax/mappings",
+            Mapping("Consultoria", "TaxableIncome", partyName: "Empresa nova", partyTaxId: "12.abc.345/01de-35"));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal("12ABC34501DE35", (await Json(created)).GetProperty("partyTaxId").GetString());
     }
 
     [Fact]
