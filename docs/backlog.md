@@ -5083,7 +5083,8 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     (`parseMoney`), e o valor que vem dela volta formatado para editar (`formatMoney`). `positive` recusa zero com o
     aviso do navegador nos campos que o backend exige maiores que zero; `allowNegative` vale no saldo da conta e no
     total da fatura do banco. Specs ajustadas onde conferem o valor do campo, e `money-field.cy.ts` nova; E2E com os
-    dois branches: 73 de 73 (Chrome). Chega aos composes e ao chart com a próxima versão dos dois fronts.
+    dois branches: 73 de 73 (Chrome). Entra nos composes e no chart com o `budgetplus.web` 1.6.0 e o
+    `budgetplus.account.web` 1.2.0 (#87).
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
