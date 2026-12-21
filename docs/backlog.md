@@ -5043,7 +5043,7 @@ rede com policies próprias, como Cilium, ou um proxy de saída).
 
 Problemas conhecidos que não são funcionalidade nova nem defeito que impede o uso. Cada item diz o repositório.
 
-- 🔵 **DT-1** Máscara de CPF e CNPJ nos campos do front (`budgetplus.account.web` e `budgetplus.web`).
+- 🟢 **DT-1** Máscara de CPF e CNPJ nos campos do front (`budgetplus.account.web` e `budgetplus.web`).
   - Problema: os campos de documento aceitam texto livre, sem máscara. Em **Contas**, o CPF (PF) ou CNPJ (PJ) da conta
     não tem máscara, limite de tamanho nem teclado numérico (`AccountsView.tsx`, hoje no `budgetplus.account.web`), e a coluna "Documento" da lista
     mostra só os dígitos. Em **Imposto de renda**, o CPF/CNPJ da fonte pagadora ou do beneficiário limita o tamanho
@@ -5062,6 +5062,14 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     (`TaxId.Create`) descarta o que não é dígito, e o `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras.
     Também em aberto: conferir os dígitos verificadores, que hoje ninguém confere.
   - Estimativa: 2 (só a máscara; o CNPJ alfanumérico mexe no backend e pede estimativa própria) · **Should**
+  - Feito (2026-12-21), só a máscara numérica (decisão do dono do produto): budgetplus.account.web#14 e
+    budgetplus.web#29. O `TaxIdField` (`src/ui/Field.tsx`, com `src/ui/taxId.ts`, iguais nos dois fronts) põe a máscara
+    enquanto digita: no CPF/CNPJ da conta (pelo escopo, remascarado ao trocar), no CPF do perfil e no CPF/CNPJ do
+    imposto (pelo tamanho). Colar aceita o número com ou sem pontuação, a API recebe só os dígitos e a lista de contas
+    mostra o documento formatado (`taxIdLabel`, agora comum). Os campos com máscara dividem o `useMask`: apagar só a
+    pontuação apaga o dígito antes dela (antes, o ponto dos milhares do dinheiro voltava e nada mudava). Specs
+    `account-web` e `tax-report` ajustadas e `tax-id-field.cy.ts` nova; E2E com os dois branches: 74 de 74 (Chrome).
+    O CNPJ alfanumérico virou o DT-3. Chega aos composes e ao chart com a próxima versão dos dois fronts.
 - 🟢 **DT-2** Máscara de dinheiro nos campos de valor do front (`budgetplus.web` e `budgetplus.account.web`).
   - Problema: os campos de valor são campos numéricos do navegador (`type="number"`), sem formatação: `100000` não
     aparece como `100.000,00`, e fica fácil digitar um zero a mais ou a menos sem perceber. São 11 campos: Saldo
@@ -5085,6 +5093,19 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     total da fatura do banco. Specs ajustadas onde conferem o valor do campo, e `money-field.cy.ts` nova; E2E com os
     dois branches: 73 de 73 (Chrome). Entra nos composes e no chart com o `budgetplus.web` 1.6.0 e o
     `budgetplus.account.web` 1.2.0 (#87).
+- 🔵 **DT-3** CNPJ alfanumérico (`budgetplus.account.api`, `reporting`, `budgetplus.account.web` e `budgetplus.web`).
+  - Problema: desde julho de 2026, a Receita Federal emite CNPJ com letras nas 12 primeiras posições (as 2 últimas, os
+    dígitos verificadores, continuam números). O `accounts` (`TaxId.Create`) descarta o que não é dígito, o
+    `reporting` (`TaxMapping`, CPF/CNPJ do imposto) recusa letras e a máscara do DT-1 só aceita números: uma empresa
+    com CNPJ novo não consegue informá-lo, nem na conta PJ nem no imposto.
+  - Aceite: o CNPJ aceita letras e números nas 12 primeiras posições e números nas 2 últimas, nos dois backends e nas
+    máscaras dos dois fronts (letra minúscula vira maiúscula); os dígitos verificadores pelo cálculo que a Receita
+    publicou para o CNPJ alfanumérico; o CPF não muda; os CNPJs numéricos já gravados continuam válidos; testes de
+    unidade e specs do Cypress com um CNPJ alfanumérico. Contrato: o campo continua texto, mas com letras; quem lê o
+    documento (exportação contábil, relatório do imposto) precisa aceitar.
+  - A decidir junto: conferir os dígitos verificadores também do CPF e do CNPJ numérico, que hoje só o CPF do perfil
+    confere.
+  - Estimativa: 3 · **Could** · Visto no DT-1 (decisão do dono do produto em 2026-12-21: a máscara saiu só numérica).
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
