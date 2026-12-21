@@ -5069,7 +5069,8 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     mostra o documento formatado (`taxIdLabel`, agora comum). Os campos com máscara dividem o `useMask`: apagar só a
     pontuação apaga o dígito antes dela (antes, o ponto dos milhares do dinheiro voltava e nada mudava). Specs
     `account-web` e `tax-report` ajustadas e `tax-id-field.cy.ts` nova; E2E com os dois branches: 74 de 74 (Chrome).
-    O CNPJ alfanumérico virou o DT-3. Chega aos composes e ao chart com a próxima versão dos dois fronts.
+    O CNPJ alfanumérico virou o DT-3. Entra nos composes e no chart com o `budgetplus.web` 1.7.0 e o
+    `budgetplus.account.web` 1.3.0 (#89).
 - 🟢 **DT-2** Máscara de dinheiro nos campos de valor do front (`budgetplus.web` e `budgetplus.account.web`).
   - Problema: os campos de valor são campos numéricos do navegador (`type="number"`), sem formatação: `100000` não
     aparece como `100.000,00`, e fica fácil digitar um zero a mais ou a menos sem perceber. São 11 campos: Saldo
