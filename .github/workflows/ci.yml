@@ -82,6 +82,45 @@ jobs:
           path: ./test-results
           if-no-files-found: ignore
 
+  # DT-5 (ADR-0039): o contrato deste PR (contracts/) contra o main do servico de contas, pelos testes da categoria
+  # Contract de la. Um campo novo no contrato que o provedor ainda nao entrega reprova aqui, antes do merge. Os dois
+  # repositorios ficam lado a lado, como na maquina de quem desenvolve.
+  contract-account:
+    name: contrato (budgetplus.account.api)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: budgetplus.api
+
+      - name: Servico de contas (main)
+        uses: actions/checkout@v7
+        with:
+          repository: leandrorf/budgetplus.account.api
+          path: budgetplus.account.api
+          persist-credentials: false
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Testes de contrato do provedor
+        env:
+          BUDGETPLUS_ACCOUNT_CONTRACT: ${{ github.workspace }}/budgetplus.api/contracts/budgetplus.account.api.json
+        run: |
+          dotnet test budgetplus.account.api/tests/budgetplus.account.integrationtests \
+            --configuration Release \
+            --filter Category=Contract \
+            --logger "trx;LogFileName=contract.trx" \
+            --results-directory ./contract-results
+          # Filtro sem teste passa calado, e teste pulado nao confere nada: os de contrato precisam ter rodado.
+          trx=contract-results/contract.trx
+          grep -qE 'executed="[1-9][0-9]*"' "$trx" && grep -q 'notExecuted="0"' "$trx" \
+            || { echo "::error::os testes de contrato do servico de contas nao rodaram (ou foram pulados)"; exit 1; }
+
   # BETA-7 (ADR-0032): o monitor do servidor na imagem do servico, com o Mailpit recebendo os avisos.
   monitor:
     name: monitor do servidor
