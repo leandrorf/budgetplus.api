@@ -67,6 +67,30 @@ public sealed class AccountApiConsumerTests
         FailIfAny(AccountApiContract.Mismatches(Resolve(reader), body), $"{reader} em '{interaction}'");
     }
 
+    // Sem isto, uma conferencia que nao enxergasse os campos passaria em todos os tipos.
+    [Fact]
+    public void TheCheck_CatchesMissingFields_WrongTypes_AndNullsTheReaderDoesNotAccept()
+    {
+        var problems = AccountApiContract.Mismatches(typeof(Reader), Json(
+            """[ { "id": "string", "count": "integer?", "items": [ { "day": "integer" } ] } ]"""));
+
+        Assert.Contains(problems, p => p.StartsWith("$.id:", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.StartsWith("$.count: o contrato aceita null", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.StartsWith("$.name:", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.StartsWith("$.items[].label:", StringComparison.Ordinal));
+        Assert.DoesNotContain(problems, p => p.StartsWith("$.items[].day:", StringComparison.Ordinal));
+    }
+
+    private sealed record Reader(Guid Id, int Count, string Name, IReadOnlyList<ReaderItem> Items);
+
+    private sealed record ReaderItem(int Day, string? Label);
+
+    private static System.Text.Json.JsonElement Json(string text)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(text);
+        return document.RootElement.Clone();
+    }
+
     private static Type Resolve(string name) =>
         new[] { typeof(AccountInfo).Assembly, typeof(TransactionsDbContext).Assembly }
             .Select(assembly => assembly.GetType(name))
