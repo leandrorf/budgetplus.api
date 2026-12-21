@@ -1,0 +1,181 @@
+{
+  "provider": "budgetplus.account.api",
+  "adr": "https://github.com/leandrorf/budgetplus.api/blob/main/docs/adr/0039-contrato-com-o-servico-de-contas.md",
+  "state": "O dono ({ownerUserId}) tem uma conta PF ({personalAccountId}) com saldo inicial e um cartao ({cardId}) com uma troca de ciclo marcada para um mes futuro, e uma conta PJ ({businessAccountId}) com CNPJ. Outra pessoa tem uma conta ({strangerAccountId}) com um cartao ({strangerCardId}).",
+  "interactions": [
+    {
+      "id": "conta-pelo-id",
+      "consumers": ["transactions"],
+      "request": "GET /accounts/{personalAccountId}",
+      "auth": "user",
+      "status": 200,
+      "body": {
+        "scope": "enum(Personal,Business)",
+        "isActive": "boolean",
+        "currency": "string"
+      }
+    },
+    {
+      "id": "conta-de-outro-dono",
+      "consumers": ["transactions"],
+      "request": "GET /accounts/{strangerAccountId}",
+      "auth": "user",
+      "status": 404
+    },
+    {
+      "id": "contas",
+      "consumers": ["transactions", "reporting"],
+      "request": "GET /accounts",
+      "auth": "user",
+      "status": 200,
+      "body": [
+        {
+          "id": "uuid",
+          "name": "string",
+          "scope": "enum(Personal,Business)",
+          "taxId": "string?",
+          "currency": "string",
+          "isActive": "boolean",
+          "openingBalance": "number?",
+          "openingBalanceOn": "date?"
+        }
+      ]
+    },
+    {
+      "id": "cartoes",
+      "consumers": ["transactions", "reporting"],
+      "request": "GET /credit-cards",
+      "auth": "user",
+      "status": 200,
+      "body": [
+        {
+          "id": "uuid",
+          "accountId": "uuid",
+          "label": "string",
+          "lastFourDigits": "string",
+          "creditLimit": "number",
+          "closingDay": "integer",
+          "dueDay": "integer",
+          "isActive": "boolean",
+          "cycles": [
+            {
+              "fromDueMonth": "month?",
+              "closingDay": "integer",
+              "dueDay": "integer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cartoes-da-conta",
+      "consumers": ["transactions"],
+      "request": "GET /credit-cards?accountId={personalAccountId}",
+      "auth": "user",
+      "status": 200,
+      "body": [
+        {
+          "id": "uuid",
+          "dueDay": "integer",
+          "isActive": "boolean",
+          "cycles": [
+            {
+              "fromDueMonth": "month?",
+              "dueDay": "integer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cartao-pelo-id",
+      "consumers": ["transactions", "reporting"],
+      "request": "GET /credit-cards/{cardId}",
+      "auth": "user",
+      "status": 200,
+      "body": {
+        "id": "uuid",
+        "accountId": "uuid",
+        "label": "string",
+        "lastFourDigits": "string",
+        "creditLimit": "number",
+        "closingDay": "integer",
+        "dueDay": "integer",
+        "isActive": "boolean",
+        "cycles": [
+          {
+            "fromDueMonth": "month?",
+            "closingDay": "integer",
+            "dueDay": "integer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cartao-de-outro-dono",
+      "consumers": ["transactions", "reporting"],
+      "request": "GET /credit-cards/{strangerCardId}",
+      "auth": "user",
+      "status": 404
+    },
+    {
+      "id": "escopos-das-contas",
+      "consumers": ["transactions"],
+      "request": "GET /internal/account-scopes?ids={personalAccountId}&ids={businessAccountId}",
+      "auth": "service accounts.scopes.read",
+      "status": 200,
+      "body": [
+        {
+          "accountId": "uuid",
+          "scope": "enum(Personal,Business)"
+        }
+      ]
+    },
+    {
+      "id": "cartoes-do-dono-para-servico",
+      "consumers": ["reporting"],
+      "request": "GET /internal/credit-cards?ownerUserId={ownerUserId}",
+      "auth": "service accounts.cards.read",
+      "status": 200,
+      "body": [
+        {
+          "id": "uuid",
+          "accountId": "uuid",
+          "accountScope": "enum(Personal,Business)?",
+          "label": "string",
+          "lastFourDigits": "string",
+          "creditLimit": "number",
+          "closingDay": "integer",
+          "dueDay": "integer",
+          "isActive": "boolean",
+          "cycles": [
+            {
+              "fromDueMonth": "month?",
+              "closingDay": "integer",
+              "dueDay": "integer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contas-do-dono-para-servico",
+      "consumers": ["reporting"],
+      "request": "GET /internal/accounts?ownerUserId={ownerUserId}",
+      "auth": "service accounts.cards.read",
+      "status": 200,
+      "body": [
+        {
+          "id": "uuid",
+          "name": "string",
+          "scope": "enum(Personal,Business)",
+          "taxId": "string?",
+          "currency": "string",
+          "isActive": "boolean",
+          "openingBalance": "number?",
+          "openingBalanceOn": "date?"
+        }
+      ]
+    }
+  ]
+}
