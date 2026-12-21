@@ -5107,7 +5107,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
   - A decidir junto: conferir os dígitos verificadores também do CPF e do CNPJ numérico, que hoje só o CPF do perfil
     confere.
   - Estimativa: 3 · **Could** · Visto no DT-1 (decisão do dono do produto em 2026-12-21: a máscara saiu só numérica).
-- 🟡 **DT-4** Testes de arquitetura das camadas (`transactions`, `reporting`, `budgetplus.account.api` e `lrf.auth.api`).
+- 🟢 **DT-4** Testes de arquitetura das camadas (`transactions`, `reporting`, `budgetplus.account.api` e `lrf.auth.api`).
   - Problema: a separação da arquitetura hexagonal (Domain, Application, Infrastructure, Api) só existe nas referências
     entre os projetos e na revisão. As referências impedem o caminho de volta (o Domain não enxerga o Application),
     mas não impedem um pacote novo no Domain ou no Application (EF Core, ASP.NET), nem um endpoint que use o
@@ -5125,6 +5125,10 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
   - Sem pacote novo: reflexão e leitura do IL, no próprio teste. O ArchUnitNET foi descartado porque a documentação
     dele avisa que o build Release pode esconder dependências, e o CI testa em Release.
   - Estimativa: 2 · **Should** · Visto em 2026-12-21, depois do DT-1.
+  - Feito (2026-12-21): budgetplus.api#90 (`transactions` e `reporting`), budgetplus.account.api#10 e
+    lrf.auth.api#50. O `HexagonalLayersTests` e o `TypeDependencies` ficam em `Architecture/` do projeto de testes de
+    integração de cada serviço (o do `lrf.auth.api` passou a referenciar também o Domain e o Application). Os 16
+    testes (4 por serviço) passaram de primeira no CI: as camadas já estavam limpas.
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
