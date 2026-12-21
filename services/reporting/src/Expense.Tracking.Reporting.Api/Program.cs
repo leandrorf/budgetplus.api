@@ -25,6 +25,10 @@ builder.Services.AddReportingInfrastructure(builder.Configuration);
 if (runsServer && builder.Configuration.GetValue("Projection:Enabled", true))
 {
     builder.Services.AddHostedService<ProjectionWorker>();
+    // BETA-10: /health/projection avisa quando o worker para de ler o feed (o monitor confere; ADR-0032).
+    builder.Services.AddSingleton(ProjectionHealthOptions.From(builder.Configuration));
+    builder.Services.AddHealthChecks()
+        .AddCheck<ProjectionHealthCheck>("projection", tags: [ObservabilitySetup.ProjectionTag]);
     // NTF-8: resumo diario de avisos por e-mail.
     builder.Services.AddSingleton(ReminderDigestOptions.From(builder.Configuration));
     builder.Services.AddHostedService<ReminderDigestWorker>();

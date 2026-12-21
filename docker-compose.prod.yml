@@ -390,6 +390,7 @@ services:
         account=http://account:8080/health/ready
         transactions=http://transactions:8080/health/ready
         reporting=http://reporting:8080/health/ready
+        projecao=http://reporting:8080/health/projection
       # A raiz do servidor, so leitura: o disco dos volumes do Docker e dos backups.
       MONITOR_DISK_PATHS: /host
       MONITOR_DISK_MAX_PERCENT: ${MONITOR_DISK_MAX_PERCENT:-80}
