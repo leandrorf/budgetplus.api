@@ -5107,6 +5107,24 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
   - A decidir junto: conferir os dígitos verificadores também do CPF e do CNPJ numérico, que hoje só o CPF do perfil
     confere.
   - Estimativa: 3 · **Could** · Visto no DT-1 (decisão do dono do produto em 2026-12-21: a máscara saiu só numérica).
+- 🟡 **DT-4** Testes de arquitetura das camadas (`transactions`, `reporting`, `budgetplus.account.api` e `lrf.auth.api`).
+  - Problema: a separação da arquitetura hexagonal (Domain, Application, Infrastructure, Api) só existe nas referências
+    entre os projetos e na revisão. As referências impedem o caminho de volta (o Domain não enxerga o Application),
+    mas não impedem um pacote novo no Domain ou no Application (EF Core, ASP.NET), nem um endpoint que use o
+    `DbContext` direto, sem passar pelas portas do Application.
+  - Aceite: um teste em cada serviço, no projeto de testes de integração (que já referencia as quatro camadas),
+    confere no código compilado que:
+    - o Domain só referencia o .NET (`System.*`);
+    - o Application só referencia o Domain e o .NET (no `reporting`, também o
+      `Microsoft.Extensions.Logging.Abstractions`); pacote novo ali entra numa lista do teste, como decisão de
+      arquitetura;
+    - os tipos do namespace `*.Api.Endpoints`, incluídos os que o compilador gera para lambdas e métodos async, não
+      usam tipo da Infrastructure, do EF Core nem do provider MySQL. O `Program` e o `Setup` do Api ficam de fora:
+      são a composição, que liga a Infrastructure;
+    - o leitor de dependências enxerga o que as regras conferem (sem isso, um leitor cego passaria em tudo).
+  - Sem pacote novo: reflexão e leitura do IL, no próprio teste. O ArchUnitNET foi descartado porque a documentação
+    dele avisa que o build Release pode esconder dependências, e o CI testa em Release.
+  - Estimativa: 2 · **Should** · Visto em 2026-12-21, depois do DT-1.
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
