@@ -5193,7 +5193,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
       - as specs que abrem `/` continuam passando.
   - Fora: os e-mails de lembrete e de aviso de orçamento apontarem para a seção certa (fica possível depois deste item).
   - Estimativa: 3 · **Should** · Visto na análise das fronteiras dos módulos (2026-12-21, ADR-0040).
-- 🔵 **DT-7** Cópias entre os dois fronts conferidas no CI (`budgetplus.account.web` e `budgetplus.web`).
+- 🟢 **DT-7** Cópias entre os dois fronts conferidas no CI (`budgetplus.account.web` e `budgetplus.web`).
   → [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
   - Problema: há 15 arquivos idênticos nos dois fronts (~1.110 linhas):
     - os componentes de `src/ui` (`Actions`, `Field`, `Notice`, `RowForm`, `ScopeSelect`, `Section`, `ThemeToggle`);
@@ -5214,6 +5214,16 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     - o job não entra nos checks obrigatórios do ruleset até o dono decidir, como o do contrato (DT-5).
   - Fora: o pacote comum, que continua para o terceiro front.
   - Estimativa: 1 · **Should** · Visto na análise das fronteiras dos módulos (2026-12-21, ADR-0040).
+  - Feito (2026-12-21): budgetplus.account.web#18 e budgetplus.web#33.
+    - A lista fica em `build/web-copies.txt` do `budgetplus.account.web`, com os 15 arquivos.
+    - O `build/check-web-copies.mjs` compara cada um com o clone vizinho do `budgetplus.web` (ou com
+      `BUDGETPLUS_WEB_DIR`). Ele reprova com o nome e o `diff -u` quando a cópia difere ou falta de um dos lados, ou
+      quando a lista repete um caminho. Com `--fix`, traz as cópias.
+    - O job `copias do budgetplus.web` baixa o `main` de lá ao lado e roda o script.
+    - Conferido localmente: cópia alterada, arquivo faltando aqui, caminho que não existe lá, caminho repetido,
+      `--fix` e clone ausente. No CI, os 15 arquivos estão iguais.
+    - Os CLAUDE.md dos dois fronts dizem a ordem de uma mudança.
+    - Fica com o dono pôr o job entre os checks obrigatórios do ruleset.
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
