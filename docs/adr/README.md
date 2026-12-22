@@ -45,3 +45,4 @@ mudança de decisão vira um novo ADR que substitui o anterior.
 | [0037](0037-beta-nesta-maquina-por-cloudflare-tunnel.md) | Beta servido desta máquina, num cluster kind próprio em modo produção, com a entrada pela Cloudflare Tunnel (BETA-3) | Aceito | 2026-12-07 |
 | [0038](0038-mysql-compartilhado-por-ora.md) | Por ora, as bases dos serviços do BudgetPlus numa instância só de MySQL no cluster local (`mysql.shared`), com um usuário por base; a do provedor fica à parte | Aceito | 2026-12-15 |
 | [0039](0039-contrato-com-o-servico-de-contas.md) | Contrato com o serviço de contas, escrito pelos consumidores (`contracts/`) e conferido no CI dos dois lados, sem pacote novo (DT-5) | Aceito | 2026-12-21 |
+| [0040](0040-fronteiras-dos-modulos.md) | Fronteiras dos módulos: nenhum serviço novo por ora, com os gatilhos para reabrir; no front, endereço por seção (DT-6) e cópias entre os fronts conferidas no CI (DT-7) | Aceito | 2026-12-21 |

@@ -30,6 +30,10 @@ entram pela imagem com a versão fixada nos dois composes e no chart do Kubernet
 | `reporting`    | Consolidação de gastos (projeção alimentada pelos eventos do transactions) | `services/reporting` |
 | `gateway`      | API Gateway (YARP): roteamento, validação de token, CORS                 | `services/gateway` |
 
+Dentro do `transactions` e do `reporting`, cada assunto é um módulo, com uma pasta em cada camada (importação,
+recorrências, orçamentos, metas...). Nenhum módulo vira serviço próprio por ora: os motivos e os gatilhos para reabrir
+estão no [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
+
 Frontend, em dois apps no mesmo domínio e com o mesmo login, cada um no seu repositório e consumido pela imagem com
 versão fixada:
 - **SPA principal** ([budgetplus.web](https://github.com/leandrorf/budgetplus.web), ADR-0029): login OAuth2 + PKCE e

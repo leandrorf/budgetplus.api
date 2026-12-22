@@ -5168,6 +5168,53 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     faltando, tipo errado e `null`. O job daqui reprova se nenhum teste de contrato rodou. Fica com o dono pôr o job
     entre os checks obrigatórios do ruleset.
 
+- 🔵 **DT-6** Endereço por seção na SPA principal (`budgetplus.web`). → [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
+  - Problema: a seção aberta fica só no `useState` do `App.tsx`, sem endereço:
+    - recarregar a página volta ao Resumo;
+    - o voltar do navegador sai do app em vez de voltar para a seção anterior;
+    - não dá para mandar ou guardar o link de uma seção;
+    - um e-mail de aviso não consegue abrir a tela certa.
+
+    O `budgetplus.account.web` já tem um endereço por página (`pageFromPath` e `popstate`).
+  - Aceite:
+    - cada uma das seções da SPA tem um caminho próprio, com nomes em português, a definir no PR (ex.: `/faturas`);
+    - sem biblioteca nova, como no `budgetplus.account.web`: `history.pushState` e `popstate`;
+    - trocar de seção muda o endereço, e recarregar abre a mesma seção;
+    - o voltar e o avançar do navegador trocam de seção;
+    - um caminho desconhecido cai no Resumo;
+    - continuam funcionando:
+      - o `/callback` do login, o `/confirm-email` e o `/account-deleted`;
+      - os links para `/conta/` (Contas e Cartões);
+      - as passagens entre seções que levam um alvo (repetir lançamento, abrir fatura, editar lançamento);
+    - o nginx da imagem já devolve o `index.html` em qualquer caminho, e o edge e o Ingress mandam para a SPA tudo o
+      que não é `/api` nem `/conta`: conferir que nenhum caminho novo colide com esses;
+    - specs do Cypress:
+      - uma spec nova para recarregar numa seção, voltar e abrir uma seção pelo endereço;
+      - as specs que abrem `/` continuam passando.
+  - Fora: os e-mails de lembrete e de aviso de orçamento apontarem para a seção certa (fica possível depois deste item).
+  - Estimativa: 3 · **Should** · Visto na análise das fronteiras dos módulos (2026-12-21, ADR-0040).
+- 🔵 **DT-7** Cópias entre os dois fronts conferidas no CI (`budgetplus.account.web` e `budgetplus.web`).
+  → [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
+  - Problema: há 15 arquivos idênticos nos dois fronts (~1.110 linhas):
+    - os componentes de `src/ui` (`Actions`, `Field`, `Notice`, `RowForm`, `ScopeSelect`, `Section`, `ThemeToggle`);
+    - as máscaras `money.ts` e `taxId.ts`;
+    - o `src/api/client.ts`, o `theme.ts`, o `colorMode.tsx` e o `appVersion.ts`;
+    - o login (`src/auth/oauth.ts` e `src/auth/pkce.ts`).
+
+    Uma mudança num deles tem de ser copiada à mão, como no DT-3, e nada confere que as cópias continuam iguais. No
+    login, uma diferença quebra a sessão que os dois apps dividem no `sessionStorage`. O pacote comum ficou para o
+    terceiro front (ADR-0001 do `budgetplus.account.web`).
+  - Aceite:
+    - a lista dos arquivos copiados fica num lugar só, no `budgetplus.account.web`;
+    - um job no CI dele baixa o `main` do `budgetplus.web` (só o `src`) e compara cada arquivo da lista byte a byte;
+    - o job reprova com o nome do arquivo e a diferença, inclusive quando um arquivo da lista falta de um dos lados;
+    - a ordem de uma mudança fica escrita no CLAUDE.md dos dois: primeiro o PR no `budgetplus.web`; depois do merge,
+      a cópia no `budgetplus.account.web`;
+    - o CLAUDE.md do `budgetplus.web` lista os arquivos copiados, para quem mexe neles lá;
+    - o job não entra nos checks obrigatórios do ruleset até o dono decidir, como o do contrato (DT-5).
+  - Fora: o pacote comum, que continua para o terceiro front.
+  - Estimativa: 1 · **Should** · Visto na análise das fronteiras dos módulos (2026-12-21, ADR-0040).
+
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.
 - (A exportação contábil virou o épico CTB, em 2026-11-22.)
