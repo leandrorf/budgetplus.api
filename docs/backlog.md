@@ -5168,7 +5168,7 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
     faltando, tipo errado e `null`. O job daqui reprova se nenhum teste de contrato rodou. Fica com o dono pôr o job
     entre os checks obrigatórios do ruleset.
 
-- 🔵 **DT-6** Endereço por seção na SPA principal (`budgetplus.web`). → [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
+- 🟢 **DT-6** Endereço por seção na SPA principal (`budgetplus.web`). → [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
   - Problema: a seção aberta fica só no `useState` do `App.tsx`, sem endereço:
     - recarregar a página volta ao Resumo;
     - o voltar do navegador sai do app em vez de voltar para a seção anterior;
@@ -5193,6 +5193,18 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
       - as specs que abrem `/` continuam passando.
   - Fora: os e-mails de lembrete e de aviso de orçamento apontarem para a seção certa (fica possível depois deste item).
   - Estimativa: 3 · **Should** · Visto na análise das fronteiras dos módulos (2026-12-21, ADR-0040).
+  - Feito (2026-12-22): budgetplus.web#34.
+    - Os caminhos ficam em `src/routes.ts`: o Resumo na raiz; `/previsao`, `/lancamentos`, `/recorrencias`,
+      `/importar`, `/categorias`, `/orcamentos`, `/metas`, `/faturas`, `/contador`, `/imposto-de-renda` e
+      `/excluir-conta`.
+    - Trocar de seção faz `history.pushState`, inclusive nas passagens entre seções; o voltar e o avançar chegam pelo
+      `popstate`.
+    - Na subida, o endereço passa a ser o da seção mostrada: um caminho desconhecido cai no Resumo, e a barra no fim
+      sai (`/metas/` vira `/metas`).
+    - O login volta para a seção de onde saiu, guardada no `sessionStorage` antes de ir ao provedor.
+    - Nenhum caminho colide com `/api`, `/conta`, `/callback`, `/confirm-email` e `/account-deleted`. O CI do container
+      confere que `/faturas` devolve o `index.html` com os cabeçalhos de segurança.
+    - Spec nova `section-address.cy.ts` (3 testes). E2E completo na branch: 78 de 78.
 - 🟢 **DT-7** Cópias entre os dois fronts conferidas no CI (`budgetplus.account.web` e `budgetplus.web`).
   → [ADR-0040](adr/0040-fronteiras-dos-modulos.md).
   - Problema: há 15 arquivos idênticos nos dois fronts (~1.110 linhas):
