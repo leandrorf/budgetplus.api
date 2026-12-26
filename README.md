@@ -69,6 +69,8 @@ Sobem os serviços:
 - **OpenTelemetry Collector** recebe a telemetria dos serviços (OTLP em `:4317`/`:4318`) e a
   distribui para o Jaeger e o Prometheus.
 
+As portas só aceitam conexões deste computador (`127.0.0.1`); de outro aparelho da rede, nada abre.
+
 Cada serviço expõe `/health/live` (processo de pé) e `/health/ready` (dependências, como o
 banco, acessíveis; 503 se não). `/health` continua como alias de `/health/live`.
 
