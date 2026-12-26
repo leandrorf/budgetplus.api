@@ -5236,6 +5236,12 @@ Problemas conhecidos que não são funcionalidade nova nem defeito que impede o 
       `--fix` e clone ausente. No CI, os 15 arquivos estão iguais.
     - Os CLAUDE.md dos dois fronts dizem a ordem de uma mudança.
     - Fica com o dono pôr o job entre os checks obrigatórios do ruleset.
+- 🟢 **DT-8** Portas do ambiente de desenvolvimento só neste computador (`docker-compose.yml`).
+  - Por quê: o compose publicava todas as portas em `0.0.0.0`, inclusive os quatro bancos com a senha padrão, e o `ufw`
+    não bloqueia porta publicada pelo Docker. Qualquer aparelho da mesma rede alcançava os dados.
+  - Aceite: as portas só escutam em `127.0.0.1`; os endereços `http://localhost:...` continuam os mesmos.
+  - Fora: a produção, que já expõe só o Caddy (ADR-0028).
+  - Estimativa: 1 · **Should** · Visto ao ligar o envio pela API de e-mails (2026-12-26, ADR-0041).
 
 ## Ideias de produto (fora do escopo atual — backlog de descoberta)
 Não estão no briefing; registrar como épicos candidatos se o PO priorizar.

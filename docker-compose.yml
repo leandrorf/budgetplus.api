@@ -1,5 +1,8 @@
 name: expense-tracking
 
+# As portas so aceitam conexoes deste computador (127.0.0.1): o stack usa senhas de desenvolvimento, e o ufw nao
+# bloqueia porta publicada pelo Docker.
+
 services:
   identity-db:
     image: mysql:8.4
@@ -10,7 +13,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-expense}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-expense}
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     volumes:
       # IDP-11: volume novo para o lrf.auth.api. O antigo (identity-db-data) tem o historico de migrations do
       # expense-identity; sem migracao de dados (ADR-0015, decisao 9), o bootstrap recria o usuario demo.
@@ -63,7 +66,7 @@ services:
       - ./infra/identity/appsettings.Development.json:/app/appsettings.Development.json:ro
       - ${BACKUP_DIR:-./backups}/erasures:/erasures
     ports:
-      - "${IDENTITY_HTTP_PORT:-5080}:8080"
+      - "127.0.0.1:${IDENTITY_HTTP_PORT:-5080}:8080"
     networks:
       - expense-net
 
@@ -76,7 +79,7 @@ services:
       MYSQL_USER: ${ACCOUNT_DB_USER:-account}
       MYSQL_PASSWORD: ${ACCOUNT_DB_PASSWORD:-expense}
     ports:
-      - "3308:3306"
+      - "127.0.0.1:3308:3306"
     volumes:
       - account-db-data:/var/lib/mysql
     healthcheck:
@@ -113,7 +116,7 @@ services:
       Jwt__Audience: expense-tracking-api
       Cors__AllowedOrigins__0: "http://localhost:${WEB_HTTP_PORT:-5173}"
     ports:
-      - "${ACCOUNT_HTTP_PORT:-5090}:8080"
+      - "127.0.0.1:${ACCOUNT_HTTP_PORT:-5090}:8080"
     networks:
       - expense-net
 
@@ -126,7 +129,7 @@ services:
       MYSQL_USER: ${TRANSACTIONS_DB_USER:-expense}
       MYSQL_PASSWORD: ${TRANSACTIONS_DB_PASSWORD:-expense}
     ports:
-      - "3309:3306"
+      - "127.0.0.1:3309:3306"
     volumes:
       - transactions-db-data:/var/lib/mysql
     healthcheck:
@@ -172,7 +175,7 @@ services:
       Indexes__Fetch__Enabled: ${INDEXES_FETCH_ENABLED:-true}
       Indexes__Fetch__BaseUrl: ${INDEXES_FETCH_BASE_URL:-https://api.bcb.gov.br/}
     ports:
-      - "${TRANSACTIONS_HTTP_PORT:-5100}:8080"
+      - "127.0.0.1:${TRANSACTIONS_HTTP_PORT:-5100}:8080"
     networks:
       - expense-net
 
@@ -186,7 +189,7 @@ services:
       MYSQL_USER: ${REPORTING_DB_USER:-expense}
       MYSQL_PASSWORD: ${REPORTING_DB_PASSWORD:-expense}
     ports:
-      - "3310:3306"
+      - "127.0.0.1:3310:3306"
     volumes:
       - reporting-db-data:/var/lib/mysql
     healthcheck:
@@ -240,7 +243,7 @@ services:
     image: axllent/mailpit:v1.33.1
     container_name: expense-mailpit
     ports:
-      - "${MAILPIT_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     networks:
       - expense-net
 
@@ -293,7 +296,7 @@ services:
       Reminders__BudgetAlerts__IntervalSeconds: ${BUDGET_ALERT_INTERVAL_SECONDS:-20}
       Reminders__BudgetAlerts__FirstDelaySeconds: ${BUDGET_ALERT_FIRST_DELAY_SECONDS:-10}
     ports:
-      - "${REPORTING_HTTP_PORT:-5110}:8080"
+      - "127.0.0.1:${REPORTING_HTTP_PORT:-5110}:8080"
     networks:
       - expense-net
 
@@ -327,7 +330,7 @@ services:
       ReverseProxy__Clusters__transactions__Destinations__transactions-1__Address: "http://transactions:8080/"
       ReverseProxy__Clusters__reporting__Destinations__reporting-1__Address: "http://reporting:8080/"
     ports:
-      - "${GATEWAY_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${GATEWAY_HTTP_PORT:-8080}:8080"
     networks:
       - expense-net
 
@@ -379,7 +382,7 @@ services:
       - web
       - account-web
     ports:
-      - "${WEB_HTTP_PORT:-5173}:80"
+      - "127.0.0.1:${WEB_HTTP_PORT:-5173}:80"
     volumes:
       - ./infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro
     networks:
@@ -398,8 +401,8 @@ services:
     depends_on:
       - jaeger
     ports:
-      - "${OTLP_GRPC_PORT:-4317}:4317"
-      - "${OTLP_HTTP_PORT:-4318}:4318"
+      - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
     networks:
       - expense-net
 
@@ -408,7 +411,7 @@ services:
     image: jaegertracing/jaeger:2.23.0
     container_name: expense-jaeger
     ports:
-      - "${JAEGER_UI_PORT:-16686}:16686"
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
     networks:
       - expense-net
 
@@ -421,7 +424,7 @@ services:
     depends_on:
       - otel-collector
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     networks:
       - expense-net
 
