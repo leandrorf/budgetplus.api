@@ -88,7 +88,13 @@ public static class DependencyInjection
             configuration["Smtp:Password"],
             configuration.GetValue("Smtp:UseTls", false));
         services.AddSingleton(smtp);
-        if (string.IsNullOrWhiteSpace(smtp.Host))
+        // ADR-0041: com EmailApi:BaseUrl, os e-mails vao para a API de e-mails, e o Smtp:* nao e usado.
+        var emailApiUrl = configuration["EmailApi:BaseUrl"];
+        if (!string.IsNullOrWhiteSpace(emailApiUrl))
+        {
+            AddEmailApi(services, configuration, emailApiUrl);
+        }
+        else if (string.IsNullOrWhiteSpace(smtp.Host))
         {
             services.AddSingleton<IEmailSender, DisabledEmailSender>();
         }
@@ -149,6 +155,31 @@ public static class DependencyInjection
             .AddHttpMessageHandler<ServiceTokenHandler>();
 
         return services;
+    }
+
+    /// <summary>
+    /// ADR-0041: cliente OAuth proprio, so com <c>emails.send</c>. O do reporting (<c>ServiceAuth</c>) le dados dos
+    /// servicos, e o token dele nao deve chegar a uma API de fora do BudgetPlus.
+    /// </summary>
+    private static void AddEmailApi(IServiceCollection services, IConfiguration configuration, string baseUrl)
+    {
+        var secret = configuration["EmailApi:ClientSecret"];
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            throw new InvalidOperationException("EmailApi:ClientSecret nao configurado: a API de e-mails exige um token.");
+        }
+
+        var client = new ServiceClientOptions(
+            TokenEndpoint: new Uri(configuration["ServiceAuth:TokenEndpoint"] ?? "http://localhost:5080/oauth/token"),
+            ClientId: configuration["EmailApi:ClientId"] ?? "budgetplus-emails",
+            ClientSecret: secret,
+            Scope: "emails.send");
+        services.AddHttpClient(ApiEmailSender.HttpClientName, http => http.BaseAddress = ToBaseUri(baseUrl)).AddServiceResilience();
+        services.AddSingleton<IEmailSender>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new ApiEmailSender(factory, new ClientCredentialsTokenProvider(factory, client, sp.GetRequiredService<TimeProvider>()));
+        });
     }
 
     /// <summary>

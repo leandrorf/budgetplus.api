@@ -1,0 +1,31 @@
+# ADR-0041: opcional. Os e-mails do reporting saem pela API de e-mails (github.com/leandrorf/lrf.sendemail) no lugar
+# do Mailpit, e CHEGAM A DESTINATARIOS REAIS. Suba antes o lrf.sendemail, que cria a rede lrf-sendemail-clientes.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.emails-api.yml up --build -d
+services:
+  identity:
+    environment:
+      # O recurso da API e o cliente que o reporting usa nela, so com a permissao de enviar.
+      Bootstrap__Resources__lrf-sendemail-api__DisplayName: API de e-mails
+      Bootstrap__Resources__lrf-sendemail-api__Scopes__0: emails.send
+      Bootstrap__Resources__lrf-sendemail-api__Scopes__1: emails.read
+      Bootstrap__Clients__budgetplus-emails__Type: Confidential
+      Bootstrap__Clients__budgetplus-emails__DisplayName: BudgetPlus (e-mails)
+      Bootstrap__Clients__budgetplus-emails__GrantTypes__0: client_credentials
+      Bootstrap__Clients__budgetplus-emails__Scopes__0: emails.send
+      Bootstrap__Clients__budgetplus-emails__Secret: ${EMAIL_API_CLIENT_SECRET:?defina EMAIL_API_CLIENT_SECRET (32 caracteres ou mais)}
+    networks:
+      # A API de e-mails busca aqui as chaves que validam os tokens.
+      - emails-api
+
+  reporting:
+    environment:
+      EmailApi__BaseUrl: http://sendemail-api:8080
+      EmailApi__ClientSecret: ${EMAIL_API_CLIENT_SECRET}
+    networks:
+      - emails-api
+
+networks:
+  emails-api:
+    name: ${EMAILS_API_NETWORK:-lrf-sendemail-clientes}
+    external: true

@@ -580,6 +580,21 @@ redirects dos clientes ativos, sem lista à parte.
 > `auth-db-data`. O `identity-db-data` antigo, do `expense-identity`, não é usado, e o usuário demo é
 > recriado pelo bootstrap. Para remover o volume antigo: `docker volume rm expense-tracking_identity-db-data`.
 
+## API de e-mails (lrf.sendemail, opcional)
+
+Por padrão, os e-mails do `reporting` vão para o Mailpit. Para enviá-los de verdade pela API de e-mails
+([leandrorf/lrf.sendemail](https://github.com/leandrorf/lrf.sendemail),
+[ADR-0041](docs/adr/0041-emails-pela-api-de-emails.md)), suba primeiro o `lrf.sendemail`, que cria a rede
+`lrf-sendemail-clientes`, e depois este stack com o arquivo opcional:
+
+```bash
+echo "EMAIL_API_CLIENT_SECRET=$(openssl rand -hex 32)" >> .env   # uma vez
+docker compose -f docker-compose.yml -f docker-compose.emails-api.yml up --build -d
+```
+
+A confirmação de endereço, o resumo diário e o alerta de orçamento passam a **chegar a destinatários reais**. Os
+e-mails do provedor de identidade continuam no Mailpit.
+
 ## SPA (budgetplus.web)
 
 A SPA tem repositório próprio, [leandrorf/budgetplus.web](https://github.com/leandrorf/budgetplus.web)
