@@ -384,6 +384,8 @@ Consolida gastos a partir de uma **projeção local** dos lançamentos, no banco
   (`ServiceAuth:Scope` passa a pedir `events.read accounts.cards.read`). Envio por SMTP (MailKit, `Smtp:*`);
   sem `Smtp:Host` nada sai (só um aviso no log, sem endereço nem conteúdo). No compose, o SMTP é o
   Mailpit (caixa e API em http://localhost:8025). Os links dos e-mails usam `App:PublicUrl`.
+  Com `EmailApi:BaseUrl`, o envio vai para a API de e-mails no lugar do SMTP
+  ([ADR-0041](adr/0041-emails-pela-api-de-emails.md)).
 - Formato brasileiro de dinheiro e data montado à mão: os serviços rodam com `InvariantGlobalization`,
   sem a cultura `pt-BR`.
 
